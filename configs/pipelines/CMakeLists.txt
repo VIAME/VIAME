@@ -212,6 +212,7 @@ if( VIAME_ENABLE_PYTORCH-RF-DETR )
     train_detector_rf_detr_l_seg_720.conf
     train_detector_rf_detr_l_1024.conf
     train_detector_rf_detr_l_1728.conf
+    train_detector_rf_detr_l_1728_video.conf
     train_detector_rf_detr_l_1728_mot_mim.conf
     train_detector_rf_detr_l_1728_mot_opt.conf
     train_detector_rf_detr_l_seg_1728.conf
@@ -275,7 +276,8 @@ if( VIAME_ENABLE_PYTHON )
   set( CORE_PIPELINE_FILES ${CORE_PIPELINE_FILES}
     train_tracker_bytetrack.conf
     train_tracker_default.conf
-    train_tracker_ocsort.conf )
+    train_tracker_ocsort.conf
+    train_tracker_tree_link.conf )
 endif()
 
 if( VIAME_DOWNLOAD_MODELS-ARCTIC-SEAL )

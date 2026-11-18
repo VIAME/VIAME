@@ -53,37 +53,37 @@ if( VIAME_ENABLE_PYTHON )
   endfunction()
 
   # ============================================================================
-  # Annotation and Visualization Tests
+  # User Interfaces Tests
   # ============================================================================
   add_example_script_test(
     viame_examples:draw_detections_on_frames
-    test_annotation_and_visualization.py
+    test_user_interfaces.py
     TestDrawDetectionsOnFrames
-    annotation_and_visualization
+    user_interfaces
   )
   add_example_script_test(
     viame_examples:extract_chips_from_detections
-    test_annotation_and_visualization.py
+    test_user_interfaces.py
     TestExtractChipsFromDetections
-    annotation_and_visualization
+    user_interfaces
   )
   add_example_script_test(
     viame_examples:extract_frames
-    test_annotation_and_visualization.py
+    test_user_interfaces.py
     TestExtractFrames
-    annotation_and_visualization
+    user_interfaces
   )
   add_example_script_test(
     viame_examples:extract_frames_with_dets_only
-    test_annotation_and_visualization.py
+    test_user_interfaces.py
     TestExtractFramesWithDetsOnly
-    annotation_and_visualization
+    user_interfaces
   )
   add_example_script_test(
     viame_examples:simple_pipeline_display
-    test_annotation_and_visualization.py
+    test_user_interfaces.py
     TestSimplePipelineDisplay
-    annotation_and_visualization
+    user_interfaces
   )
 
   # ============================================================================
@@ -422,92 +422,92 @@ if( VIAME_ENABLE_PYTHON )
   # ============================================================================
   add_example_script_test(
     viame_examples:create_index_around_detections
-    test_search_and_rapid_model_generation.py
+    test_video_and_image_search.py
     TestCreateIndexAroundDetections
-    search_and_rapid_model_generation
+    video_and_image_search
   )
   add_example_script_test(
     viame_examples:create_index_around_existing_detections
-    test_search_and_rapid_model_generation.py
+    test_video_and_image_search.py
     TestCreateIndexAroundExistingDetections
-    search_and_rapid_model_generation
+    video_and_image_search
   )
   add_example_script_test(
     viame_examples:create_index_detection_and_tracking
-    test_search_and_rapid_model_generation.py
+    test_video_and_image_search.py
     TestCreateIndexDetectionAndTracking
-    search_and_rapid_model_generation
+    video_and_image_search
   )
   add_example_script_test(
     viame_examples:create_index_full_frame_only
-    test_search_and_rapid_model_generation.py
+    test_video_and_image_search.py
     TestCreateIndexFullFrameOnly
-    search_and_rapid_model_generation
+    video_and_image_search
   )
   add_example_script_test(
     viame_examples:generate_detections_using_svm_model
-    test_search_and_rapid_model_generation.py
+    test_video_and_image_search.py
     TestGenerateDetectionsUsingSvmModel
-    search_and_rapid_model_generation
+    video_and_image_search
   )
   add_example_script_test(
     viame_examples:perform_cli_query
-    test_search_and_rapid_model_generation.py
+    test_video_and_image_search.py
     TestPerformCliQuery
-    search_and_rapid_model_generation
+    video_and_image_search
   )
   add_example_script_test(
     viame_examples:process_database_using_svm_model
-    test_search_and_rapid_model_generation.py
+    test_video_and_image_search.py
     TestProcessDatabaseUsingSvmModel
-    search_and_rapid_model_generation
+    video_and_image_search
   )
   add_example_script_test(
     viame_examples:process_full_frames_using_svm_model
-    test_search_and_rapid_model_generation.py
+    test_video_and_image_search.py
     TestProcessFullFramesUsingSvmModel
-    search_and_rapid_model_generation
+    video_and_image_search
   )
 
   # ============================================================================
-  # Size Measurement Tests
+  # Stereo Measurement Tests
   # ============================================================================
   add_example_script_test(
     viame_examples:calibrate_cameras
-    test_size_measurement.py
+    test_stereo_measurement.py
     TestCalibrateCameras
-    size_measurement
+    stereo_measurement
   )
   add_example_script_test(
     viame_examples:compute_depth_maps_measurement
-    test_size_measurement.py
+    test_stereo_measurement.py
     TestComputeDepthMaps
-    size_measurement
+    stereo_measurement
   )
   add_example_script_test(
     viame_examples:gmm_standalone_tool
-    test_size_measurement.py
+    test_stereo_measurement.py
     TestGmmStandaloneTool
-    size_measurement
+    stereo_measurement
   )
   add_example_script_test(
     viame_examples:measure_over_manual_annotations
-    test_size_measurement.py
+    test_stereo_measurement.py
     TestMeasureOverManualAnnotations
-    size_measurement
+    stereo_measurement
   )
   # CRITICAL: viame_examples:measure_via_default_fish
   add_critical_example_test(
     viame_examples:measure_via_default_fish
-    test_size_measurement.py
+    test_stereo_measurement.py
     TestMeasureViaDefaultFish
-    size_measurement
+    stereo_measurement
   )
   add_example_script_test(
     viame_examples:measure_via_gmm_oriented_boxes
-    test_size_measurement.py
+    test_stereo_measurement.py
     TestMeasureViaGmmOrientedBoxes
-    size_measurement
+    stereo_measurement
   )
 
 endif()

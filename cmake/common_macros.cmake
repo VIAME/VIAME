@@ -363,6 +363,10 @@ endfunction()
 function( CheckAddonPlatform _platform _result )
   if( "${_platform}" STREQUAL "ALL-PLATFORMS" )
     set( ${_result} TRUE PARENT_SCOPE )
+  elseif( "${_platform}" STREQUAL "ALL-EXCEPT-DIVE" )
+    # DIVE is a UI option, not a platform; this model pack is available to
+    # every platform in builds that do not use the DIVE-specific installer.
+    set( ${_result} TRUE PARENT_SCOPE )
   elseif( "${_platform}" STREQUAL "LINUX-ONLY" )
     if( UNIX AND NOT APPLE )
       set( ${_result} TRUE PARENT_SCOPE )

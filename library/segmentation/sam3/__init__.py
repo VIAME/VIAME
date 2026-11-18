@@ -33,4 +33,7 @@ __vital_algorithm_declarations__ = [
     ( "train_tracker", "sam3",
       "SAM3 tracker fine-tuning with temporal mask propagation",
       "viame.segmentation.sam3.sam3_trainer:SAM3TrackerTrainer" ),
+    ( "image_object_detector", "sam3",
+      "SAM3.1 text-conditioned object detector",
+      "viame.segmentation.sam3.sam3_detector:SAM3Detector" ),
 ]

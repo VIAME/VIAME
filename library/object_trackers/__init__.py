@@ -36,6 +36,12 @@ __vital_algorithm_declarations__ = [
     ( "train_tracker", "ocsort",
       "OC-SORT parameter estimation and optional Deep OC-SORT Re-ID training",
       "viame.object_trackers.ocsort_trainer:OCSORTTrainer" ),
+    ( "track_objects", "tree_link",
+      "Single-pass tracker with a learned track-detection link probability",
+      "viame.object_trackers.tree_link_tracker:TreeLinkTracker" ),
+    ( "train_tracker", "tree_link",
+      "TreeLink link scorer and gate fitting from track groundtruth",
+      "viame.object_trackers.tree_link_trainer:TreeLinkTrainer" ),
 ]
 
 

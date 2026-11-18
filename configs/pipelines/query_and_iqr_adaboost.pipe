@@ -28,7 +28,7 @@ process query_handler
   # File-backed descriptor index, written by `viame index`.
   :descriptor_index_dir                        $CONFIG{global:database_folder}
   :pos_seed_neighbors                          500
-  :query_return_size                           500
+  :query_return_size                           1000
 
   # AdaBoost parameters
   :boost_type                                  gentle

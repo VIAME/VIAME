@@ -13,14 +13,14 @@ tracking algorithms. All tracker trainers accept the same input format and are i
 through the ``viame train`` command with either a training configuration file or the
 ``-tt`` (tracker type) shorthand.
 
-.. _object tracker training: https://github.com/VIAME/VIAME/blob/master/examples/object_tracker_training
+.. _object tracker training: https://github.com/VIAME/VIAME/blob/main/examples/object_tracker_training
 
 For details on the available tracking algorithms themselves, see the
 `object tracking examples`_. For training the upstream detection models used by
 multi-target trackers, see the `object detector training examples`_.
 
-.. _object tracking examples: https://github.com/VIAME/VIAME/blob/master/examples/object_tracking
-.. _object detector training examples: https://github.com/VIAME/VIAME/blob/master/examples/object_detector_training
+.. _object tracking examples: https://github.com/VIAME/VIAME/blob/main/examples/object_tracking
+.. _object detector training examples: https://github.com/VIAME/VIAME/blob/main/examples/object_detector_training
 
 .. note::
    The ``viame train`` tracker training option (``-tt``) is a new addition and is
@@ -129,6 +129,27 @@ change statistics in the groundtruth tracks.
 Training::
 
     viame train -i training_data --tracker ocsort --threshold 0.0
+
+TreeLink
+--------
+
+TreeLink replaces the hand-set association cost with a learned one. The trainer
+builds (track, detection) pairs from a detector's output over the training clips,
+labels them with the groundtruth track ids, and fits a gradient-boosted tree
+ensemble giving the probability that a pair is the same object. The tracker's
+gates are then searched by tracking held-out clips.
+
+- **No GPU required** -- needs scikit-learn to fit; the tracker runs on numpy alone
+- Uses box geometry and motion only, no appearance
+- Give it detector output over the same clips with ``computed_detections`` (one
+  VIAME CSV per clip, named after it); without that it is fitted on groundtruth
+  boxes and keeps default gates
+- Outputs ``tree_link_model.npz`` and ``tree_link_params.json``
+
+Training::
+
+    viame train -i training_data --tracker tree_link --threshold 0.0 \
+      -s tracker_trainer:tree_link:computed_detections=detector_output
 
 DeepSORT
 ---------
@@ -289,6 +310,9 @@ Training Scripts
 ``train_ocsort.sh`` / ``.bat``
     Train OC-SORT parameters (ByteTrack + velocity direction consistency).
 
+``train_tree_link.sh`` / ``.bat``
+    Train the TreeLink link scorer and gates.
+
 ``train_deepsort.sh`` / ``.bat``
     Train a DeepSORT Re-ID appearance model.
 
@@ -306,3 +330,44 @@ Training Scripts
 
 ``train_st_tracker_viame_csv.sh`` / ``.bat``
     Legacy SiamMask training script (calls trainer directly).
+
+
+.. dive-crosslink
+
+******************
+DIVE Documentation
+******************
+
+* `DIVE pipelines and training <https://viame.github.io/VIAME/sections/dive/Pipeline-Documentation.html>`__ covers launching training from the interface
+* `DIVE annotation quickstart <https://viame.github.io/VIAME/sections/dive/Annotation-QuickStart.html>`__ covers creating the track annotations used for training
+
+
+********************
+Code and Build Flags
+********************
+
+Flags to enable when building VIAME from source for this example:
+
+* ``VIAME_ENABLE_OPENCV``
+* ``VIAME_ENABLE_PYTHON``
+* ``VIAME_ENABLE_PYTORCH``
+* ``VIAME_ENABLE_VXL``
+
+Command line tools:
+
+* tools/train.cxx -- ``viame train``
+
+Pipeline and configuration files:
+
+* configs/pipelines/train_tracker_default.conf
+
+Source code:
+
+* plugins/core/adaptive_detector_trainer.cxx
+* plugins/core/adaptive_tracker_trainer.cxx
+* plugins/core/auto_detect_transform.cxx
+* plugins/core/bytetrack_trainer.py
+* plugins/core/homog_iou_trainer.py
+* plugins/core/tree_link_trainer.py
+* plugins/opencv/warp_image_ocv.cxx
+* plugins/pytorch/botsort_trainer.py

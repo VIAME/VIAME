@@ -1,16 +1,17 @@
 
-=========================
-Object Detection Examples
-=========================
+================
+Object Detection
+================
 
 ********
 Overview
 ********
 
-.. image:: http://www.viametoolkit.org/wp-content/uploads/2018/02/skate_detection.png
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/skate_detection.jpg
    :width: 40%
    :align: center
-   :target: https://github.com/VIAME/VIAME/tree/master/examples/object_detection
+   :target: https://github.com/VIAME/VIAME/tree/main/examples/object_detection
+
 |
 
 This document corresponds to the `object detection`_ example folder within a VIAME desktop
@@ -18,14 +19,14 @@ installation. Object detection identifies and localizes objects of interest with
 or video frames, producing bounding box detections with associated class labels and
 confidence scores.
 
-.. _object detection: https://github.com/VIAME/VIAME/blob/master/examples/object_detection
+.. _object detection: https://github.com/VIAME/VIAME/blob/main/examples/object_detection
 
 VIAME includes a variety of detection algorithms spanning classical computer vision,
 traditional machine learning, and modern deep learning approaches. Most detectors are
 trainable from user-provided annotations -- see the `object detector training examples`_
 for details on training custom models.
 
-.. _object detector training examples: https://github.com/VIAME/VIAME/blob/master/examples/object_detector_training
+.. _object detector training examples: https://github.com/VIAME/VIAME/blob/main/examples/object_detector_training
 
 Detection pipelines can be run from the command line using the ``viame`` tool, or from
 one of the user interfaces within VIAME (e.g. DIVE, VIEW, SEAL). In the **DIVE**
@@ -41,25 +42,9 @@ VIAME detectors fall into three broad categories:
 #. **Motion / heuristic detectors** -- detect objects via motion, shape, or other cues (no training)
 
 
-.. dive-crosslink
-
-Running Detectors in DIVE
--------------------------
-
-Detection pipelines are grouped in the DIVE menus by the first word of the pipeline file
-name, and the canned detectors available on web and desktop are listed in `DIVE pipelines
-and training`_. Detector output lands as editable annotations; see the `DIVE annotation
-quickstart`_ for correcting it and `DIVE scoring`_ for comparing a detector against
-ground truth.
-
-.. _DIVE pipelines and training: https://viame.readthedocs.io/en/latest/sections/dive/Pipeline-Documentation.html
-.. _DIVE annotation quickstart: https://viame.readthedocs.io/en/latest/sections/dive/Annotation-QuickStart.html
-.. _DIVE scoring: https://viame.readthedocs.io/en/latest/sections/dive/Scoring.html
-
-
-**********************
+***********************
 Deep Learning Detectors
-**********************
+***********************
 
 Deep learning detectors are the most common choice for production use. They learn to
 recognize objects from annotated training data and typically require a GPU for both
@@ -345,35 +330,35 @@ applications with circular targets.
 Choosing a Detection Method
 ***************************
 
-+----------------------------------+----------------------------------------------------+
-| Scenario                         | Recommended Approach                               |
-+==================================+====================================================+
-| No training data available       | HuggingFace zero-shot, MaskCut, or GMM motion      |
-+----------------------------------+----------------------------------------------------+
-| Very small dataset (50--200)     | SVM classifier or adaptive trainer                 |
-+----------------------------------+----------------------------------------------------+
-| Medium dataset (200--500)        | MIT-YOLO v9 or Darknet YOLO                        |
-+----------------------------------+----------------------------------------------------+
-| Large dataset (500+)             | Netharn CFRNN (default) or RF-DETR                 |
-+----------------------------------+----------------------------------------------------+
-| Dense scenes with occlusion      | RF-DETR or Netharn CFRNN Grid                      |
-+----------------------------------+----------------------------------------------------+
-| Small objects in large images    | Netharn CFRNN Grid (tiling mode)                   |
-+----------------------------------+----------------------------------------------------+
-| Large or tall objects            | LitDet Faster R-CNN                                |
-+----------------------------------+----------------------------------------------------+
-| Real-time inference needed       | MIT-YOLO v9, LitDet SSD, or Darknet YOLO          |
-+----------------------------------+----------------------------------------------------+
-| Instance segmentation needed     | Netharn Mask R-CNN                                 |
-+----------------------------------+----------------------------------------------------+
-| Detect unknown/novel species     | ReMax DINO or ReMax ConvNeXt                       |
-+----------------------------------+----------------------------------------------------+
-| CPU only (no GPU)                | SVM, GMM motion, or classical CV detectors         |
-+----------------------------------+----------------------------------------------------+
-| Moving objects, static camera    | GMM motion detector                                |
-+----------------------------------+----------------------------------------------------+
-| Unsure what to use               | Adaptive trainer (auto-selects best)               |
-+----------------------------------+----------------------------------------------------+
++-------------------------------+-----------------------------------------------+
+| Scenario                      | Recommended Approach                          |
++===============================+===============================================+
+| No training data available    | HuggingFace zero-shot, MaskCut, or GMM motion |
++-------------------------------+-----------------------------------------------+
+| Very small dataset (50--200)  | SVM classifier or adaptive trainer            |
++-------------------------------+-----------------------------------------------+
+| Medium dataset (200--500)     | MIT-YOLO v9 or Darknet YOLO                   |
++-------------------------------+-----------------------------------------------+
+| Large dataset (500+)          | Netharn CFRNN (default) or RF-DETR            |
++-------------------------------+-----------------------------------------------+
+| Dense scenes with occlusion   | RF-DETR or Netharn CFRNN Grid                 |
++-------------------------------+-----------------------------------------------+
+| Small objects in large images | Netharn CFRNN Grid (tiling mode)              |
++-------------------------------+-----------------------------------------------+
+| Large or tall objects         | LitDet Faster R-CNN                           |
++-------------------------------+-----------------------------------------------+
+| Real-time inference needed    | MIT-YOLO v9, LitDet SSD, or Darknet YOLO      |
++-------------------------------+-----------------------------------------------+
+| Instance segmentation needed  | Netharn Mask R-CNN                            |
++-------------------------------+-----------------------------------------------+
+| Detect unknown/novel species  | ReMax DINO or ReMax ConvNeXt                  |
++-------------------------------+-----------------------------------------------+
+| CPU only (no GPU)             | SVM, GMM motion, or classical CV detectors    |
++-------------------------------+-----------------------------------------------+
+| Moving objects, static camera | GMM motion detector                           |
++-------------------------------+-----------------------------------------------+
+| Unsure what to use            | Adaptive trainer (auto-selects best)          |
++-------------------------------+-----------------------------------------------+
 
 
 *********************************
@@ -450,3 +435,53 @@ Example add-ons include:
 
 These add-ons can be installed via the VIAME add-on manager. Once installed, their
 detection pipelines become available both on the command line and in the GUI.
+
+
+.. dive-crosslink
+
+******************
+DIVE Documentation
+******************
+
+Detection pipelines are grouped in the DIVE menus by the first word of the pipeline file
+name, and the canned detectors available on web and desktop are listed in `DIVE pipelines
+and training`_. Detector output lands as editable annotations; see the `DIVE annotation
+quickstart`_ for correcting it and `DIVE scoring`_ for comparing a detector against
+ground truth.
+
+.. _DIVE pipelines and training: https://viame.github.io/VIAME/sections/dive/Pipeline-Documentation.html
+.. _DIVE annotation quickstart: https://viame.github.io/VIAME/sections/dive/Annotation-QuickStart.html
+.. _DIVE scoring: https://viame.github.io/VIAME/sections/dive/Scoring.html
+
+
+********************
+Code and Build Flags
+********************
+
+Flags to enable when building VIAME from source for this example:
+
+* ``VIAME_ENABLE_ONNX``
+* ``VIAME_ENABLE_OPENCV``
+* ``VIAME_ENABLE_PYTHON``
+* ``VIAME_ENABLE_PYTORCH``
+* ``VIAME_ENABLE_PYTORCH-HUGGINGFACE``
+* ``VIAME_ENABLE_PYTORCH-RF-DETR``
+* ``VIAME_ENABLE_VXL``
+
+Add-ons providing the pipelines or models used: ``default-fish``, ``generic``.
+
+Pipeline and configuration files:
+
+* configs/add-ons/default-fish/detector_default_fish_no_motion.pipe
+* configs/add-ons/generic/detector_generic_proposals.pipe
+* configs/pipelines/detector_gmm_motion.pipe
+* configs/pipelines/detector_huggingface_zeroshot.pipe
+
+Source code:
+
+* plugins/core/refine_detections_nms.cxx
+* plugins/core/windowed_detector.cxx
+* plugins/onnx/onnx_detector.py
+* plugins/opencv/windowed_detector.cxx
+* plugins/pytorch/huggingface_zeroshot_detector.py
+* plugins/pytorch/rf_detr_detector.py

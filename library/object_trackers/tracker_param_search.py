@@ -159,7 +159,22 @@ def _run_tracker( implementation, params, detections, frame_rate ):
     algorithm.set_configuration( config )
 
     period = 1.0 / frame_rate if frame_rate else 0.2
-    final = None
+    # A tracker reports the tracks it updated on each frame, so the clip's
+    # tracks have to be gathered as it runs: the last frame alone holds only
+    # those still alive at the end.
+    tracks = {}
+    seen = set()
+
+    def record( track, state ):
+        det = state.detection() if state is not None else None
+
+        if det is None:
+            return
+
+        box = det.bounding_box
+        tracks.setdefault( state.frame_id, [] ).append(
+            ( box.min_x(), box.min_y(), box.max_x(), box.max_y(),
+              det.confidence, track.id ) )
 
     for frame_id in sorted( detections ):
         detected = DetectedObjectSet()
@@ -175,31 +190,24 @@ def _run_tracker( implementation, params, detections, frame_rate ):
 
         result = algorithm.track( stamp, None, detected )
 
-        if result is not None:
-            final = result
+        if result is None:
+            continue
 
-    if final is None:
-        return {}
+        for track in result.tracks():
+            # A track first appears once confirmed, with its earlier states
+            if track.id not in seen:
+                seen.add( track.id )
 
-    tracks = {}
-
-    for track in final.tracks():
-        for state in track:
-            det = state.detection()
-
-            if det is None:
-                continue
-
-            box = det.bounding_box
-            tracks.setdefault( state.frame_id, [] ).append(
-                ( box.min_x(), box.min_y(), box.max_x(), box.max_y(),
-                  det.confidence, track.id ) )
+                for state in track:
+                    record( track, state )
+            else:
+                record( track, track.find_state( frame_id ) )
 
     return tracks
 
 
-def _idf1( truth, hypothesis, confidence_threshold, iou_threshold=0.5 ):
-    """IDF1 of one clip, over boxes at or above the confidence threshold."""
+def _accumulate( truth, hypothesis, confidence_threshold, iou_threshold=0.5 ):
+    """One clip's matches, over boxes at or above the confidence threshold."""
     import motmetrics as mm
 
     accumulator = mm.MOTAccumulator( auto_id=False )
@@ -222,21 +230,86 @@ def _idf1( truth, hypothesis, confidence_threshold, iou_threshold=0.5 ):
         accumulator.update( [ g[ 4 ] for g in gt ], [ h[ 5 ] for h in hyp ],
                             distance, frameid=frame_id )
 
-    summary = mm.metrics.create().compute( accumulator, metrics=[ 'idf1' ],
-                                           name='clip' )
-    value = float( summary[ 'idf1' ].iloc[ 0 ] )
+    return accumulator
 
-    return 0.0 if np.isnan( value ) else value
+
+def _score( accumulators, metrics, pooled ):
+    """Mean of the named metrics, pooled over the clips or averaged per clip."""
+    import motmetrics as mm
+
+    summary = mm.metrics.create().compute_many(
+        accumulators, metrics=list( metrics ),
+        names=list( range( len( accumulators ) ) ), generate_overall=pooled )
+
+    if pooled:
+        summary = summary.loc[ [ 'OVERALL' ] ]
+
+    values = summary[ list( metrics ) ].to_numpy( dtype=float )
+
+    # A clip with nothing to match scores nan, and -inf MOTA with no truth
+    values = np.nan_to_num( values, nan=0.0, neginf=0.0 )
+
+    return float( values.mean() )
+
+
+def _idf1( truth, hypothesis, confidence_threshold, iou_threshold=0.5 ):
+    """IDF1 of one clip, over boxes at or above the confidence threshold."""
+    return _score(
+        [ _accumulate( truth, hypothesis, confidence_threshold,
+                       iou_threshold ) ], ( 'idf1', ), False )
+
+
+_FORKED_CALL = None
+
+
+def _call_forked( job ):
+    return _FORKED_CALL( job )
+
+
+def _map_forked( function, jobs, workers, log=print ):
+    """function over jobs, in forked processes when workers is above 1.
+
+    The children inherit function and whatever it closes over, so only the
+    jobs and results are pickled. Any failure falls back to running serially.
+    """
+    global _FORKED_CALL
+
+    if workers > 1 and len( jobs ) > 1:
+        try:
+            import multiprocessing
+
+            _FORKED_CALL = function
+            context = multiprocessing.get_context( 'fork' )
+
+            with context.Pool( min( workers, len( jobs ) ) ) as pool:
+                return pool.map( _call_forked, jobs, chunksize=1 )
+        except Exception as error:
+            log( "  parallel tracking failed ({}), running serially".format(
+                error ) )
+        finally:
+            _FORKED_CALL = None
+
+    return [ function( job ) for job in jobs ]
 
 
 def search_parameters( implementation, seed_params, sequences,
                        confidence_threshold=0.0, frame_rate=5,
-                       grid=DEFAULT_GRID, log=print ):
+                       grid=DEFAULT_GRID, log=print,
+                       metrics=( 'idf1', ), pooled=False, min_gain=0.0,
+                       workers=1 ):
     """Coordinate descent from the estimated parameters.
 
     seed_params is replaced key by key, keeping a change only when it scores
     better than what is already held. Returns ( params, report ) where the
     report records every candidate so a run can be inspected afterwards.
+
+    The objective is the mean of metrics (motmetrics names), by default IDF1
+    averaged over the clips. pooled scores all clips as one, so a clip weighs
+    by its size; min_gain is how much better a candidate must be to be kept.
+
+    A sequence may carry a third element, parameters that hold for that clip
+    alone, such as a model fitted without it. workers above 1 tracks clips
+    in forked processes.
     """
     try:
         import motmetrics  # noqa: F401
@@ -252,20 +325,29 @@ def search_parameters( implementation, seed_params, sequences,
     current = dict( seed_params )
     report = []
 
+    label = "+".join( metrics ).upper() + ( " pooled" if pooled else "" )
+
+    def track_clip( job ):
+        params, index = job
+        sequence = sequences[ index ]
+        clip_params = dict( params )
+
+        if len( sequence ) > 2:
+            clip_params.update( sequence[ 2 ] )
+
+        tracks = _run_tracker( implementation, clip_params, sequence[ 0 ],
+                               frame_rate )
+        return _accumulate( sequence[ 1 ], tracks, confidence_threshold )
+
     def evaluate( params ):
-        total = 0.0
-
-        for detections, truth in sequences:
-            tracks = _run_tracker( implementation, params, detections,
-                                   frame_rate )
-            total += _idf1( truth, tracks, confidence_threshold )
-
-        return total / len( sequences )
+        jobs = [ ( params, i ) for i in range( len( sequences ) ) ]
+        accumulators = _map_forked( track_clip, jobs, workers, log )
+        return _score( accumulators, metrics, pooled )
 
     best = evaluate( current )
     report.append( ( 'seed', None, best ) )
-    log( "  seed (estimated parameters): IDF1 {:.4f} over {} clips".format(
-        best, len( sequences ) ) )
+    log( "  seed (estimated parameters): {} {:.4f} over {} clips".format(
+        label, best, len( sequences ) ) )
 
     for key, values in grid:
         if key not in current and key != 'match_thresh':
@@ -291,9 +373,9 @@ def search_parameters( implementation, seed_params, sequences,
 
             score = evaluate( candidate )
             report.append( ( key, value, score ) )
-            log( "    {} = {}: IDF1 {:.4f}".format( key, value, score ) )
+            log( "    {} = {}: {} {:.4f}".format( key, value, label, score ) )
 
-            if score > best:
+            if score > best + min_gain:
                 best = score
                 current = candidate
 
@@ -301,6 +383,6 @@ def search_parameters( implementation, seed_params, sequences,
                  else current.get( key ) )
         log( "  -> {} = {}".format( key, held ) )
 
-    log( "  search finished: IDF1 {:.4f}".format( best ) )
+    log( "  search finished: {} {:.4f}".format( label, best ) )
 
     return current, report

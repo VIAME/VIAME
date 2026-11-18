@@ -32,7 +32,7 @@ In the per-class usage, this will not be the case, and the confidence score for 
 category will be considered regardless of other categories, and a plot/chart for a
 single category will be generated (for each category).
 
-.. _scoring and evaluation: https://github.com/VIAME/VIAME/blob/master/examples/scoring_and_evaluation
+.. _scoring and evaluation: https://github.com/VIAME/VIAME/blob/main/examples/scoring_and_evaluation
 
 Common options accepted by all scripts:
 
@@ -94,32 +94,19 @@ scoring panel plots these to pick an operating point; the aggregate curve
 never feeds the written DIVE filter.
 
 
-.. dive-crosslink
-
-Scoring from DIVE
------------------
-
-`DIVE scoring`_ compares computed annotations against ground truth from within the
-interface. On web, keep truth and model output in separate `DIVE annotation sets`_ (for
-example ``groundTruth`` versus ``default``) and score them from the Scoring tab.
-
-.. _DIVE scoring: https://viame.readthedocs.io/en/latest/sections/dive/Scoring.html
-.. _DIVE annotation sets: https://viame.readthedocs.io/en/latest/sections/dive/Annotation-Sets.html
-
-
 ---------------------------
 PRC and Confusion Matrices
 ---------------------------
 
 |prc_img| |conf_img|
 
-.. |prc_img| image:: https://www.viametoolkit.org/wp-content/uploads/2026/04/Score_PRC.png
+.. |prc_img| image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/Score_PRC.png
    :width: 30%
-   :target: https://www.viametoolkit.org/wp-content/uploads/2026/04/Score_PRC.png
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/Score_PRC.png
 
-.. |conf_img| image:: https://www.viametoolkit.org/wp-content/uploads/2026/04/Score_Confusion_Matrix.jpg
+.. |conf_img| image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/Score_Confusion_Matrix.jpg
    :width: 21%
-   :target: https://www.viametoolkit.org/wp-content/uploads/2026/04/Score_Confusion_Matrix.jpg
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/Score_Confusion_Matrix.jpg
 
 Scripts:
 
@@ -168,13 +155,13 @@ misclassifications between categories. The matrix header reports:
 
 |map_img| |roc_img|
 
-.. |map_img| image:: https://www.viametoolkit.org/wp-content/uploads/2026/04/Score_MAP_Table.png
+.. |map_img| image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/Score_MAP_Table.png
    :width: 30%
-   :target: https://www.viametoolkit.org/wp-content/uploads/2026/04/Score_MAP_Table.png
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/Score_MAP_Table.png
 
-.. |roc_img| image:: https://www.viametoolkit.org/wp-content/uploads/2026/04/Score_ROC.png
+.. |roc_img| image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/Score_ROC.png
    :width: 30%
-   :target: https://www.viametoolkit.org/wp-content/uploads/2026/04/Score_ROC.png
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/Score_ROC.png
 
 **Metrics Table:**
 ``--output-metrics`` writes every metric as JSON, and ``--output-summary`` writes
@@ -354,3 +341,31 @@ above), and are reported in its summary under "KWANT-style Metrics" and
 
 Distributions of track purity and continuity are also written to the plot directory
 as histograms.
+
+
+.. dive-crosslink
+
+------------------
+DIVE Documentation
+------------------
+
+`DIVE scoring`_ compares computed annotations against ground truth from within the
+interface. On web, keep truth and model output in separate `DIVE annotation sets`_ (for
+example ``groundTruth`` versus ``default``) and score them from the Scoring tab.
+
+.. _DIVE scoring: https://viame.github.io/VIAME/sections/dive/Scoring.html
+.. _DIVE annotation sets: https://viame.github.io/VIAME/sections/dive/Annotation-Sets.html
+
+
+--------------------
+Code and Build Flags
+--------------------
+
+Command line tools:
+
+* tools/score.cxx -- ``viame score``
+
+Source code:
+
+* plugins/core/evaluate_models.cxx
+* plugins/core/evaluate_models.h

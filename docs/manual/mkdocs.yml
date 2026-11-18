@@ -1,0 +1,129 @@
+site_name: VIAME
+site_description: Video and Image Analytics for Multiple Environments
+site_author: Kitware
+
+repo_url: https://github.com/VIAME/VIAME
+
+docs_dir: mkdocs
+site_dir: _build/mkdocs
+
+# Pages keep the sections/<name>.html addresses the Sphinx manual uses
+use_directory_urls: false
+
+# Adds the example READMEs and the DIVE manual to the pages in docs_dir
+hooks:
+  - mkdocs_hooks.py
+
+watch:
+  - sections
+  - _static
+  - dive_docs.py
+  - mkdocs_hooks.py
+  - ../../examples
+  - ../command_line_interface.md
+  - ../python_package.md
+
+theme:
+  name: material
+  logo: logo.png
+  favicon: favicon.ico
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: black
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: black
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.indexes
+    - navigation.top
+    - content.code.copy
+    - search.highlight
+
+extra_css: [extra.css]
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - smarty
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.keys
+  - pymdownx.mark
+  - pymdownx.highlight
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/VIAME/VIAME
+    - icon: fontawesome/brands/docker
+      link: https://hub.docker.com/r/kitware/viame
+    - icon: fontawesome/brands/discourse
+      link: https://discourse.kitware.com/c/viame-dive/17
+    - icon: fontawesome/brands/youtube
+      link: https://www.youtube.com/channel/UCpfxPoR5cNyQFLmqlrxyKJw
+
+validation:
+  nav:
+    omitted_files: info
+  links:
+    not_found: warn
+    anchors: warn
+    unrecognized_links: info
+
+nav:
+  - Documentation Overview: index.md
+  - sections/quick_start_guide.md
+  - sections/installing_from_binaries.md
+  - sections/building_from_source.md
+  - sections/model_generation_workflows.md
+  - Model Zoo and Add-Ons: https://github.com/VIAME/VIAME/wiki/Model-Zoo-and-Add-Ons
+  - sections/user_interfaces.md
+  # The hook fills this menu in from the one the DIVE manual declares
+  - DIVE Interface:
+    - sections/dive/index.md
+  - Python Interface: sections/python_interface.md
+  - sections/project_folders.md
+  - sections/examples_overview.md
+  - sections/command_line_interface.md
+  - sections/detection_file_formats.md
+  - sections/detection_file_conversions.md
+  - sections/object_detection.md
+  - sections/object_detector_training.md
+  - Config File Guide: https://github.com/VIAME/VIAME/wiki/Config-Layout-and-Frameworks
+  - sections/stereo_measurement.md
+  - sections/monocular_measurement.md
+  - sections/object_tracking.md
+  - sections/image_enhancement.md
+  - sections/interactive_annotation.md
+  - sections/search_and_rapid_model_generation.md
+  - sections/text_query_and_vlm.md
+  - sections/scoring_and_evaluation.md
+  - sections/registration_and_mosaicing.md
+  - sections/frame_level_classification.md
+  - sections/scene_segmentation.md
+  - sections/archive_summarization.md
+  - Core C++/Python Object Types: https://kwiver.readthedocs.io/en/latest/vital/architecture.html
+  - Core Pipelining Architecture: https://kwiver.readthedocs.io/en/latest/sprokit/architecture.html
+  - Basic Pipeline Nodes: https://kwiver.readthedocs.io/en/latest/arrows/architecture.html
+  - sections/example_pipeline.md
+  - sections/plugin_creation.md
+  - sections/using_algorithms_in_code.md
+  - KWIVER Full Manual: https://kwiver.readthedocs.io/en/latest/
+  - sections/view_interface.md

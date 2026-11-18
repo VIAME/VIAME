@@ -1,7 +1,7 @@
 
-==========================
-Detector Training Examples
-==========================
+=================
+Detector Training
+=================
 
 ********
 Overview
@@ -12,12 +12,12 @@ VIAME desktop installation. VIAME provides a unified training interface for mult
 object detection frameworks. All trainers accept the same input format and are invoked
 through the ``viame train`` command with a training configuration file.
 
-.. _object detector training: https://github.com/VIAME/VIAME/blob/master/examples/object_detector_training
+.. _object detector training: https://github.com/VIAME/VIAME/blob/main/examples/object_detector_training
 
 For details on the available detection algorithms themselves, see the
 `object detection examples`_.
 
-.. _object detection examples: https://github.com/VIAME/VIAME/blob/master/examples/object_detection
+.. _object detection examples: https://github.com/VIAME/VIAME/blob/main/examples/object_detection
 
 In the **DIVE** interface, training can be launched from the training menu by selecting
 a configuration. On the command line, training is launched via::
@@ -28,18 +28,6 @@ After training completes, the resulting model is saved as a ``trained_model.zip`
 pack holding the generated pipeline, model files, a model card and any evaluation
 results. The trained model can then be run using ``run_trained_model`` scripts or
 loaded in DIVE.
-
-
-.. dive-crosslink
-
-Training Detectors from DIVE
-----------------------------
-
-DIVE runs these same training configurations from its training menu on both web and
-desktop. See `DIVE pipelines and training`_ for the available configurations, the
-optional ``labels.txt`` behavior, and the option to train on annotated frames only.
-
-.. _DIVE pipelines and training: https://viame.readthedocs.io/en/latest/sections/dive/Pipeline-Documentation.html
 
 
 ***************************
@@ -161,9 +149,9 @@ category records. Duplicate category/synonym names and cyclic hierarchies are
 rejected.
 
 
-***********************
+************************
 Monitoring Training Runs
-***********************
+************************
 
 Long training runs can report their progress by email. Adding ``--monitor-email``
 to ``viame train`` starts a background monitor next to the run::
@@ -213,33 +201,33 @@ Available Trainers
 The table below summarizes the available detector training frameworks. Choose based
 on your data size, object characteristics, and compute resources.
 
-+---------------------+----------+-----------+----------+--------------------------------------------+
-| Framework           | Min Data | GPU Req.  | Speed    | Best For                                   |
-+=====================+==========+===========+==========+============================================+
-| Netharn CFRNN       | 500+     | Yes       | Moderate | General purpose (default), mixed objects    |
-+---------------------+----------+-----------+----------+--------------------------------------------+
-| Netharn CFRNN Grid  | 300+     | Yes       | Moderate | Small objects, dense scenes (20+ obj/frame) |
-+---------------------+----------+-----------+----------+--------------------------------------------+
-| RF-DETR             | 400+     | Yes       | Moderate | Dense scenes with occlusion, multi-scale   |
-+---------------------+----------+-----------+----------+--------------------------------------------+
-| MIT-YOLO v9         | 200+     | Yes       | Fast     | Multi-scale objects, real-time inference    |
-+---------------------+----------+-----------+----------+--------------------------------------------+
-| Darknet YOLO        | 200+     | Yes       | Fast     | Production, well-tested                    |
-+---------------------+----------+-----------+----------+--------------------------------------------+
-| Detectron2 FRCNN    | 300+     | Yes       | Moderate | General purpose                            |
-+---------------------+----------+-----------+----------+--------------------------------------------+
-| LitDet FRCNN        | 300+     | Yes       | Moderate | Large/tall objects, sparse scenes           |
-+---------------------+----------+-----------+----------+--------------------------------------------+
-| LitDet SSD          | 300+     | Yes       | Fast     | Lightweight / fast inference                |
-+---------------------+----------+-----------+----------+--------------------------------------------+
-| Netharn Mask R-CNN   | 500+     | Yes       | Slow     | Instance segmentation with masks           |
-+---------------------+----------+-----------+----------+--------------------------------------------+
-| MMDetection         | 500+     | Yes       | Moderate | Advanced configs, distributed training     |
-+---------------------+----------+-----------+----------+--------------------------------------------+
-| SVM                 | 50+      | No        | Fast     | Small datasets, CPU-only, quick baseline   |
-+---------------------+----------+-----------+----------+--------------------------------------------+
-| Adaptive            | 50+      | Varies    | Varies   | Auto-selects best trainer(s)               |
-+---------------------+----------+-----------+----------+--------------------------------------------+
++--------------------+----------+----------+----------+---------------------------------------------+
+| Framework          | Min Data | GPU Req. | Speed    | Best For                                    |
++====================+==========+==========+==========+=============================================+
+| Netharn CFRNN      | 500+     | Yes      | Moderate | General purpose (default), mixed objects    |
++--------------------+----------+----------+----------+---------------------------------------------+
+| Netharn CFRNN Grid | 300+     | Yes      | Moderate | Small objects, dense scenes (20+ obj/frame) |
++--------------------+----------+----------+----------+---------------------------------------------+
+| RF-DETR            | 400+     | Yes      | Moderate | Dense scenes with occlusion, multi-scale    |
++--------------------+----------+----------+----------+---------------------------------------------+
+| MIT-YOLO v9        | 200+     | Yes      | Fast     | Multi-scale objects, real-time inference    |
++--------------------+----------+----------+----------+---------------------------------------------+
+| Darknet YOLO       | 200+     | Yes      | Fast     | Production, well-tested                     |
++--------------------+----------+----------+----------+---------------------------------------------+
+| Detectron2 FRCNN   | 300+     | Yes      | Moderate | General purpose                             |
++--------------------+----------+----------+----------+---------------------------------------------+
+| LitDet FRCNN       | 300+     | Yes      | Moderate | Large/tall objects, sparse scenes           |
++--------------------+----------+----------+----------+---------------------------------------------+
+| LitDet SSD         | 300+     | Yes      | Fast     | Lightweight / fast inference                |
++--------------------+----------+----------+----------+---------------------------------------------+
+| Netharn Mask R-CNN | 500+     | Yes      | Slow     | Instance segmentation with masks            |
++--------------------+----------+----------+----------+---------------------------------------------+
+| MMDetection        | 500+     | Yes      | Moderate | Advanced configs, distributed training      |
++--------------------+----------+----------+----------+---------------------------------------------+
+| SVM                | 50+      | No       | Fast     | Small datasets, CPU-only, quick baseline    |
++--------------------+----------+----------+----------+---------------------------------------------+
+| Adaptive           | 50+      | Varies   | Varies   | Auto-selects best trainer(s)                |
++--------------------+----------+----------+----------+---------------------------------------------+
 
 The "Min Data" column indicates the recommended minimum number of annotations per
 class for reasonable results. More data generally improves performance.
@@ -267,7 +255,7 @@ Continue training from a checkpoint::
         --threshold 0.0
 
 SLEAP-NN head/tail keypoints on existing detections
---------------------------------------------------
+---------------------------------------------------
 
 ``train_reclassifier_sleap_head_tail.conf`` trains a small SLEAP-NN U-Net to
 predict head/tail points inside each supplied detection box. Inference runs as
@@ -350,7 +338,7 @@ wrapper's current scope.
 
 
 Netharn RF-DETR masks, keypoints, and native checkpoints
-------------------------------------------------------
+--------------------------------------------------------
 
 Use ``train_detector_netharn_rf_detr_l_seg_kp_1728.conf`` for boxes, masks,
 and head/tail keypoints. It uses 1728x960 network inputs and inherits the
@@ -649,3 +637,69 @@ Inference Scripts
     ``trained_model.zip`` pack produced by training, or an unpacked ``trained_model`` folder.
     Supports multi-GPU processing via the ``TOTAL_GPU_COUNT`` and ``PIPES_PER_GPU``
     options.
+
+
+.. dive-crosslink
+
+******************
+DIVE Documentation
+******************
+
+DIVE runs these same training configurations from its training menu on both web and
+desktop. See `DIVE pipelines and training`_ for the available configurations, the
+optional ``labels.txt`` behavior, and the option to train on annotated frames only.
+
+.. _DIVE pipelines and training: https://viame.github.io/VIAME/sections/dive/Pipeline-Documentation.html
+
+
+********************
+Code and Build Flags
+********************
+
+Flags to enable when building VIAME from source for this example:
+
+* ``VIAME_ENABLE_OPENCV``
+* ``VIAME_ENABLE_PYTHON``
+* ``VIAME_ENABLE_PYTORCH``
+* ``VIAME_ENABLE_PYTORCH-RF-DETR``
+* ``VIAME_ENABLE_VXL``
+
+Add-ons providing the pipelines or models used: ``darknet``, ``default-fish``, ``generic``, ``habcam``.
+
+Command line tools:
+
+* tools/run.py -- ``viame run``
+* tools/train.cxx -- ``viame train``
+
+Pipeline and configuration files:
+
+* configs/pipelines/train_detector_netharn_cfrnn.conf
+* configs/add-ons/darknet/train_detector_darknet_yolo_640.conf
+* configs/add-ons/darknet/train_detector_darknet_yolo_704.habcam.conf
+* configs/pipelines/train_detector_default.conf
+* configs/pipelines/train_detector_detectron2_frcnn.conf
+* configs/pipelines/train_detector_litdet_frcnn.conf
+* configs/pipelines/train_detector_litdet_ssd.conf
+* configs/pipelines/train_detector_mit_yolo_v9_c_640.conf
+* configs/add-ons/habcam/train_detector_netharn_cfrnn.habcam.conf
+* configs/pipelines/train_detector_rf_detr_default.conf
+* configs/pipelines/train_detector_rf_detr_n_384.conf
+* configs/pipelines/train_reclassifier_sleap_head_tail.conf
+* configs/add-ons/default-fish/train_detector_svm_over_fish_detections.conf
+* configs/add-ons/generic/train_detector_svm_over_generic_detections.conf
+* configs/pipelines/train_detector_netharn_rf_detr_l_seg_kp_1728.conf
+* configs/pipelines/train_detector_netharn_cfrnn.grid_only.conf
+
+Source code:
+
+* plugins/core/adaptive_detector_trainer.cxx
+* plugins/core/adaptive_tracker_trainer.cxx
+* plugins/core/auto_detect_transform.cxx
+* plugins/opencv/random_hue_shift.cxx
+* plugins/opencv/split_image_habcam.cxx
+* plugins/opencv/split_image_horizontally.cxx
+* plugins/opencv/warp_image_ocv.cxx
+* plugins/opencv/windowed_trainer.cxx
+* plugins/pytorch/rf_detr_detector.py
+* plugins/pytorch/rf_detr_trainer.py
+* plugins/pytorch/sleap_trainer.py

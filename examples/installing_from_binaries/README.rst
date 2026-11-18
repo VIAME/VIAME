@@ -3,23 +3,11 @@
 Installing VIAME from Binaries
 ==============================
 
-*******************
+********************
 Installation Methods
-*******************
+********************
 
 There are several ways to install VIAME depending on your platform and use case.
-
-.. dive-crosslink
-
-DIVE Install Notes
-==================
-
-`DIVE desktop version`_ covers the standalone desktop annotator, and `DIVE web version`_
-covers account setup for viame.kitware.com.
-
-.. _DIVE desktop version: https://viame.readthedocs.io/en/latest/sections/dive/Dive-Desktop.html
-.. _DIVE web version: https://viame.readthedocs.io/en/latest/sections/dive/Web-Version.html
-
 
 .zip files (Windows) or .tar.gz files (Linux) -- Desktop or RDP/VNC
 =====================================================================
@@ -59,9 +47,9 @@ on local or remote servers. See the GitHub page for more information. An example
 is hosted at https://viame.kitware.com. In this case users don't need GPUs, rather just
 one central server does.
 
-*************************************
+***************************************
 Desktop Installation from ZIP/TAR Files
-*************************************
+***************************************
 
 Windows 7/8/10/11, 64-Bit
 ===========================
@@ -163,13 +151,15 @@ We recommend ``C:\Program Files\VIAME``, from here on out this will be known as 
 Extract the binaries from step A, for example if using WinRAR select "Extract All" or use the
 default Windows "Extract All" option.
 
-.. image:: https://www.viametoolkit.org/wp-content/uploads/2026/04/quickstart_windows_extract.png
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/quickstart_windows_extract.jpg
    :width: 40%
+   :align: center
 
 The contents of the folder should look like the below.
 
-.. image:: https://www.viametoolkit.org/wp-content/uploads/2026/04/quickstart_windows_install_contents.png
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/quickstart_windows_install_contents.jpg
    :width: 40%
+   :align: center
 
 **Linux:**
 
@@ -190,8 +180,9 @@ for example::
 
 The contents of the folder should look like the below.
 
-.. image:: https://www.viametoolkit.org/wp-content/uploads/2026/04/quickstart_linux_install_contents.png
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/quickstart_linux_install_contents.jpg
    :width: 40%
+   :align: center
 
 Depending on your system, you may need to get permission to modify your install directory
 (e.g. /opt/noaa/viame).
@@ -205,4 +196,17 @@ VIAME Web
 For web-based installations, refer to the `VIAME Web / DIVE documentation`_ and the
 Docker setup instructions on the main GitHub page.
 
-.. _VIAME Web / DIVE documentation: https://viame.readthedocs.io/en/latest/sections/dive/index.html
+.. _VIAME Web / DIVE documentation: https://viame.github.io/VIAME/sections/dive/index.html
+
+
+.. dive-crosslink
+
+******************
+DIVE Documentation
+******************
+
+`DIVE desktop version`_ covers the standalone desktop annotator, and `DIVE web version`_
+covers account setup for viame.kitware.com.
+
+.. _DIVE desktop version: https://viame.github.io/VIAME/sections/dive/Dive-Desktop.html
+.. _DIVE web version: https://viame.github.io/VIAME/sections/dive/Web-Version.html

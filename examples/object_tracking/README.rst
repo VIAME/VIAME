@@ -1,7 +1,7 @@
 
-========================
-Object Tracking Examples
-========================
+===============
+Object Tracking
+===============
 
 ********
 Overview
@@ -11,7 +11,7 @@ This document corresponds to the `object tracking`_ example folder within a VIAM
 installation. Object tracking attempts to identify the same object across sequential frames
 in either video or image sequences. VIAME contains two broad categories of trackers:
 
-.. _object tracking: https://github.com/VIAME/VIAME/blob/master/examples/object_tracking
+.. _object tracking: https://github.com/VIAME/VIAME/blob/main/examples/object_tracking
 
 #. **Automatic multi-target trackers** -- link object detections across frames automatically
 #. **User-initialized trackers** -- track user-selected objects from a drawn box or point
@@ -37,8 +37,8 @@ trackers above can be trained or tuned on domain-specific data -- see the
 `object tracker training examples`_ for details. For trackers that link detections, the
 upstream detector can also be trained -- see the `object detector training examples`_.
 
-.. _object tracker training examples: https://github.com/VIAME/VIAME/blob/master/examples/object_tracker_training
-.. _object detector training examples: https://github.com/VIAME/VIAME/blob/master/examples/object_detector_training
+.. _object tracker training examples: https://github.com/VIAME/VIAME/blob/main/examples/object_tracker_training
+.. _object detector training examples: https://github.com/VIAME/VIAME/blob/main/examples/object_detector_training
 
 In the **DIVE** interface, pipelines are organized into menu groups based on the first
 word of the pipeline file name. Automatic multi-target trackers appear under the
@@ -50,26 +50,14 @@ word of the pipeline file name. Automatic multi-target trackers appear under the
 are available in the pipelines dropdown.
 
 
-.. dive-crosslink
-
-Running Trackers in DIVE
-------------------------
-
-Tracking pipelines are listed in `DIVE pipelines and training`_. Trackers that link
-detections run an upstream detector first, so track quality depends on the detector
-chosen there. Use the `DIVE annotation quickstart`_ to correct track breaks and merges.
-
-.. _DIVE pipelines and training: https://viame.readthedocs.io/en/latest/sections/dive/Pipeline-Documentation.html
-.. _DIVE annotation quickstart: https://viame.readthedocs.io/en/latest/sections/dive/Annotation-QuickStart.html
-
-
 *******************************
 Automatic Multi-Target Trackers
 *******************************
 
-.. image:: https://github.com/Kitware/dive/blob/main/docs/images/Banner.png
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/Banner.jpg
    :width: 60%
    :align: center
+
 |
 
 Most multi-target trackers (MTT) link detections (produced by a separate detection
@@ -82,7 +70,7 @@ subsequent frames, only requiring detections for track initialization purposes. 
 MTT trackers expect a detection step upstream in the pipeline that produces per-frame
 detections.
 
-.. _object detection examples: https://github.com/VIAME/VIAME/blob/master/examples/object_detection
+.. _object detection examples: https://github.com/VIAME/VIAME/blob/main/examples/object_detection
 
 Example CLI scripts in this folder for MTT trackers include:
 
@@ -242,7 +230,7 @@ Run with::
 User-Initialized Trackers
 *************************
 
-.. image:: http://www.viametoolkit.org/wp-content/uploads/2018/02/computed_track_example.png
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/computed_track_example.jpg
    :width: 60%
    :align: center
 
@@ -419,7 +407,7 @@ into a stabilized coordinate system for IOU-based matching.
 There are a number of pieces of code used in the approach, including:
 
 * packages/kwiver/python/kwiver/sprokit/processes/multicam_homog_tracker.py
-* configs/add-ons/sea-lion/tracker_\(multiple\).pipe
+* configs/add-ons/sea-lion/tracker\_\(multiple\).pipe
 * configs/pipelines/common_stabilized_iou_tracker.pipe
 * configs/pipelines/common_image_stabilizer.pipe
 
@@ -464,3 +452,73 @@ Batch Processing
 ``bulk_run_user_init_tracking.sh`` / ``.bat``
     Batch-processes multiple sequences using the ``viame run`` command with
     user-initialized tracking. Reads groundtruth annotations as initializations.
+
+
+.. dive-crosslink
+
+******************
+DIVE Documentation
+******************
+
+Tracking pipelines are listed in `DIVE pipelines and training`_. Trackers that link
+detections run an upstream detector first, so track quality depends on the detector
+chosen there. Use the `DIVE annotation quickstart`_ to correct track breaks and merges.
+
+.. _DIVE pipelines and training: https://viame.github.io/VIAME/sections/dive/Pipeline-Documentation.html
+.. _DIVE annotation quickstart: https://viame.github.io/VIAME/sections/dive/Annotation-QuickStart.html
+
+
+********************
+Code and Build Flags
+********************
+
+Flags to enable when building VIAME from source for this example:
+
+* ``VIAME_ENABLE_ONNX``
+* ``VIAME_ENABLE_OPENCV``
+* ``VIAME_ENABLE_PYTHON``
+* ``VIAME_ENABLE_PYTORCH``
+* ``VIAME_ENABLE_PYTORCH-RF-DETR``
+* ``VIAME_ENABLE_PYTORCH-SAM2``
+* ``VIAME_ENABLE_PYTORCH-SAM3``
+* ``VIAME_ENABLE_PYTORCH-SIAMMASK``
+* ``VIAME_ENABLE_VXL``
+
+Add-ons providing the pipelines or models used: ``default-fish``, ``generic``, ``sam2``, ``sam3``, ``siammask``.
+
+Command line tools:
+
+* tools/run.py -- ``viame run``
+* tools/view.py -- ``viame view``
+
+Pipeline and configuration files:
+
+* configs/add-ons/siammask/utility_track_selections_default_mask.pipe
+* configs/pipelines/filter_stereo_depth_map.pipe
+* configs/add-ons/generic/tracker_generic_proposals.pipe
+* configs/add-ons/default-fish/tracker_default_fish_fusion.pipe
+* configs/add-ons/default-fish/tracker_fish_via_registration_only.pipe
+* configs/pipelines/common_stabilized_iou_tracker.pipe
+* configs/add-ons/sam2/utility_track_selections_sam2.pipe
+* configs/add-ons/sam3/utility_track_selections_sam3.pipe
+* configs/pipelines/common_default_tracker.pipe
+* configs/pipelines/common_image_stabilizer.pipe
+* configs/pipelines/train_tracker_default.conf
+
+Source code:
+
+* plugins/core/bytetrack_tracker.py
+* plugins/core/merge_detections_nms_fusion.py
+* plugins/core/refine_detections_nms.cxx
+* plugins/core/refine_tracks_average_tot.cxx
+* plugins/core/simple_homog_tracker.py
+* plugins/core/windowed_detector.cxx
+* plugins/onnx/onnx_detector.py
+* plugins/opencv/compute_stereo_disparity.cxx
+* plugins/opencv/enhance_images.cxx
+* plugins/opencv/split_image_horizontally.cxx
+* plugins/opencv/warp_image_ocv.cxx
+* plugins/pytorch/rf_detr_detector.py
+* plugins/pytorch/sam2_refiner.py
+* plugins/pytorch/sam3_refiner.py
+* plugins/pytorch/siammask_tracker.py

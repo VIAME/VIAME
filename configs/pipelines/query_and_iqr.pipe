@@ -29,7 +29,7 @@ process query_handler
   # <name>_descriptors.npy bundles in the database folder.
   :descriptor_index_dir                        $CONFIG{global:database_folder}
   :pos_seed_neighbors                          500
-  :query_return_size                           500
+  :query_return_size                           1000
 
   # SVM parameters
   :svm_kernel_type                             histogram

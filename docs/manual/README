@@ -46,3 +46,19 @@ pip install sphinx
 pip install sphinx_rtd_theme
 pip install livereload
 pip install breathe
+
+Generating Documentation with MkDocs
+------------------------------------
+
+The manual can also be built with MkDocs. It reads Markdown only: the pages in
+the mkdocs folder here, the README.md beside each example README.rst, and the
+DIVE manual. Until the Sphinx build is retired a change to a page has to be
+made in both its .rst and .md copy.
+
+pip install -r requirements-mkdocs.txt
+
+# Live preview at http://127.0.0.1:8000, rebuilt when a source file changes
+mkdocs serve -f mkdocs.yml
+
+# Static site in _build/mkdocs
+mkdocs build -f mkdocs.yml

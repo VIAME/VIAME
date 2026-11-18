@@ -7,17 +7,7 @@ This document corresponds to the `Image Enhancement`_ example folder within a VI
 desktop installation. This directory stores assorted scripts for debayering, color
 correction, illumination normalization, and general image contrast enhancement.
 
-.. _Image Enhancement: https://github.com/VIAME/VIAME/blob/master/examples/image_enhancement
-
-******************
-Build Requirements
-******************
-
-These are the build flags required to run this example, if building from the source.
-
-In the pre-built binaries they are all enabled by default.
-
-| VIAME_ENABLE_IMAGE_PROCESSING set to ON (required)
+.. _Image Enhancement: https://github.com/VIAME/VIAME/blob/main/examples/image_enhancement
 
 ***********************
 Running the Examples
@@ -55,10 +45,10 @@ Uses the ``filter_normalize_16bit.pipe`` pipeline. Input images are listed in
 Running Filters via DIVE Desktop
 *****************************************
 
-.. image:: https://www.viametoolkit.org/wp-content/uploads/2026/04/Image_Filter_in_DIVE.png
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/Image_Filter_in_DIVE.jpg
    :width: 40%
    :align: center
-   :target: https://www.viametoolkit.org/wp-content/uploads/2026/04/Image_Filter_in_DIVE.png
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/Image_Filter_in_DIVE.jpg
 
 All of the filter and transcode pipelines described in this document can also be run
 through the DIVE Desktop interface (currently desktop only, not the web version). To
@@ -76,17 +66,6 @@ This provides a convenient way to apply enhancement, debayering, format conversi
 and other filtering operations without needing to use the command line.
 
 
-.. dive-crosslink
-
-Enhancement Controls in DIVE
-============================
-
-`DIVE image enhancements`_ documents the brightness, contrast, saturation and sharpness
-controls, and the percentile stretch used for high bit-depth imagery.
-
-.. _DIVE image enhancements: https://viame.readthedocs.io/en/latest/sections/dive/UI-Image-Enhancements.html
-
-
 ************************************
 Image Enhancement Algorithms
 ************************************
@@ -98,10 +77,10 @@ interface and are configured via ``:filter:type`` in pipeline files.
 ocv_enhancer -- General-Purpose Enhancement
 ============================================
 
-.. image:: http://www.viametoolkit.org/wp-content/uploads/2018/09/color_correct.png
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/color_correct.jpg
    :width: 40%
    :align: center
-   :target: http://www.viametoolkit.org/wp-content/uploads/2018/09/color_correct.png
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/color_correct.jpg
 
 Plugin: ``ocv_enhancer`` (plugins/opencv/enhance_images.cxx)
 
@@ -288,10 +267,10 @@ HSV, HLS, Lab, Luv, grayscale).
 **ocv_random_hue_shift** -- Applies random hue, saturation, and intensity shifts for
 data augmentation during training. Configurable trigger probability and shift ranges.
 
-**vxl_enhancer** -- image enhancement with smoothing, automatic white
+**vxl_enhancer** -- VXL-based image enhancement with smoothing, automatic white
 balancing (with spatial and temporal correction matrices), and illumination
-normalization. Supports 8-bit, 16-bit, and floating-point imagery. The name is
-the implementation it reproduces; the code is VIAME's own and is always built.
+normalization. Supports 8-bit, 16-bit, and floating-point imagery. Requires
+VIAME_ENABLE_VXL.
 
 **ocv_horizontally (split_image)** -- Splits a single image horizontally into left
 and right halves. Used for stereo camera pairs (e.g. HabCam).
@@ -418,40 +397,57 @@ transcode_native_fps
   producing final visualization videos at the original capture frame rate.
 
 
+.. dive-crosslink
+
+******************
+DIVE Documentation
+******************
+
+`DIVE image enhancements`_ documents the brightness, contrast, saturation and sharpness
+controls, and the percentile stretch used for high bit-depth imagery.
+
+.. _DIVE image enhancements: https://viame.github.io/VIAME/sections/dive/UI-Image-Enhancements.html
+
+
 ********************
-Code Used in Example
+Code and Build Flags
 ********************
 
-Core image enhancement source files:
+Flags to enable when building VIAME from source for this example:
 
-| plugins/opencv/enhance_images.cxx -- ocv_enhancer implementation
-| plugins/opencv/enhance_images.h
-| plugins/opencv/debayer_filter.cxx -- ocv_debayer implementation
-| plugins/opencv/debayer_filter.h
-| plugins/opencv/apply_color_correction.cxx -- ocv_color_correction implementation
-| plugins/opencv/apply_color_correction.h
-| plugins/core/normalize_image_percentile.cxx -- percentile_norm implementation
-| plugins/core/normalize_image_percentile.h
+* ``VIAME_ENABLE_OPENCV``
+* ``VIAME_ENABLE_VXL``
 
-Pipeline configuration files:
+Pipeline and configuration files:
 
-| configs/pipelines/filter_enhance.pipe
-| configs/pipelines/filter_debayer.pipe
-| configs/pipelines/filter_debayer_and_enhance.pipe
-| configs/pipelines/filter_normalize_16bit.pipe
-| configs/pipelines/filter_stereo_depth_map.pipe
-| configs/pipelines/filter_debayer_and_depth_map.pipe
-| configs/pipelines/filter_split_and_debayer.pipe
-| configs/pipelines/filter_split_left_side.pipe
-| configs/pipelines/filter_split_right_side.pipe
-| configs/pipelines/filter_draw_dets.pipe
-| configs/pipelines/filter_extract_chips.pipe
-| configs/pipelines/filter_to_video.pipe
-| configs/pipelines/filter_default.pipe
-| configs/pipelines/filter_tracks_only.pipe
-| configs/pipelines/transcode_default.pipe
-| configs/pipelines/transcode_enhance.pipe
-| configs/pipelines/transcode_compress.pipe
-| configs/pipelines/transcode_draw_dets.pipe
-| configs/pipelines/transcode_tracks_only.pipe
-| configs/pipelines/transcode_native_fps.pipe
+* configs/pipelines/filter_debayer_and_enhance.pipe
+* configs/pipelines/filter_enhance.pipe
+* configs/pipelines/filter_normalize_16bit.pipe
+* configs/pipelines/filter_debayer.pipe
+* configs/pipelines/filter_stereo_depth_map.pipe
+* configs/pipelines/filter_debayer_and_depth_map.pipe
+* configs/pipelines/filter_split_and_debayer.pipe
+* configs/pipelines/filter_split_left_side.pipe
+* configs/pipelines/filter_split_right_side.pipe
+* configs/pipelines/filter_draw_dets.pipe
+* configs/pipelines/filter_extract_chips.pipe
+* configs/pipelines/filter_to_video.pipe
+* configs/pipelines/filter_default.pipe
+* configs/pipelines/filter_tracks_only.pipe
+* configs/pipelines/transcode_default.pipe
+* configs/pipelines/transcode_enhance.pipe
+* configs/pipelines/transcode_compress.pipe
+* configs/pipelines/transcode_draw_dets.pipe
+* configs/pipelines/transcode_tracks_only.pipe
+* configs/pipelines/transcode_native_fps.pipe
+
+Source code:
+
+* plugins/opencv/enhance_images.cxx -- ocv_enhancer implementation
+* plugins/opencv/enhance_images.h
+* plugins/opencv/debayer_filter.cxx -- ocv_debayer implementation
+* plugins/opencv/debayer_filter.h
+* plugins/opencv/apply_color_correction.cxx -- ocv_color_correction implementation
+* plugins/opencv/apply_color_correction.h
+* plugins/core/normalize_image_percentile.cxx -- percentile_norm implementation
+* plugins/core/normalize_image_percentile.h

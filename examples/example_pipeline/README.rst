@@ -1,19 +1,19 @@
 
-============================
-New Module Creation Examples
-============================
+===================
+New Module Creation
+===================
 
 This document corresponds to `this runable example`_ of `these example simple plugins`_,
 alongside `these example plugin templates`_. Additionally, all of the former can be found in
 [viame-install]/examples/example_pipeline folder,
-[viame-source]/library/examples folder,
-and [viame-source]/library/examples/templates folder in a VIAME source tree, respectively.
+[viame-source]/plugins/examples folder,
+and [viame-source]/plugins/templates folder in a VIAME installation, respectively.
 Throughout these folders are example object detectors, image filters, and image classifier
 implementations written in both Python and C++.
 
-.. _this runable example: https://github.com/VIAME/VIAME/tree/master/examples/example_pipeline
-.. _these example simple plugins: https://github.com/VIAME/VIAME/tree/master/library/examples
-.. _these example plugin templates: https://github.com/VIAME/VIAME/tree/master/library/examples/templates
+.. _this runable example: https://github.com/VIAME/VIAME/tree/main/examples/example_pipeline
+.. _these example simple plugins: https://github.com/VIAME/VIAME/tree/main/plugins/examples
+.. _these example plugin templates: https://github.com/VIAME/VIAME/tree/main/plugins/templates
 
 
 **********************************
@@ -21,12 +21,11 @@ Simple C++ Detector Plugin Example
 **********************************
 
 A new detector plugin can be added by creating a class that implements the
-viame::algo::image_object_detector interface. This interface
-is defined in an abstract base class in file
-viame/algorithm_framework/algo/image_object_detector.h.
+kwiver::vital::algo::image_object_detector interface. This interface
+is defined in an abstract base class in file vital/algo/image_object_detector.h.
 Similar interfaces exist for several other types of functions.
 
-The directory `library/examples/templates/cxx` contains files that can be used
+The directory `plugins/templates/cxx` contains files that can be used
 as a starting point for implementing new detectors. These files
 contain markers in the form `@text@` that are to be replaced with the
 string (the title) of your new detector.
@@ -46,7 +45,7 @@ personalize the detector.
 detector. Can be the same name as the detector.
 
 @template_dir@ - name of the source subdirectory containing the detector
-files. For example if the detector is in the directory library/ex_fish_detector,
+files. For example if the detector is in the directory plugins/ex_fish_detector,
 then 'template_dir' should be replaced with 'ex_fish_detector'.
 
 The place holders also appear in capital letters indicating that the
@@ -63,9 +62,9 @@ the following code:
 
 ::
 
-    // input image is viame::image_container_sptr image_data
+    // input image is kwiver::vital::image_container_sptr image_data
     // CV format image is extracted using the following line
-    cv::Mat cv_image = viame::ocv::image_container::vital_to_ocv( image_data->get_image() );
+    cv::Mat cv_image = kwiver::arrows::ocv::image_container::vital_to_ocv( image_data->get_image() );
 
 Now that you have the image in a compatible format, it can be passed
 to the detector. Detectors usually return a set of bounding boxes,
@@ -75,7 +74,7 @@ be converted to a detected_object_set using the following pseudo-code.
 ::
 
     // Allocate a detected object set that we will fill with new detections
-    auto detected_objects = std::make_shared<viame::detected_object_set>();
+    auto detected_objects = std::make_shared<kwiver::vital::detected_object_set>();
 
     FOREACH bounding-box returned from detector
 
@@ -83,11 +82,11 @@ be converted to a detected_object_set using the following pseudo-code.
         // coordinates in the following order: left, top, right, bottom.
         // If the detector does not return exactly these values, they are
         // easy to calculate
-        viame::bounding_box_d bbox( left, top, right, bot);
+        kwiver::vital::bounding_box_d bbox( left, top, right, bot);
 
         // Create a new detected object type structure. This is used to hold the
         // classification labels and associated probabilities or scores.
-        auto dot = std::make_shared< viame::detected_object_type >();
+        auto dot = std::make_shared< kwiver::vital::detected_object_type >();
 
         FOREACH pair of classification label and score
             // Add the class name and probability to the detected object type
@@ -96,7 +95,7 @@ be converted to a detected_object_set using the following pseudo-code.
 
         // Now that we have processed one detected object (as defined by a bounding box)
         // it has to be added to the detected_object_set
-        detected_objects->add( std::make_shared< viame::detected_object >( bbox, 1.0, dot ));
+        detected_objects->add( std::make_shared< kwiver::vital::detected_object >( bbox, 1.0, dot ));
     END_FOREACH
 
     // When all detections have been processed, the detected object set for this input
@@ -110,3 +109,35 @@ Python Detector Plugin
 Similarly to the above C++ object detector, the python templates in the above directory
 can be copied into a new plugin module, and the template keywords replaced with a module
 name of your choosing.
+
+
+.. dive-crosslink
+
+******************
+DIVE Documentation
+******************
+
+* `DIVE pipeline import and export <https://viame.github.io/VIAME/sections/dive/Pipeline-Import-Export.html>`__ covers loading a custom pipeline into the interface, which is how a new module is run from DIVE
+
+
+********************
+Code and Build Flags
+********************
+
+Flags to enable when building VIAME from source for this example:
+
+* ``VIAME_ENABLE_PYTHON``
+
+Pipeline and configuration files:
+
+* examples/example_pipeline/hello_world_detector.pipe
+* examples/example_pipeline/hello_world_python.pipe
+
+Source code:
+
+* plugins/examples/hello_world_detector.cxx
+* plugins/examples/hello_world_detector.h
+* plugins/examples/hello_world_detector.py
+* plugins/examples/hello_world_filter.cxx
+* plugins/examples/hello_world_filter.h
+* plugins/examples/hello_world_filter.py
