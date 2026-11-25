@@ -204,6 +204,7 @@ if( VIAME_ENABLE_PYTORCH )
   option( VIAME_ENABLE_PYTORCH-LITDET      "Enable LitDet algorithms"       OFF )
   option( VIAME_ENABLE_PYTORCH-DINO3       "Enable DINOv3 algorithms"       OFF )
   option( VIAME_ENABLE_PYTORCH-DEIMV2      "Enable DEIMv2 detector training" OFF )
+  option( VIAME_ENABLE_PYTORCH-YOLOV       "Enable YOLOV++ video detector"  OFF )
 
   mark_as_advanced( VIAME_ENABLE_PYTORCH-VISION )
   mark_as_advanced( VIAME_ENABLE_PYTORCH-MMDET )
@@ -241,6 +242,7 @@ if( VIAME_ENABLE_PYTORCH )
   endif()
   set( VIAME_DEIMV2_MODEL_DEFAULT ${_deimv2_model_default} CACHE INTERNAL
     "Last default of VIAME_DOWNLOAD_MODELS-DEIMV2" )
+  mark_as_advanced( VIAME_ENABLE_PYTORCH-YOLOV )
 
   option( VIAME_BUILD_PYTORCH_FROM_SOURCE      "Build PyTorch from source"     OFF )
   option( VIAME_BUILD_TORCHVISION_FROM_SOURCE  "Build TorchVision from source" ON )

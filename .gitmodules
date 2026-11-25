@@ -100,3 +100,7 @@
 	path = packages/pytorch-libs/deimv2
 	url = https://github.com/Intellindust-AI-Lab/DEIMv2.git
 	ignore = dirty
+[submodule "packages/pytorch-libs/yolov"]
+	path = packages/pytorch-libs/yolov
+	url = https://github.com/YuHengsss/YOLOV.git
+	ignore = dirty

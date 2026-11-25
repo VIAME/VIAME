@@ -273,6 +273,11 @@ if( VIAME_ENABLE_PYTORCH-DEIMV2 )
     train_detector_deimv2_x_1280.conf )
 endif()
 
+if( VIAME_ENABLE_PYTORCH-YOLOV )
+  set( CORE_PIPELINE_FILES ${CORE_PIPELINE_FILES}
+    train_detector_yolov_l_1728_video.conf )
+endif()
+
 if( VIAME_ENABLE_PYTORCH-LITDET )
   set( CORE_PIPELINE_FILES ${CORE_PIPELINE_FILES}
     train_detector_litdet_frcnn.conf
