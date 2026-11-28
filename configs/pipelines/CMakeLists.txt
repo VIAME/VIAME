@@ -42,6 +42,14 @@ if( VIAME_DOWNLOAD_MODELS )
           "VIAME_DOWNLOAD_MODELS-DEIMV2 requires VIAME_ENABLE_PYTORCH-DEIMV2" )
       endif()
     endif()
+
+    # YOLOX-L COCO weights, the stage 1 seed of the YOLOV++ video detector
+    if( VIAME_ENABLE_PYTORCH-YOLOV )
+      DownloadFile(
+        https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_l.pth
+        ${CMAKE_CURRENT_SOURCE_DIR}/models/yolox_l.pth
+        4870393c1c6503967ab1858bf16839df )
+    endif()
   endif()
 
   # EfficientNetV2-M classifier train seed, carried in no model pack

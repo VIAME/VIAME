@@ -484,9 +484,10 @@ one sequence (stage 2). The input frames must be grouped in one folder per seque
 in temporal order by file name.
 
 Pretrained weights: stage 1 starts from the COCO-pretrained YOLOX weights matching
-``yolov:model_size``, which are release assets of the YOLOX repository. Nothing is
-downloaded at train time; put the file where ``yolov:seed_model`` points
-(``configs/pipelines/models/`` for the config below):
+``yolov:model_size``, which are release assets of the YOLOX repository. The build
+downloads the YOLOX-L file into ``configs/pipelines/models/`` when
+``VIAME_DOWNLOAD_MODELS`` is on. Nothing is downloaded at train time, so for another
+size put the file where ``yolov:seed_model`` points:
 
 - YOLOX-L (default): https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_l.pth
 - YOLOX-S / M / X: the same URL with ``yolox_s.pth``, ``yolox_m.pth`` or ``yolox_x.pth``
