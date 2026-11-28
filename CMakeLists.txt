@@ -227,6 +227,23 @@ if( VIAME_ENABLE_PYTORCH )
   mark_as_advanced( VIAME_ENABLE_PYTORCH-YOLOV )
   mark_as_advanced( VIAME_ENABLE_PYTORCH-PTSEFORMER )
 
+  # YOLOX-L seed weights for YOLOV++ training, following the enable flag unless set by hand
+  if( VIAME_DOWNLOAD_MODELS AND VIAME_ENABLE_PYTORCH-YOLOV )
+    set( _yolov_model_default ON )
+  else()
+    set( _yolov_model_default OFF )
+  endif()
+  option( VIAME_DOWNLOAD_MODELS-YOLOV
+    "YOLOX-L seed model for YOLOV++ training" ${_yolov_model_default} )
+  mark_as_advanced( VIAME_DOWNLOAD_MODELS-YOLOV )
+  if( DEFINED VIAME_YOLOV_MODEL_DEFAULT AND
+      NOT "${VIAME_YOLOV_MODEL_DEFAULT}" STREQUAL "${_yolov_model_default}" )
+    set( VIAME_DOWNLOAD_MODELS-YOLOV ${_yolov_model_default} CACHE BOOL
+      "YOLOX-L seed model for YOLOV++ training" FORCE )
+  endif()
+  set( VIAME_YOLOV_MODEL_DEFAULT ${_yolov_model_default} CACHE INTERNAL
+    "Last default of VIAME_DOWNLOAD_MODELS-YOLOV" )
+
   option( VIAME_BUILD_PYTORCH_FROM_SOURCE      "Build PyTorch from source"     OFF )
   option( VIAME_BUILD_TORCHVISION_FROM_SOURCE  "Build TorchVision from source" ON )
 
