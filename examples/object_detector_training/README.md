@@ -318,7 +318,7 @@ The submodule is pinned to the last upstream commit under the Apache 2.0 license
 
 Video object detector built on YOLOX, available when VIAME is built with `VIAME_ENABLE_PYTORCH-YOLOV`. Each frame's proposals are re-scored by an attention head over the proposals of other frames of the same sequence, which helps on objects that are blurred, small or low in contrast in a single frame. Training runs the method's two stages in one call: the YOLOX base detector is fine-tuned on the frames (stage 1), then frozen while the aggregation head is trained on batches of frames from one sequence (stage 2). The input frames must be grouped in one folder per sequence, in temporal order by file name.
 
-Pretrained weights: stage 1 starts from the COCO-pretrained YOLOX weights matching `yolov:model_size`, which are release assets of the YOLOX repository. The build downloads the YOLOX-L file into `configs/pipelines/models/` when `VIAME_DOWNLOAD_MODELS` is on. Nothing is downloaded at train time, so for another size put the file where `yolov:seed_model` points:
+Pretrained weights: stage 1 starts from the COCO-pretrained YOLOX weights matching `yolov:model_size`, which are release assets of the YOLOX repository. The build downloads the YOLOX-L file into `configs/pipelines/models/` when `VIAME_DOWNLOAD_MODELS-YOLOV` is on (the default once `VIAME_ENABLE_PYTORCH-YOLOV` is on). Nothing is downloaded at train time, so for another size put the file where `yolov:seed_model` points:
 
 - YOLOX-L (default): https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_l.pth
 - YOLOX-S / M / X: the same URL with `yolox_s.pth`, `yolox_m.pth` or `yolox_x.pth`

@@ -44,11 +44,16 @@ if( VIAME_DOWNLOAD_MODELS )
     endif()
 
     # YOLOX-L COCO weights, the stage 1 seed of the YOLOV++ video detector
-    if( VIAME_ENABLE_PYTORCH-YOLOV )
-      DownloadFile(
-        https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_l.pth
-        ${CMAKE_CURRENT_SOURCE_DIR}/models/yolox_l.pth
-        4870393c1c6503967ab1858bf16839df )
+    if( VIAME_DOWNLOAD_MODELS-YOLOV )
+      if( VIAME_ENABLE_PYTORCH-YOLOV )
+        DownloadFile(
+          https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_l.pth
+          ${CMAKE_CURRENT_SOURCE_DIR}/models/yolox_l.pth
+          4870393c1c6503967ab1858bf16839df )
+      else()
+        message( FATAL_ERROR
+          "VIAME_DOWNLOAD_MODELS-YOLOV requires VIAME_ENABLE_PYTORCH-YOLOV" )
+      endif()
     endif()
   endif()
 
