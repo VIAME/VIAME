@@ -6,6 +6,7 @@
 #              text-prompted SAM3 detection with SAM 3.1 memory-attention
 #              propagation, but loading the fine-tuned checkpoint written
 #              next to this pipeline.
+# GPU Memory: 15.9 GB if <=1920x1080 else 23.9 GB
 # =============================================================================
 
 config _pipeline:_edge
@@ -55,7 +56,7 @@ process tracker
     :num_points                                5
     :propagate_tracked                         true
     :reinit_interval                           10
-    :video_detection_threshold                 0.3
+    :video_detection_threshold                 [-VIDEO-DETECTION-THRESHOLD-]
     relativepath sam_model_id =                [-SAM-MODEL-ID-]
     relativepath model_config =                [-MODEL-CONFIG-]
   endblock

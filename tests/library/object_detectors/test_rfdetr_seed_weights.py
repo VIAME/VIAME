@@ -27,13 +27,16 @@ def config_class(default):
 def fake_rfdetr(monkeypatch):
     """rfdetr.config as installed: RFDETRLarge builds its config on demand,
     so only the class named after the variant carries the default."""
-    package = ModuleType('rfdetr')
-    config = ModuleType('rfdetr.config')
+    viame = ModuleType('viame')
+    package = ModuleType('viame.rfdetr')
+    config = ModuleType('viame.rfdetr.config')
     config.RFDETRLargeConfig = config_class('rf-detr-large-2026.pth')
     config.RFDETRNanoConfig = config_class('rf-detr-nano.pth')
     package.config = config
-    monkeypatch.setitem(sys.modules, 'rfdetr', package)
-    monkeypatch.setitem(sys.modules, 'rfdetr.config', config)
+    viame.rfdetr = package
+    monkeypatch.setitem(sys.modules, 'viame', viame)
+    monkeypatch.setitem(sys.modules, 'viame.rfdetr', package)
+    monkeypatch.setitem(sys.modules, 'viame.rfdetr.config', config)
     return config
 
 

@@ -807,7 +807,7 @@ def rfdetr_default_pretrain_file(model_cls):
     """
     candidates = [getattr(model_cls, '_model_config_class', None)]
     try:
-        import rfdetr.config as rfdetr_config
+        import viame.rfdetr.config as rfdetr_config
         candidates.append(getattr(rfdetr_config, model_cls.__name__ + 'Config', None))
     except ImportError:
         pass
@@ -1415,6 +1415,86 @@ def kwiver_to_kwimage_detections(detected_objects):
         classes=classes,
     )
     return dets
+
+
+def parse_temporal_offsets(value):
+    """Parse temporal offsets such as "-1,-2" (frames) or "-1s,-2s" (seconds).
+
+    Returns a list of ints (frame offsets) and strings ending in "s" (second
+    offsets, normalised, e.g. "-1.5s"). A list, as stored in checkpoints, is
+    accepted as well as text.
+    """
+    if isinstance(value, (list, tuple)):
+        tokens = [str(tok) for tok in value]
+    else:
+        text = str(value).strip().strip('[]()')
+        if text.lower() in ('', 'none', 'false', '0'):
+            return []
+        tokens = text.replace(';', ',').split(',')
+    offsets = []
+    for tok in tokens:
+        tok = tok.strip().strip('\'"').lower()
+        if not tok:
+            continue
+        if tok.endswith('s'):
+            seconds = float(tok[:-1])
+            offsets.append(None if seconds == 0 else f"{seconds:g}s")
+        else:
+            offsets.append(int(tok) or None)
+    if None in offsets or len(set(offsets)) != len(offsets):
+        raise ValueError(
+            f"temporal_offsets = {value!r}: offsets must be distinct and non-zero "
+            "(the reference frame is always included)")
+    return offsets
+
+
+def temporal_offsets_to_frames(offsets, frame_rate):
+    """Frame offsets for parse_temporal_offsets output at frame_rate frames/s.
+
+    A second offset rounds to the nearest frame but never to 0, so it always
+    reaches at least one frame away. Distinct second offsets can coincide at
+    low frame rates.
+    """
+    frames = []
+    for off in offsets:
+        if isinstance(off, str):
+            seconds = float(off[:-1])
+            frame = int(round(seconds * float(frame_rate)))
+            frames.append(frame if frame != 0 else (1 if seconds > 0 else -1))
+        else:
+            frames.append(int(off))
+    return frames
+
+
+def keypoints_to_detections(prediction):
+    """
+    Turn a supervision.KeyPoints prediction into supervision.Detections.
+
+    RF-DETR pose models without a mask head return KeyPoints; their boxes ride
+    in ``data['xyxy']``. The result carries the keypoints as an (N, K, 3)
+    [x, y, confidence] array in ``data['keypoints']``, the form
+    supervision_to_kwiver_detections reads. Anything else passes through.
+    """
+    import numpy as np
+    import supervision as sv
+
+    if not isinstance(prediction, getattr(sv, 'KeyPoints', ())):
+        return prediction
+
+    count = len(prediction.xy)
+    boxes = prediction.data.get('xyxy')
+    if boxes is None:
+        raise RuntimeError("RF-DETR returned keypoints without boxes")
+    confidence = prediction.keypoint_confidence
+    if confidence is None:
+        confidence = np.ones(prediction.xy.shape[:2], dtype=np.float32)
+    keypoints = np.concatenate(
+        [prediction.xy, confidence[..., None]], axis=-1).astype(np.float32)
+    return sv.Detections(
+        xyxy=np.asarray(boxes, dtype=np.float32).reshape(count, 4),
+        confidence=np.asarray(prediction.detection_confidence, dtype=np.float32),
+        class_id=np.asarray(prediction.class_id, dtype=int),
+        data={'keypoints': keypoints})
 
 
 def supervision_to_kwiver_detections(detections, class_names,

@@ -436,7 +436,7 @@ torch==2.12.0+cu126
     #   lightning
     #   pytorch-lightning
     #   torchmetrics
-torchmetrics==1.9.0
+torchmetrics==1.8.2
     # via
     #   -c py3.10/cuda12.lock
     #   lightning

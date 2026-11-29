@@ -56,14 +56,13 @@ if( EXISTS "${DIVE_STAMP}" AND EXISTS "${DIVE_ARTIFACT}"
   endforeach()
 endif()
 
-if( _UP_TO_DATE )
-  message( STATUS "DIVE: sources unchanged, skipping build" )
-  return()
-endif()
-
-if( EXISTS "${DIVE_STAMP}"
-    AND "${DIVE_SOURCE_DIR}/package-lock.json" IS_NEWER_THAN "${DIVE_STAMP}" )
-  message( STATUS "DIVE: package-lock.json changed, reinstalling node modules" )
+set( _INSTALLED_LOCK "${DIVE_SOURCE_DIR}/node_modules/.package-lock.json" )
+if( NOT EXISTS "${_INSTALLED_LOCK}"
+    OR "${DIVE_SOURCE_DIR}/package.json" IS_NEWER_THAN "${_INSTALLED_LOCK}"
+    OR ( EXISTS "${DIVE_SOURCE_DIR}/package-lock.json" AND
+         "${DIVE_SOURCE_DIR}/package-lock.json" IS_NEWER_THAN "${_INSTALLED_LOCK}" ) )
+  message( STATUS "DIVE: installing node modules" )
+  set( _UP_TO_DATE FALSE )
   execute_process(
     COMMAND ${_NPM_INSTALL_CMD}
     WORKING_DIRECTORY "${DIVE_SOURCE_DIR}"
@@ -71,6 +70,11 @@ if( EXISTS "${DIVE_STAMP}"
   if( NOT _NPM_RC EQUAL 0 )
     message( FATAL_ERROR "DIVE: node module install failed (rc=${_NPM_RC})" )
   endif()
+endif()
+
+if( _UP_TO_DATE )
+  message( STATUS "DIVE: sources unchanged, skipping build" )
+  return()
 endif()
 
 # A stale artifact must not make a failed rebuild look successful.
@@ -92,6 +96,8 @@ set( _STDERR_FILE "${_LOG_DIR}/dive_build_stderr.log" )
 
 # Stamp with the build's start time so sources edited mid-build still count
 # as newer on the next run.
+get_filename_component( _STAMP_DIR "${DIVE_STAMP}" DIRECTORY )
+file( MAKE_DIRECTORY "${_STAMP_DIR}" )
 file( TOUCH "${DIVE_STAMP}.pending" )
 execute_process(
   COMMAND ${_CMD}

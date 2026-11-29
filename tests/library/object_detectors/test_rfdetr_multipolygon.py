@@ -18,6 +18,7 @@ pytest.importorskip('viame.types')
 from viame import types as kt
 from viame.algo import DetectedObjectSetInput, DetectedObjectSetOutput, TrainDetector
 from viame.plugin_management import plugin_manager_instance
+from viame.object_detectors.base import parse_temporal_offsets
 
 ROOT = Path(__file__).resolve().parents[3]
 POLYGONS = [[110., 10., 130., 10., 130., 30., 110., 30.],
@@ -139,10 +140,12 @@ def test_chips_cache_and_training_export(tmp_path, implementation, scale):
 
     ns = {'ub': ub, 'os': os, 'json': json, 'parse_bool': bool}
     load_function('polygon_area', ns)
+    ns['parse_temporal_offsets'] = parse_temporal_offsets
     export = load_function('_prepare_roboflow_dataset', ns)
     state = SimpleNamespace(
         _train_directory=str(train_dir), _class_names=['fish'],
         _segmentation=True, _keypoints=False, _verify_images=False,
+        _temporal_offsets='',
         _resolve_scan_threads=lambda: 1, _val_subsample=0,
         _train_image_files=files, _train_detections=sets,
         _test_image_files=files, _test_detections=sets,

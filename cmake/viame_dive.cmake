@@ -256,29 +256,25 @@ if( VIAME_BUILD_DIVE_FROM_SOURCE )
   set( DIVE_BUILD_INNER_CMD ${DIVE_BUILD_ENV} ${NPM_EXECUTABLE} run build:electron:dir )
   string( REPLACE ";" "----" DIVE_BUILD_INNER_CMD_STR "${DIVE_BUILD_INNER_CMD}" )
 
-  # The three ExternalProject steps, in order, as one command. `npm ci` and
-  # the electron build both run in the client directory, which is what
-  # `BUILD_IN_SOURCE 1` meant.
-  set( DIVE_STAMP "${VIAME_DIVE_BUILD_DIR}/dive-source.stamp" )
+  string( REPLACE ";" "----" DIVE_INSTALL_CMD_STR "${DIVE_INSTALL_CMD}" )
 
-  add_custom_command(
-    OUTPUT  "${DIVE_STAMP}"
-    COMMAND ${DIVE_INSTALL_CMD}
+  # Check client sources on every build. The helper installs dependencies,
+  # packages the client, and copies its unpacked tree when needed.
+  add_custom_target( viame_dive ALL
     COMMAND ${CMAKE_COMMAND}
       -DDIVE_BUILD_CMD:STRING=${DIVE_BUILD_INNER_CMD_STR}
+      -DDIVE_NPM_INSTALL_CMD:STRING=${DIVE_INSTALL_CMD_STR}
       -DDIVE_ARTIFACT:PATH=${DIVE_BUILD_ARTIFACT}
+      -DDIVE_SOURCE_DIR:PATH=${DIVE_CLIENT_DIR}
+      -DDIVE_OUTPUT_DIR:PATH=${DIVE_ELECTRON_OUTPUT_DIR}
+      -DDIVE_INSTALL_DIR:PATH=${VIAME_DIVE_INSTALL_DIR}
+      -DDIVE_STAMP:PATH=${VIAME_DIVE_BUILD_DIR}/dive-source.stamp
       -P ${VIAME_CMAKE_DIR}/custom_build_dive.cmake
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-      ${DIVE_ELECTRON_OUTPUT_DIR}
-      ${VIAME_DIVE_INSTALL_DIR}
-    COMMAND ${CMAKE_COMMAND} -E touch "${DIVE_STAMP}"
-    WORKING_DIRECTORY ${DIVE_CLIENT_DIR}
-    COMMENT "Building the DIVE desktop client from source"
+    WORKING_DIRECTORY "${DIVE_CLIENT_DIR}"
+    COMMENT "Checking the DIVE desktop client"
     USES_TERMINAL
     VERBATIM
     )
-
-  add_custom_target( viame_dive ALL DEPENDS "${DIVE_STAMP}" )
 
 else()
 
