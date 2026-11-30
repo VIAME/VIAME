@@ -17,4 +17,5 @@ source ${VIAME_INSTALL}/setup_viame.sh
 #   -s tracker:track_objects:bytetrack:track_buffer=60
 
 viame ${VIAME_INSTALL}/configs/pipelines/tracker_generic_proposals.pipe \
-      -s input:video_filename=input_list.txt
+      -s input:video_filename=input_list.txt \
+      -s tracker:track_objects:type=bytetrack

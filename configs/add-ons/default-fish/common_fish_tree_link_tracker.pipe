@@ -3,8 +3,8 @@
 #
 # Description: TreeLink multi-object tracker for fish. Associates detections in
 # one pass using a learned probability that a track and a detection are the
-# same animal, from box geometry and motion. Drop-in for
-# common_default_tracker.pipe.
+# same animal, from box geometry and motion. Same settings as
+# common_default_tracker.pipe, kept for pipelines that name it directly.
 # =============================================================================
 
 process tracker

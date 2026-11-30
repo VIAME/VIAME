@@ -348,6 +348,10 @@ install( FILES       ${CORE_PIPELINE_FILES}
 install( DIRECTORY   templates
          DESTINATION configs/pipelines )
 
+# The TreeLink link model is in the repository, so it ships without downloads.
+install( FILES       models/fish_tree_link_tracker.npz
+         DESTINATION configs/pipelines/models )
+
 if( VIAME_DOWNLOAD_MODELS )
   install( DIRECTORY   models
            DESTINATION configs/pipelines )
