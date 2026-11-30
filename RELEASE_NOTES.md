@@ -1,3 +1,14 @@
+v0.23.7 - 12/03/2026
+====================
+
+
+- Incorporate latest DIVE updates
+
+
+- Additional tracker training options
+
+
+
 v0.23.6 - 10/08/2026
 ====================
 
