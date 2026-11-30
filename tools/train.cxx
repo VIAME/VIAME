@@ -152,7 +152,7 @@ static kv::config_block_sptr default_config()
     "Semicolon list of seperated video extensions to use in training, images without "
     "this extension will not be included." );
   config->set_value( "frame_format", "jpg",
-    "Image format for frames extracted from video (jpg or png). JPEG costs "
+    "Image format for cached frames, extracted or augmented (jpg or png). JPEG costs "
     "roughly a tenth of the disk of PNG and extracts faster, since the encode "
     "rather than the decode is what limits extraction on HD footage. Set to "
     "png for a lossless cache. Ignored when preserving input bit depth, which "
@@ -3354,7 +3354,7 @@ train_applet
     {
       ctx.preaug_frames = augment_image_sequence( ctx.image_files, pipeline_file,
         augmented_cache, get_filename_no_path( ctx.data_item ), !regenerate_cache,
-        preserve_bit_depth );
+        preserve_bit_depth, frame_format );
 
       if( ctx.preaug_frames.size() != ctx.image_files.size() )
       {
@@ -4871,6 +4871,25 @@ train_applet
     card.tracker_pipeline = trained_trackers.empty() ? std::string() : output_tracker_pipeline_name;
     card.config_file = opt_config;
     card.init_weights = opt_init_weights;
+
+    // No --init-weights: report the seed the config itself named, if any.
+    if( card.init_weights.empty() )
+    {
+      for( const auto& key : config->available_values() )
+      {
+        const bool is_seed =
+          ( key.size() >= 10 && key.compare( key.size() - 10, 10, "seed_model" ) == 0 ) ||
+          ( key.size() >= 12 && key.compare( key.size() - 12, 12, "seed_weights" ) == 0 );
+        const std::string value =
+          is_seed ? config->get_value< std::string >( key, "" ) : std::string();
+
+        if( !value.empty() && does_file_exist( value ) )
+        {
+          card.init_weights = value;
+          break;
+        }
+      }
+    }
     card.gt_frames_only = opt_gt_only;
     card.labels = model_labels;
     card.items = all_data;
