@@ -659,6 +659,27 @@ class RFDETRTrainer(TrainDetector):
 
         return names
 
+    def _tile_channel_subsets(self, preset):
+        """
+        Repeat a preset's ChannelSubset indices over every frame of a video sample.
+
+        The presets index the channels of one frame; a video sample stacks its
+        frames on the channel axis, so each frame gets the same treatment.
+        """
+        frames = 1 + len(parse_temporal_offsets(self._temporal_offsets))
+        if frames == 1:
+            return list(preset)
+        per_frame = int(self._num_channels)
+        tiled = []
+        for entry in preset:
+            subset = entry.get("ChannelSubset") if isinstance(entry, dict) else None
+            if subset is not None:
+                channels = [c + per_frame * f for f in range(frames)
+                            for c in subset["channels"]]
+                entry = {"ChannelSubset": dict(subset, channels=channels)}
+            tiled.append(entry)
+        return tiled
+
     def _resolve_aug_config(self, augmentation):
         """
         Map the 'augmentation' config value to an RF-DETR aug_config.
@@ -695,7 +716,9 @@ class RFDETRTrainer(TrainDetector):
         if key in presets:
             from rfdetr.datasets import aug_configs as rfdetr_aug
             preset = getattr(rfdetr_aug, presets[key])
-            return list(preset) if isinstance(preset, list) else dict(preset)
+            if isinstance(preset, list):
+                return self._tile_channel_subsets(preset)
+            return dict(preset)
 
         raise ValueError(f"Unknown augmentation preset: {augmentation}")
 
