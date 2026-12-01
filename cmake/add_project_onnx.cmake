@@ -38,6 +38,26 @@ set( ONNXRUNTIME_LIB_INSTALL_COMMAND
     ${ONNXRUNTIME_LIB_DOWNLOAD_DIR}/runtimes/${ONNXRUNTIME_LIB_RID}/native
     ${ONNXRUNTIME_LIB_INSTALL_DIR}/lib )
 
+# The NuGet package ships only libonnxruntime.so, but its SONAME is
+# libonnxruntime.so.<version>, so anything linked against it (e.g.
+# mmdeploy's libmmdeploy_onnxruntime_ops.so) needs that file at runtime.
+# Recreate the old archive layout: versioned real file + unversioned
+# symlink. Clear both first so a re-run doesn't copy through the symlink.
+if( UNIX )
+  set( ONNXRUNTIME_LIB_SO ${ONNXRUNTIME_LIB_INSTALL_DIR}/lib/libonnxruntime.so )
+  set( ONNXRUNTIME_LIB_INSTALL_COMMAND
+    ${CMAKE_COMMAND} -E rm -f
+      ${ONNXRUNTIME_LIB_SO}
+      ${ONNXRUNTIME_LIB_SO}.${ONNXRUNTIME_LIB_VERSION}
+    COMMAND ${ONNXRUNTIME_LIB_INSTALL_COMMAND}
+    COMMAND ${CMAKE_COMMAND} -E rename
+      ${ONNXRUNTIME_LIB_SO}
+      ${ONNXRUNTIME_LIB_SO}.${ONNXRUNTIME_LIB_VERSION}
+    COMMAND ${CMAKE_COMMAND} -E create_symlink
+      libonnxruntime.so.${ONNXRUNTIME_LIB_VERSION}
+      ${ONNXRUNTIME_LIB_SO} )
+endif()
+
 ExternalProject_Add( onnxruntimelibs
   DEPENDS ${ONNXRUNTIME_LIB_DEPS}
   SOURCE_DIR ""
