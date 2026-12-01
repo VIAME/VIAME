@@ -7,31 +7,43 @@
 # subtree (${VIAME_PYTHON_PACKAGES}/onnxruntime/onnxruntimelibs) and
 # would race with the wheel install if run earlier.
 #
-# Note the version mismatch is intentional: the prebuilt C++ libs come
-# from upstream's 1.12.1 release archive (a stable headers/.so set used
+# Note the version mismatch is intentional: the prebuilt C++ libs are
+# upstream's 1.12.1 build (a stable headers/.so set used
 # by mmdetection's ONNX export tooling), while the Python wheel tracks
 # the newer 1.23/1.24 line for CUDA 12 inference.
-set( ONNXRUNTIME_LIB_URL "" )
+#
+# The upstream release archives are gone (github.com/microsoft/onnxruntime
+# returns 404 as of 2026-11), so pull the identical 1.12.1 build from its
+# NuGet package and lay it out like the old archive (include/ + lib/).
+set( ONNXRUNTIME_LIB_VERSION 1.12.1 )
+set( ONNXRUNTIME_LIB_URL https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${ONNXRUNTIME_LIB_VERSION}/microsoft.ml.onnxruntime.${ONNXRUNTIME_LIB_VERSION}.nupkg )
+set( ONNXRUNTIME_LIB_MD5 be6b1b7b9cb380fa470548d2960d0f6f )
 set( ONNXRUNTIME_LIB_DOWNLOAD_DIR ${VIAME_BUILD_PREFIX}/src/onnxruntimelibs )
-set( ONNXRUNTIME_LIB_INSTALL_DIR ${VIAME_PYTHON_PACKAGES}/onnxruntime )
+set( ONNXRUNTIME_LIB_INSTALL_DIR ${VIAME_PYTHON_PACKAGES}/onnxruntime/onnxruntimelibs )
 
 if( UNIX )
-  set( ONNXRUNTIME_LIB_URL https://github.com/microsoft/onnxruntime/releases/download/v1.12.1/onnxruntime-linux-x64-1.12.1.tgz )
+  set( ONNXRUNTIME_LIB_RID linux-x64 )
 elseif( WIN32 )
-  set( ONNXRUNTIME_LIB_URL https://github.com/microsoft/onnxruntime/releases/download/v1.12.1/onnxruntime-win-x64-1.12.1.zip )
+  set( ONNXRUNTIME_LIB_RID win-x64 )
 else()
   message( FATAL_ERROR "Cannot download ONNXRUNTIME because system is not supported" )
 endif()
 
-
 set( ONNXRUNTIME_LIB_DEPS python-deps )
-set( ONNXRUNTIME_LIB_INSTALL_COMMAND ${CMAKE_COMMAND} -E copy_directory
-  ${ONNXRUNTIME_LIB_DOWNLOAD_DIR} ${ONNXRUNTIME_LIB_INSTALL_DIR}/onnxruntimelibs )
+set( ONNXRUNTIME_LIB_INSTALL_COMMAND
+  ${CMAKE_COMMAND} -E copy_directory
+    ${ONNXRUNTIME_LIB_DOWNLOAD_DIR}/build/native/include
+    ${ONNXRUNTIME_LIB_INSTALL_DIR}/include
+  COMMAND ${CMAKE_COMMAND} -E copy_directory
+    ${ONNXRUNTIME_LIB_DOWNLOAD_DIR}/runtimes/${ONNXRUNTIME_LIB_RID}/native
+    ${ONNXRUNTIME_LIB_INSTALL_DIR}/lib )
 
 ExternalProject_Add( onnxruntimelibs
   DEPENDS ${ONNXRUNTIME_LIB_DEPS}
   SOURCE_DIR ""
   URL ${ONNXRUNTIME_LIB_URL}
+  URL_MD5 ${ONNXRUNTIME_LIB_MD5}
+  DOWNLOAD_NAME onnxruntime-${ONNXRUNTIME_LIB_VERSION}.zip
   PREFIX ${VIAME_BUILD_PREFIX}
   CONFIGURE_COMMAND ""
   BUILD_COMMAND ""
