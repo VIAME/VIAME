@@ -467,6 +467,21 @@ if( VIAME_ENABLE_CUDA )
     message( FATAL_ERROR "CUDA 10.1.168 has bugs, upgrade to 10.1.264 or above" )
   endif()
 
+  # Toolset for CUDA sub-builds using a Visual Studio generator. They need the
+  # toolkit's build customizations (cuda=), or enable_language( CUDA ) fails
+  # with "No CUDA toolset found", and must keep any toolset fields given to
+  # the superbuild (e.g. version=14.50) since their -D override replaces -T
+  if( WIN32 AND CMAKE_GENERATOR MATCHES "^Visual Studio" )
+    if( CMAKE_GENERATOR_TOOLSET MATCHES "cuda=" )
+      set( VIAME_CUDA_GENERATOR_TOOLSET "${CMAKE_GENERATOR_TOOLSET}" )
+    elseif( CMAKE_GENERATOR_TOOLSET )
+      set( VIAME_CUDA_GENERATOR_TOOLSET
+        "${CMAKE_GENERATOR_TOOLSET},cuda=${CUDA_TOOLKIT_ROOT_DIR}" )
+    else()
+      set( VIAME_CUDA_GENERATOR_TOOLSET "cuda=${CUDA_TOOLKIT_ROOT_DIR}" )
+    endif()
+  endif()
+
   option( VIAME_FORCE_CUDA_CSTD98 "Build all cuda code with C++ standard 98" FALSE )
   mark_as_advanced( VIAME_FORCE_CUDA_CSTD98 )
 

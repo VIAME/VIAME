@@ -33,11 +33,9 @@ if( VIAME_ENABLE_CUDA )
     -DCMAKE_CUDA_COMPILER:FILEPATH=${CUDA_NVCC_EXECUTABLE}
     -DCUDAToolkit_ROOT:PATH=${CUDA_TOOLKIT_ROOT_DIR} )
 
-  if( WIN32 )
-    # The VS generator also needs the toolkit's CUDA build customizations,
-    # or enable_language( CUDA ) fails with "No CUDA toolset found"
+  if( VIAME_CUDA_GENERATOR_TOOLSET )
     set( KWIVER_GENERATOR_OVERRIDE
-      -DCMAKE_GENERATOR_TOOLSET:STRING=cuda=${CUDA_TOOLKIT_ROOT_DIR} )
+      -DCMAKE_GENERATOR_TOOLSET:STRING=${VIAME_CUDA_GENERATOR_TOOLSET} )
   endif()
 endif()
 
