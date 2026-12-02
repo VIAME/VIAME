@@ -594,17 +594,32 @@ def owns_pid(output_dir, pid):
         return False
 
 
+CREATE_BREAKAWAY_FROM_JOB = 0x01000000
+
+
 def detach(argv, output_dir):
     """Relaunch this script in the background and return the child pid."""
     out_path = os.path.join(output_dir, OUTPUT_FILE)
     out = open(out_path, 'a')
     kwargs = {'stdin': subprocess.DEVNULL, 'stdout': out, 'stderr': subprocess.STDOUT}
+    command = [sys.executable, os.path.abspath(__file__)] + argv
     if sys.platform == 'win32':
         kwargs['creationflags'] = (subprocess.DETACHED_PROCESS
                                    | subprocess.CREATE_NEW_PROCESS_GROUP)
+        try:
+            # `viame train --monitor-email` starts this from inside the job
+            # object that ends the run's processes when it exits; the watcher
+            # has to outlive the run to report how it finished.
+            proc = subprocess.Popen(command, **dict(
+                kwargs, creationflags=kwargs['creationflags'] | CREATE_BREAKAWAY_FROM_JOB))
+            out.close()
+            return proc.pid
+        except PermissionError:
+            # An enclosing job (a CI runner, some terminals) forbids breakaway
+            pass
     else:
         kwargs['start_new_session'] = True
-    proc = subprocess.Popen([sys.executable, os.path.abspath(__file__)] + argv, **kwargs)
+    proc = subprocess.Popen(command, **kwargs)
     out.close()
     return proc.pid
 
