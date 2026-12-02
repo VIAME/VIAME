@@ -52,7 +52,15 @@
 #include <exception>
 #include <iostream>
 #include <cstdio>
-#if !defined( _WIN32 )
+#if defined( _WIN32 )
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
 #include <dlfcn.h>
 #include <unistd.h>
 #endif
@@ -379,6 +387,52 @@ leave( int status )
   return status;
 }
 
+// ----------------------------------------------------------------------------
+// Windows has no process groups: killing this process, or the shell that
+// started it, leaves the processes it launched (python trainers, data loader
+// workers) running and holding the GPU. So this process joins a job object
+// that the kernel tears down when the process ends for any reason, taking
+// every descendant with it.
+//
+// Applets tagged OUTLIVES_RUNNER are left out, and a single process can opt
+// out by being created with CREATE_BREAKAWAY_FROM_JOB (the database server
+// does). VIAME_KILL_CHILDREN_ON_EXIT overrides the applet's default either
+// way: "0" disables this, any other value enables it.
+void
+kill_children_on_exit( bool applet_default )
+{
+#if defined( _WIN32 )
+  const char* const requested = std::getenv( "VIAME_KILL_CHILDREN_ON_EXIT" );
+  const bool enabled = ( requested && *requested )
+                       ? std::strcmp( requested, "0" ) != 0
+                       : applet_default;
+
+  if( !enabled )
+  {
+    return;
+  }
+
+  // Never closed: the job must die with this process, and not before.
+  const HANDLE job = CreateJobObjectW( nullptr, nullptr );
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
+  limits.BasicLimitInformation.LimitFlags =
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+
+  if( !job ||
+      !SetInformationJobObject( job, JobObjectExtendedLimitInformation,
+                                &limits, sizeof( limits ) ) ||
+      !AssignProcessToJobObject( job, GetCurrentProcess() ) )
+  {
+    // Not fatal: the run itself is unaffected, only its cleanup.
+    std::cerr << "viame: Could not take ownership of child processes "
+              << "(Windows error " << GetLastError() << "); any that outlive "
+              << "this run must be stopped by hand." << std::endl;
+  }
+#else
+  (void) applet_default;
+#endif
+}
+
 } // namespace
 
 // ============================================================================
@@ -424,6 +478,10 @@ int main(int argc, char *argv[])
     // Create applet based on the name provided
     applet_factory app_fact;
     auto fact = app_fact.find_factory( options.m_applet_name );
+
+    std::string outlives_runner = "false";
+    fact->get_attribute( viame::OUTLIVES_RUNNER, outlives_runner );
+    kill_children_on_exit( outlives_runner != "true" );
 
     std::string skip_preload = "false";
     fact->get_attribute( viame::SKIP_PLUGIN_PRELOAD, skip_preload );

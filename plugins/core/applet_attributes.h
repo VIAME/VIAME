@@ -18,6 +18,11 @@ constexpr char const* SKIP_PLUGIN_PRELOAD = "viame-skip-plugin-preload";
 /// empty option list.
 constexpr char const* FORWARDS_HELP = "viame-forwards-help";
 
+/// Set on applets whose purpose is to leave a process running after they
+/// return, such as a background monitor or a database server. On Windows the
+/// tool runner otherwise ends every process an applet started when it exits.
+constexpr char const* OUTLIVES_RUNNER = "viame-outlives-runner";
+
 } // namespace viame
 
 #endif // VIAME_CORE_APPLET_ATTRIBUTES_H

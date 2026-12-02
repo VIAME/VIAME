@@ -78,10 +78,24 @@ def _setup_log_stream():
     return open(_log_file, 'a')
 
 
-def _execute_cmd(cmd, args):
+# The viame runner ends every process it started when it exits (Windows job
+# object). A server has to outlive the command that started it, so it is
+# created outside that job.
+_CREATE_BREAKAWAY_FROM_JOB = 0x01000000
+
+
+def _execute_cmd(cmd, args, outlive_caller=False):
     all_args = [_format_cmd(cmd)] + args
     log = _setup_log_stream()
     try:
+        if outlive_caller and os.name == 'nt':
+            try:
+                subprocess.check_call(all_args, stdout=log, stderr=log,
+                                      creationflags=_CREATE_BREAKAWAY_FROM_JOB)
+                return
+            except PermissionError:
+                # An enclosing job (a CI runner, some terminals) forbids breakaway
+                pass
         subprocess.check_call(all_args, stdout=log, stderr=log)
     finally:
         if log is not None:
@@ -153,7 +167,8 @@ def init(log_file="", prompt=True, database_dir=None):
         _log("Initializing database... ")
         _execute_cmd("initdb", ["-D", sql_dir(database_dir)])
         _execute_cmd("pg_ctl", ["-D", sql_dir(database_dir), "-w", "-t", "20",
-                                "-l", sql_log_file(database_dir), "start"])
+                                "-l", sql_log_file(database_dir), "start"],
+                     outlive_caller=True)
         _execute_cmd("pg_ctl", ["-D", sql_dir(database_dir), "status"])
         _execute_cmd("createuser", ["-e", "-E", "-s", "-i", "-r", "-d", "postgres"])
         _execute_cmd("psql", ["-f", _find_file(SQL_INIT_FILE), "postgres"])
@@ -186,7 +201,8 @@ def start(quiet=False, database_dir=None):
     _log_file = "NULL" if quiet else _log_file
     try:
         _execute_cmd("pg_ctl", ["-D", sql_dir(database_dir), "-w", "-t", "20",
-                                "-l", sql_log_file(database_dir), "start"])
+                                "-l", sql_log_file(database_dir), "start"],
+                     outlive_caller=True)
         _log_file = original
         return True
     except Exception:
