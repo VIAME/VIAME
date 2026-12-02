@@ -149,13 +149,21 @@ if( VIAME_BUILD_DIVE_FROM_SOURCE )
   # NPM_CONFIG_LEGACY_PEER_DEPS makes npm tolerate missing peer dependencies (npm 9+
   # otherwise exits non-zero with ELSPROBLEMS, which propagates out of electron-builder's
   # internal node module collector and fails dive's MSBuild target).
+  # Desktop DIVE sends inference to VIAME's Python service; VIAME_ENABLE_ONNX controls
+  # the Python/C++ ONNX runtime. Browser-only Transformers.js and onnxruntime-web remain
+  # build dependencies for DIVE web builds but are excluded from the desktop bundle. The
+  # unused Node runtime is replaced with a local stub.
   if( NODE_BIN_DIR AND NOT WIN32 )
     set( DIVE_BUILD_ENV ${CMAKE_COMMAND} -E env
       "PATH=${NODE_BIN_DIR}:$ENV{PATH}"
-      "NPM_CONFIG_LEGACY_PEER_DEPS=true" )
+      "NPM_CONFIG_LEGACY_PEER_DEPS=true"
+      "NPM_CONFIG_PREFER_OFFLINE=true"
+      "ONNXRUNTIME_NODE_INSTALL=skip" )
   else()
     set( DIVE_BUILD_ENV ${CMAKE_COMMAND} -E env
-      "NPM_CONFIG_LEGACY_PEER_DEPS=true" )
+      "NPM_CONFIG_LEGACY_PEER_DEPS=true"
+      "NPM_CONFIG_PREFER_OFFLINE=true"
+      "ONNXRUNTIME_NODE_INSTALL=skip" )
   endif()
 
   # `npm ci` is faster and stricter than `npm install` (uses package-lock.json
