@@ -124,7 +124,9 @@ def setup_distributed(seed):
     distributed = "RANK" in os.environ and int(
         os.environ.get("WORLD_SIZE", "1")) > 1
     if distributed:
-        dist.init_process_group("nccl")
+        # SAM3_DIST_BACKEND=gloo avoids NCCL, which fails when any GPU on
+        # the node (even an unassigned one) is in a bad state
+        dist.init_process_group(os.environ.get("SAM3_DIST_BACKEND", "nccl"))
         rank, world = dist.get_rank(), dist.get_world_size()
         local = int(os.environ.get("LOCAL_RANK", rank))
     else:
