@@ -221,12 +221,25 @@ def get_real_gpu_index( n ):
     raise IndexError('Only {} visible GPUs; you asked for number {}!'
                      .format( len( cvd_parsed ), n) )
 
+PIPELINE_FRAME_RATE = "VIAME_PIPELINE_FRAME_RATE"
+
+def pipeline_frame_rate( cmd ):
+  """Return the downsampler rate set on a pipeline command line, or None"""
+  rate = None
+  for arg in cmd:
+    key, _, value = str( arg ).partition( '=' )
+    if key.endswith( 'downsampler:target_frame_rate' ) and value:
+      rate = value
+  return rate
+
 def execute_command( cmd, stdout=None, stderr=None, gpu=None ):
-  if gpu is None:
-    env = None
-  else:
-    env = dict( os.environ )
+  env = dict( os.environ )
+  if gpu is not None:
     env[ CUDA_VISIBLE_DEVICES ] = get_real_gpu_index( gpu )
+  # Algorithms with settings in seconds read the processing rate from here
+  rate = pipeline_frame_rate( cmd )
+  if rate:
+    env[ PIPELINE_FRAME_RATE ] = rate
   return subprocess.call( cmd, stdout=stdout, stderr=stderr, env=env )
 
 def get_script_path():

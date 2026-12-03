@@ -10,7 +10,8 @@
 # once and only the augmented frames are written (no intermediate raw-frame
 # dump). Requires temporally ordered input frames.
 #
-# Channel layout is [ variance(window 5), grey, variance(window 30) ]. The two
+# Channel layout is [ variance over 1 s, grey, variance over 6 s ], which is 5 and
+# 30 frames at the default 5 fps. The two
 # windows are a short one, whose running mean adapts fast enough to track the
 # scene and so responds mainly to abrupt motion, and a long one, whose mean is a
 # stable background model and so accumulates slow, low-contrast motion.
@@ -57,18 +58,20 @@ connect from downsampler.output_1
         to   rgb_to_grey.image
 
 process motion_filter1
-  :: image_filter
+  :: timed_image_filter
   :filter:type                                 vxl_average
+  :window_seconds                              1.0
 
   block filter:vxl_average
     :type                                      window
-    :window_size                               5
     :round                                     false
     :output_variance                           true
   endblock
 
 connect from rgb_to_grey.image
         to   motion_filter1.image
+connect from downsampler.frame_rate
+        to   motion_filter1.frame_rate
 
 process float_to_byte1
   :: image_filter
@@ -83,18 +86,20 @@ connect from motion_filter1.image
         to   float_to_byte1.image
 
 process motion_filter2
-  :: image_filter
+  :: timed_image_filter
   :filter:type                                 vxl_average
+  :window_seconds                              6.0
 
   block filter:vxl_average
     :type                                      window
-    :window_size                               30
     :round                                     false
     :output_variance                           true
   endblock
 
 connect from rgb_to_grey.image
         to   motion_filter2.image
+connect from downsampler.frame_rate
+        to   motion_filter2.frame_rate
 
 process float_to_byte2
   :: image_filter

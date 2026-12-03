@@ -29,8 +29,11 @@ block track_objects:tree_link
   # Minimum P(same animal) for a track-detection link
   :p_match                                     0.05
 
-  # Number of frames to keep lost tracks before removal
-  :track_buffer                                15
+  # Seconds to keep lost tracks before removal
+  :track_buffer_seconds                        3.0
+
+  # Scale frame gaps and speeds to the model's 5 Hz, for other processing rates
+  :scale_to_frame_rate                         true
 
 endblock
 

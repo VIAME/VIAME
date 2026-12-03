@@ -4,6 +4,8 @@
 
 from kwiver.vital.algo import ImageObjectDetector
 
+import os
+
 import scriptconfig as scfg
 import ubelt as ub
 
@@ -67,9 +69,10 @@ class RFDETRDetectorConfig(scfg.DataConfig):
         'the images it is handed, in order, and repeats the current one until '
         'enough have arrived. Run it on whole frames of one sequence at the '
         'frame rate it was trained at, not on chips.'))
-    temporal_frame_rate = scfg.Value(5.0, help=(
+    temporal_frame_rate = scfg.Value(0.0, help=(
         'Rate (frames/s) of the images this detector is handed, used to turn '
-        'second offsets into frame offsets. Match the pipeline\'s frame rate.'))
+        'second offsets into frame offsets. 0 takes the rate viame run was '
+        'given (VIAME_PIPELINE_FRAME_RATE), or 5 when that is not set.'))
 
     def __post_init__(self):
         super().__post_init__()
@@ -427,8 +430,15 @@ class RFDETRDetector(ImageObjectDetector):
         if not offsets:
             offsets = [-(i + 1) for i in range(temporal_frames - 1)]
         given = offsets
-        offsets = temporal_offsets_to_frames(
-            offsets, float(self._kwiver_config['temporal_frame_rate']))
+        rate = float(self._kwiver_config['temporal_frame_rate'])
+        if rate <= 0:
+            try:
+                rate = float(os.environ.get('VIAME_PIPELINE_FRAME_RATE', ''))
+            except ValueError:
+                rate = 0.0
+        if rate <= 0:
+            rate = 5.0
+        offsets = temporal_offsets_to_frames(offsets, rate)
 
         if len(offsets) != temporal_frames - 1:
             raise ValueError(

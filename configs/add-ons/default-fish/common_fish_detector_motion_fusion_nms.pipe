@@ -67,12 +67,12 @@ connect from detector_input.image
         to   detector_grey.image
 
 process motion_filter1
-  :: image_filter
+  :: timed_image_filter
   :filter:type                                 vxl_average
+  :window_seconds                              1.0
 
   block filter:vxl_average
     :type                                      window
-    :window_size                               5
     :round                                     false
     :output_variance                           true
   endblock
@@ -93,12 +93,12 @@ connect from motion_filter1.image
         to   float_to_byte1.image
 
 process motion_filter2
-  :: image_filter
+  :: timed_image_filter
   :filter:type                                 vxl_average
+  :window_seconds                              6.0
 
   block filter:vxl_average
     :type                                      window
-    :window_size                               30
     :round                                     false
     :output_variance                           true
   endblock

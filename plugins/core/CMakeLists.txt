@@ -261,6 +261,7 @@ set( process_headers
   fetch_descriptors_process.h
   filter_frame_index_process.h
   filter_frame_process.h
+  timed_image_filter_process.h
   filter_object_tracks_process.h
   image_to_image_set_process.h
   ingest_descriptors_process.h
@@ -293,6 +294,7 @@ set( process_sources
   fetch_descriptors_process.cxx
   filter_frame_index_process.cxx
   filter_frame_process.cxx
+  timed_image_filter_process.cxx
   filter_object_tracks_process.cxx
   image_to_image_set_process.cxx
   ingest_descriptors_process.cxx

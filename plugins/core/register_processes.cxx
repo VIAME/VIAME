@@ -11,6 +11,7 @@
 #include "extract_desc_ids_for_training_process.h"
 #include "fetch_descriptors_process.h"
 #include "filter_frame_process.h"
+#include "timed_image_filter_process.h"
 #include "ingest_descriptors_process.h"
 #include "filter_object_tracks_process.h"
 #include "object_track_descriptors_process.h"
@@ -137,6 +138,19 @@ register_factories( kwiver::vital::plugin_loader& vpm )
                     module_name )
     .add_attribute( kwiver::vital::plugin_factory::PLUGIN_DESCRIPTION,
                     "Filter frames based on some property" )
+    .add_attribute( kwiver::vital::plugin_factory::PLUGIN_VERSION, "1.0" );
+  vpm.add_factory( fact );
+
+  fact = new sprokit::cpp_process_factory(
+    typeid( viame::core::timed_image_filter_process ).name(),
+    sprokit::process::interface_name(),
+    sprokit::create_new_process< viame::core::timed_image_filter_process > );
+  fact->add_attribute(  kwiver::vital::plugin_factory::PLUGIN_NAME,
+                        "timed_image_filter" )
+    .add_attribute( kwiver::vital::plugin_factory::PLUGIN_MODULE_NAME,
+                    module_name )
+    .add_attribute( kwiver::vital::plugin_factory::PLUGIN_DESCRIPTION,
+                    "Image filter with its temporal window given in seconds" )
     .add_attribute( kwiver::vital::plugin_factory::PLUGIN_VERSION, "1.0" );
   vpm.add_factory( fact );
 

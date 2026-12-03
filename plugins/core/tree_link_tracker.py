@@ -35,20 +35,25 @@ FEATURE_NAMES = [
 # Pair features
 # =============================================================================
 
-def track_desc(obs, frame_now):
-    """(box, score, vel, has_vel, nobs, gap, vel_long) from [(frame, box, score), ...]."""
+def track_desc(obs, frame_now, step=1.0):
+    """(box, score, vel, has_vel, nobs, gap, vel_long) from [(frame, box, score), ...].
+
+    Frames are in units of the model's frame period and step is how many of
+    them one input frame spans, so a faster stream has fractional frames."""
     f, b, sc = obs[-1][:3]
     n = len(obs)
     if n > 1:
         pf, pb = obs[-2][:2]
         v = np.array([(b[0] + b[2] - pb[0] - pb[2]) / 2,
-                      (b[1] + b[3] - pb[1] - pb[3]) / 2]) / max(f - pf, 1)
-        qf, qb = obs[max(0, n - 5)][:2]
+                      (b[1] + b[3] - pb[1] - pb[3]) / 2]) / max(f - pf, step)
+        # The long velocity looks back four model frames
+        back = max(4, int(round(4.0 / step)))
+        qf, qb = obs[max(0, n - 1 - back)][:2]
         vl = np.array([(b[0] + b[2] - qb[0] - qb[2]) / 2,
-                       (b[1] + b[3] - qb[1] - qb[3]) / 2]) / max(f - qf, 1)
+                       (b[1] + b[3] - qb[1] - qb[3]) / 2]) / max(f - qf, step)
     else:
         v = vl = np.zeros(2)
-    return b, sc, v, float(n > 1), n, frame_now - f, vl
+    return b, sc, v, float(n > 1), 1 + (n - 1) * step, frame_now - f, vl
 
 
 def _iou(a, b):
@@ -72,7 +77,8 @@ def pair_features(tbox, tscore, tvel, thas, tnobs, tgap, dets, tvelL):
     """(T, D, F) float32 features and the (T, D) mask of plausible pairs.
 
     tbox (T,4) last observed boxes, tvel/tvelL (T,2) px/frame, tgap (T,) frames
-    since the last observation, dets (D,5) x1,y1,x2,y2,score."""
+    since the last observation, dets (D,5) x1,y1,x2,y2,score. Frames are model
+    frames (see track_desc), so tgap is below 1 on a faster stream."""
     T, D = len(tbox), len(dets)
     tw = np.maximum(tbox[:, 2] - tbox[:, 0], 1.0)
     th = np.maximum(tbox[:, 3] - tbox[:, 1], 1.0)
@@ -81,7 +87,7 @@ def pair_features(tbox, tscore, tvel, thas, tnobs, tgap, dets, tvelL):
     dw = np.maximum(dets[:, 2] - dets[:, 0], 1.0)
     dh = np.maximum(dets[:, 3] - dets[:, 1], 1.0)
     dc = np.stack([(dets[:, 0] + dets[:, 2]) / 2, (dets[:, 1] + dets[:, 3]) / 2], 1)
-    g = np.maximum(tgap, 1).astype(float)
+    g = np.maximum(tgap, 1e-3).astype(float)
     d = (dc[None] - tc[:, None]) / ts[:, None, None]
     dist = np.hypot(d[..., 0], d[..., 1])
     pc = tc + tvel * g[:, None]
@@ -196,7 +202,15 @@ class TreeLinkTrackerConfig(scfg.DataConfig):
     confirm_thresh = scfg.Value(0.0, help='A track is output only once one of its detections scores this or more; '
                                 'with a lower new_track_thresh this recovers weak early detections (0 disables)')
     p_match = scfg.Value(0.05, help='Minimum P(same object) for a track-detection link')
-    track_buffer = scfg.Value(15, help='Frames a confirmed track survives without a detection')
+    track_buffer_seconds = scfg.Value(3.0, help='Seconds a confirmed track survives without a detection')
+    track_buffer = scfg.Value(-1, help='Legacy form of track_buffer_seconds, in frames at model_frame_rate; '
+                              'used instead when positive')
+    model_frame_rate = scfg.Value(5.0, help='Frame rate (Hz) of the tracks the link model was trained on')
+    scale_to_frame_rate = scfg.Value(False, help='Scale frame gaps and velocities to model_frame_rate, so the '
+                                     'model and buffer mean the same on a faster or slower stream. '
+                                     'False counts input frames as model frames')
+    frame_rate = scfg.Value(0.0, help='Frame rate (Hz) of the input. 0 measures it from the timestamps, then '
+                            'takes the rate viame run was given, then assumes model_frame_rate')
     params_file = scfg.Value('', help='Optional JSON of trained parameters overriding the above')
 
 
@@ -229,7 +243,8 @@ class TreeLinkTracker(TrackObjects):
 
         params = {k: self._config[k] for k in
                   ('model_file', 'low_thresh', 'new_track_thresh', 'confirm_thresh', 'p_match',
-                   'track_buffer')}
+                   'track_buffer_seconds', 'track_buffer', 'model_frame_rate', 'frame_rate',
+                   'scale_to_frame_rate')}
         params_file = str(self._config.params_file)
         if params_file and os.path.exists(params_file):
             with open(params_file, 'r') as f:
@@ -245,7 +260,14 @@ class TreeLinkTracker(TrackObjects):
         self._new_track_thresh = float(params['new_track_thresh'])
         self._confirm_thresh = float(params['confirm_thresh'])
         self._p_match = float(params['p_match'])
-        self._track_buffer = int(float(params['track_buffer']))
+        self._model_rate = float(params['model_frame_rate'])
+        self._frame_rate = float(params['frame_rate'])
+        self._scale = str(params['scale_to_frame_rate']).lower() in ('true', '1', 'yes')
+        # Buffer in model frames
+        if float(params['track_buffer']) > 0:
+            self._track_buffer = float(params['track_buffer'])
+        else:
+            self._track_buffer = float(params['track_buffer_seconds']) * self._model_rate
         model_file = str(params['model_file'])
         self._model = None
         if model_file:
@@ -263,7 +285,9 @@ class TreeLinkTracker(TrackObjects):
         if self._model is None:
             raise RuntimeError("TreeLinkTracker needs model_file")
         self._frame_id += 1
-        frame = self._frame_id
+        step = self._step(ts)
+        self._clock += step
+        frame = self._clock
         dos = [do for do in (list(detections) if detections else [])
                if do.confidence >= self._low_thresh]
         dets = np.zeros((len(dos), 5))
@@ -274,7 +298,7 @@ class TreeLinkTracker(TrackObjects):
         trks = self._tracks
         used = set()
         if trks and len(dets):
-            D = [track_desc(t.obs, frame) for t in trks]
+            D = [track_desc(t.obs, frame, step) for t in trks]
             F, gate = pair_features(
                 np.array([x[0] for x in D]), np.array([x[1] for x in D]),
                 np.array([x[2] for x in D]), np.array([x[3] for x in D]),
@@ -301,7 +325,7 @@ class TreeLinkTracker(TrackObjects):
             if j not in used and dets[j, 4] >= self._new_track_thresh:
                 self._count += 1
                 live.append(TreeLinkTrack(self._count, frame, dets[j, :4].copy(), dets[j, 4],
-                                      ts, dos[j], activated=(frame == 1)))
+                                      ts, dos[j], activated=(self._frame_id == 1)))
         # Updated tracks first, then lost, as the association order depends on it
         self._tracks = [t for t in live if not t.lost] + [t for t in live if t.lost]
         return to_ObjectTrackSet([t for t in self._tracks if self._output(t) and not t.lost])
@@ -318,9 +342,35 @@ class TreeLinkTracker(TrackObjects):
     def _output(self, t):
         return t.activated and t.best >= self._confirm_thresh
 
+    def _step(self, ts):
+        """Model frames spanned by one input frame, 1 when the rates agree within 10%."""
+        if not self._scale:
+            return 1.0
+        rate = self._frame_rate
+        if rate <= 0:
+            if ts.has_valid_time():
+                t = ts.get_time_usec() * 1e-6
+                if self._last_time is not None and t > self._last_time and len(self._periods) < 100:
+                    self._periods.append(t - self._last_time)
+                self._last_time = t
+            if self._periods:
+                rate = 1.0 / float(np.median(self._periods))
+        if rate <= 0:
+            try:
+                rate = float(os.environ.get('VIAME_PIPELINE_FRAME_RATE', ''))
+            except ValueError:
+                rate = 0.0
+        if rate <= 0:
+            return 1.0
+        step = self._model_rate / rate
+        return 1.0 if abs(step - 1.0) <= 0.1 else step
+
     def reset(self):
         self._tracks = []
         self._frame_id = 0
+        self._clock = 0.0
+        self._last_time = None
+        self._periods = []
         self._count = 0
 
 

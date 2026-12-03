@@ -187,6 +187,9 @@ class TreeLinkTrainer(TrainTracker):
         self._sequence_manifest = ""
         self._validation_manifest = ""
 
+        # Frame rate (Hz) of the training tracks; frame counts are saved in seconds with it
+        self._frame_rate = 5.0
+
         self._min_score = 0.1
         self._max_gap = 15
         self._max_iter = 400
@@ -214,7 +217,7 @@ class TreeLinkTrainer(TrainTracker):
     _STR = ("identifier", "train_directory", "output_directory", "output_prefix",
             "pipeline_template", "threshold", "computed_detections",
             "sequence_manifest", "validation_manifest", "search_metrics")
-    _FLOAT = ("min_score", "learning_rate", "l2_regularization", "search_confidence",
+    _FLOAT = ("frame_rate", "min_score", "learning_rate", "l2_regularization", "search_confidence",
               "search_min_gain")
     _INT = ("max_gap", "max_iter", "max_leaf_nodes", "search_max_sequences",
             "search_workers")
@@ -389,7 +392,9 @@ class TreeLinkTrainer(TrainTracker):
         pairs = [link_pairs(frames, self._max_gap) for frames in labelled]
         everything = list(range(len(clips)))
 
-        gates = dict(SEED_GATES)
+        # The search tracks the training clips at their own rate
+        gates = dict(SEED_GATES, model_frame_rate=self._frame_rate,
+                     frame_rate=self._frame_rate)
         if self._search_parameters and self._computed_detections:
             print("Searching gates on held-out clips...")
             try:
@@ -408,6 +413,8 @@ class TreeLinkTrainer(TrainTracker):
             check_scorer(model, model_file, X)))
 
         params = dict(gates, model_file=MODEL_NAME)
+        del params['frame_rate']
+        params['track_buffer_seconds'] = params.pop('track_buffer') / self._frame_rate
         params_file = os.path.join(self._train_directory, PARAMS_NAME)
         with open(params_file, 'w') as f:
             json.dump(params, f, indent=2)
@@ -424,7 +431,8 @@ class TreeLinkTrainer(TrainTracker):
         output[algo + ":new_track_thresh"] = "{:.3f}".format(params['new_track_thresh'])
         output[algo + ":confirm_thresh"] = "{:.3f}".format(params['confirm_thresh'])
         output[algo + ":p_match"] = "{:.3f}".format(params['p_match'])
-        output[algo + ":track_buffer"] = str(int(params['track_buffer']))
+        output[algo + ":track_buffer_seconds"] = "{:.3f}".format(params['track_buffer_seconds'])
+        output[algo + ":model_frame_rate"] = "{:.3f}".format(params['model_frame_rate'])
         output[algo + ":model_file"] = MODEL_NAME
         output[MODEL_NAME] = model_file
         output[PARAMS_NAME] = params_file
