@@ -356,14 +356,23 @@ class RFDETRDetector(ImageObjectDetector):
             if temporal_frames > 1:
                 model_kwargs['temporal_frames'] = temporal_frames
 
+            # Checkpoints from VIAME's earlier keypoint head (keypoint_head.*)
+            # run on a legacy head rebuilt for them; inference only.
+            if any(k.startswith('keypoint_head.') for k in state_dict):
+                try:
+                    from rfdetr.models.heads.legacy_keypoint import (
+                        legacy_num_keypoints_from_state_dict)
+                except ImportError:
+                    raise RuntimeError(
+                        f"{weight_fpath} was trained with VIAME's earlier RF-DETR "
+                        "keypoint head, which this RF-DETR build cannot load. "
+                        "Update rf-detr, or retrain on its pose head.")
+                num_kp = legacy_num_keypoints_from_state_dict(state_dict)
+                model_kwargs['legacy_num_keypoints'] = num_kp
+                self._keypoint_names = self._resolve_keypoint_names(
+                    ckpt_args, num_kp)
             # Keypoints: RF-DETR's pose head adds keypoint_embed.* weights and
             # is rebuilt from the per-class keypoint counts.
-            if any(k.startswith('keypoint_head.') for k in state_dict):
-                raise RuntimeError(
-                    f"{weight_fpath} was trained with VIAME's earlier RF-DETR "
-                    "keypoint head, which this RF-DETR release replaces with "
-                    "its own pose head. Retrain the model, or run it with the "
-                    "rf-detr branch viame/main-v1.7-backup.")
             if any(k.startswith('keypoint_embed.') for k in state_dict):
                 per_class = ckpt_args.get('num_keypoints_per_class')
                 if not per_class:
