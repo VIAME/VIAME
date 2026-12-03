@@ -139,9 +139,9 @@ class RFDETR_Coder:
 
 _LEGACY_KEYPOINT_PREFIX = 'keypoint_head.'
 _LEGACY_KEYPOINT_MESSAGE = (
-    "{} was trained with VIAME's earlier RF-DETR keypoint head, which this "
-    "RF-DETR release replaces with its own pose head. Retrain the model, or "
-    "run it with the rf-detr branch viame/main-v1.7-backup.")
+    "{} was trained with VIAME's earlier RF-DETR keypoint head, which the "
+    "netharn wrapper does not build. Run it with the rf_detr detector, or "
+    "retrain it on the current pose head.")
 
 
 def _has_legacy_keypoint_head(keys, prefix=''):

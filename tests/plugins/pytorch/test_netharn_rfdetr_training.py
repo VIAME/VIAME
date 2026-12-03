@@ -497,7 +497,7 @@ def test_wrapper_state_dict_compatibility(rf_detr_models):
     earlier = dict(older)
     earlier['model.keypoint_head.coord_embed.layers.0.weight'] = torch.zeros(1)
     for target, weights in ((model, earlier), (mounted, {'module.' + k: v for k, v in earlier.items()})):
-        with pytest.raises(RuntimeError, match='earlier RF-DETR keypoint head.*viame/main-v1.7-backup'):
+        with pytest.raises(RuntimeError, match='earlier RF-DETR keypoint head.*rf_detr detector'):
             target.load_state_dict(weights)
 
 
@@ -543,7 +543,7 @@ def test_onnx_exporter_rebuilds_checkpoints(onnx_exporter, tmp_path):
 
     state['keypoint_head.coord_embed.layers.0.weight'] = torch.zeros(1)
     torch.save({'model': state, 'args': args}, path)
-    with pytest.raises(RuntimeError, match='earlier RF-DETR keypoint head.*viame/main-v1.7-backup'):
+    with pytest.raises(RuntimeError, match='earlier RF-DETR keypoint head.*rf_detr detector'):
         onnx_exporter.build_rfdetr_model(str(path))
 
 
