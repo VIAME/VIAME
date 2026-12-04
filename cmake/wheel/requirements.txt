@@ -36,7 +36,8 @@ av
 # --- what VIAME's own algorithms import -----------------------------------
 scriptconfig
 ubelt
-pillow>=9.4.0
+# rfdetr's floor: 11.0 opens a tagged TIFF at its upright size.
+pillow>=11.0
 opencv-python-headless
 onnxruntime
 ensemble_boxes
@@ -59,7 +60,10 @@ liberator
 # --- inherited from `viame.rfdetr` ----------------------------------------
 requests
 tqdm>=4.66.1
-transformers>=5.1.0,<6.0.0
+# rfdetr 1.13 dropped transformers; a base-size model built without RF-DETR
+# weights still reads DINOv2 weights off the Hub with these two.
+huggingface_hub
+safetensors
 pydantic>=2.0,<3
 pyDeprecate>=0.9,<0.10
 supervision
@@ -77,6 +81,13 @@ pycocotools
 # first validation when it is absent. Nothing in our sources imports it, so
 # an import scan does not find it -- only running a training does.
 faster-coco-eval
+# rfdetr 1.13 evaluates with vernier by default (which imports pyarrow) and
+# matches with torch-hungarian; torchmetrics is imported by its callbacks.
+vernier>=0.6.0,<0.7
+pyarrow>=15
+torch-hungarian>=0.1.0,<0.2.0
+torchmetrics>=1.8.2,<1.9.0
+scipy
 # RF-DETR builds every augmentation through albumentations and silently drops
 # the entire pipeline when the import fails, so a run configured for flips
 # trains on unaugmented imagery instead. Not an import-time failure, which is

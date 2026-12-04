@@ -194,15 +194,20 @@ if( VIAME_ENABLE_PYTORCH AND NOT VIAME_BUILD_PYTORCH_FROM_SOURCE )
   list( APPEND VIAME_PYTHON_BASIC_DEPS "torch==${VIAME_PYTORCH_VERSION}" )
 endif()
 
-if( VIAME_ENABLE_PYTORCH-HUGGINGFACE OR VIAME_ENABLE_PYTORCH-RF-DETR )
+# RF-DETR 1.13 no longer imports transformers: its windowed DINOv2 backbone is self-contained,
+# and every model size VIAME offers uses it. Only the HuggingFace plugin needs the pin now.
+if( VIAME_ENABLE_PYTORCH-HUGGINGFACE )
   list( APPEND VIAME_PYTHON_BASIC_DEPS
     "transformers>=5.16.0,<5.18.0" "tokenizers>=0.23.1,<0.24.0" )
 endif()
 
+# RF-DETR reads DINOv2 weights off the Hub with these two when a base-size model is built
+# without RF-DETR weights (how the detector rebuilds one before loading a checkpoint).
 if( VIAME_ENABLE_PYTORCH-LEARN OR
     VIAME_ENABLE_PYTORCH-DETECTRON2 OR
     VIAME_ENABLE_PYTORCH-SAM3 OR
-    VIAME_ENABLE_PYTORCH-STEREO )
+    VIAME_ENABLE_PYTORCH-STEREO OR
+    VIAME_ENABLE_PYTORCH-RF-DETR )
   list( APPEND VIAME_PYTHON_BASIC_DEPS "huggingface_hub" "safetensors" )
 endif()
 
@@ -235,7 +240,9 @@ if( VIAME_ENABLE_PYTORCH AND
 endif()
 
 if( VIAME_ENABLE_PYTORCH-RF-DETR )
-  list( APPEND VIAME_PYTHON_BASIC_DEPS "tensorboard>=2.13.0" )
+  # rfdetr itself is installed with --no-deps, so its core requirements are named here.
+  list( APPEND VIAME_PYTHON_BASIC_DEPS "tensorboard>=2.13.0" "pydantic>=2.0,<3"
+    "pillow>=11.0" "requests" )
 endif()
 
 # For Vertex AI custom container support
@@ -318,13 +325,13 @@ if( VIAME_ENABLE_PYTORCH-RF-DETR )
   # cv2 comes from the fletch OpenCV build, which registers itself under that distribution name
   # (see custom_install_fletch.cmake).
   #
-  # RF-DETR 1.12 evaluates with vernier by default (which needs pyarrow) and keeps hotcoco,
+  # RF-DETR 1.13 evaluates with vernier by default (which needs pyarrow) and keeps hotcoco,
   # ultrafast-pycocotools and faster-coco-eval as selectable backends; it decodes training JPEGs
   # with simplejpeg and matches with torch-hungarian, which falls back to SciPy off its fast path.
   list( APPEND VIAME_PYTHON_DEPS_REQ_TORCH "supervision>=0.29.0" "av>=14.2" "defusedxml>=0.7.1"
     "pyDeprecate>=0.9,<0.10" "faster-coco-eval>=1.7.2" "hotcoco>=1.2.1,<1.3"
     "ultrafast-pycocotools>=0.1.13,<0.2" "vernier>=0.6.0,<0.7" "pyarrow>=15"
-    "simplejpeg>=1.9,<2" "torch-hungarian==0.1.0rc0" "albumentations==2.0.8" "albucore==0.0.24"
+    "simplejpeg>=1.9,<2" "torch-hungarian>=0.1.0,<0.2.0" "albumentations==2.0.8" "albucore==0.0.24"
     "simsimd>=5.9.2" "stringzilla>=3.10.4" "pytorch_lightning>=2.6,<3,!=2.6.2,!=2.6.3"
     "lightning-utilities>=0.10.0" "torchmetrics>=1.8.2,<1.9.0" "pycocotools" "scipy" "fsspec"
     "pyyaml" "packaging" "typing-extensions" "tqdm" )
