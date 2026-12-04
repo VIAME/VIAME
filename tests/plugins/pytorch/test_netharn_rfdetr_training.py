@@ -368,6 +368,8 @@ def test_real_native_checkpoint_keeps_head_and_query_weights(native_config, monk
     assets.download_pretrain_weights = lambda *a, **kw: None
     assets.validate_pretrain_weights = lambda *a, **kw: True
     assets.get_model_cache_dir = lambda: str(tmp_path)
+    # Not a published checkpoint, so no checksum-backed layout is known for it.
+    assets.ModelWeights = SimpleNamespace(from_filename=lambda name: None)
     monkeypatch.setitem(sys.modules, assets.__name__, assets)
     root = ROOT.parents[1] / 'packages/pytorch-libs/rf-detr/src/rfdetr'
     decorators = ModuleType('rfdetr.utilities.decorators')

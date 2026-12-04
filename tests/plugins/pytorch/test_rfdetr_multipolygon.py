@@ -65,8 +65,8 @@ def input_detection(tmp_path):
     return read_csv(path)
 
 
-def load_function(name, namespace):
-    path = ROOT / 'plugins/pytorch/rf_detr_trainer.py'
+def load_function(name, namespace, source='plugins/pytorch/rf_detr_trainer.py'):
+    path = ROOT / source
     tree = ast.parse(path.read_text())
     node = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == name)
     exec(compile(ast.Module(body=[node], type_ignores=[]), str(path), 'exec'), namespace)
@@ -139,11 +139,14 @@ def test_chips_cache_and_training_export(tmp_path, implementation, scale):
 
     ns = {'ub': ub, 'os': os, 'json': json, 'parse_bool': bool}
     load_function('polygon_area', ns)
+    # The exporter reads the video-context setting even when it is empty.
+    load_function('parse_temporal_offsets', ns, 'plugins/pytorch/utilities.py')
     export = load_function('_prepare_roboflow_dataset', ns)
     state = SimpleNamespace(
         _train_directory=str(train_dir), _class_names=['fish'],
         _segmentation=True, _keypoints=False, _verify_images=False,
         _resolve_scan_threads=lambda: 1, _val_subsample=0,
+        _temporal_offsets='',
         _train_image_files=files, _train_detections=sets,
         _test_image_files=files, _test_detections=sets,
     )

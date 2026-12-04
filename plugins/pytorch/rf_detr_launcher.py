@@ -36,11 +36,8 @@ def build_and_train(params):
     # its own dataloaders. No-op on Python <= 3.13 and off Linux.
     ensure_fork_start_method()
 
-    # rf_detr_trainer.py applies this shim before importing rfdetr, but that is a
-    # monkey-patch on the transformers module in ITS process. We are a fresh
-    # subprocess (and PTL re-execs us again per rank), so the patch is not
-    # inherited and "import rfdetr" would die on BackboneConfigMixin. Must run
-    # before rfdetr is first imported here.
+    # rf_detr_trainer.py applies this shim in ITS process; we are a fresh
+    # subprocess (and PTL re-execs us again per rank), so apply it here too.
     ensure_rfdetr_compatibility()
 
     import rfdetr

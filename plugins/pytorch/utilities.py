@@ -900,19 +900,22 @@ def resolve_rfdetr_seed(seed_model, seed_model_url_fallback, model_cls, search_d
 
 def ensure_rfdetr_compatibility():
     """
-    Ensure compatibility with RF-DETR under transformers 5.x.
+    Patch transformers for RF-DETR's non-windowed DINOv2 backbone.
 
-    RF-DETR was written for transformers 4.x which exposed
-    ``find_pruneable_heads_and_indices`` in ``transformers.pytorch_utils``.
-    That symbol was removed in transformers 5.0.  This function
-    monkey-patches a minimal replacement back in so that rfdetr can be
-    imported without error.
+    RF-DETR 1.13 imports transformers only for that backbone, which no model
+    size VIAME offers uses, so this is a no-op when transformers is absent or
+    fails to import. When it is present, the shims RF-DETR's use of it needs
+    are applied: ``find_pruneable_heads_and_indices`` (removed in transformers
+    5.0) and the backbone mixins.
 
     Safe to call multiple times; the patch is only applied once.
     """
     import torch
-    import transformers
-    import transformers.pytorch_utils as _pt_utils
+    try:
+        import transformers
+        import transformers.pytorch_utils as _pt_utils
+    except Exception:
+        return
 
     # RF-DETR (built for transformers 5.x) imports BackboneConfigMixin /
     # BackboneMixin from the top-level ``transformers`` namespace. Under

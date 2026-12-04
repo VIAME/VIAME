@@ -1413,6 +1413,8 @@ class RFDETRTrainer(TrainDetector):
             eval_max_dets=int(self._eval_max_dets),
             min_class_support=int(self._min_class_support),
             class_agnostic_eval=parse_bool(self._class_agnostic_eval),
+            # Upstream's opt-in form of the fork's always-on tolerance of unreadable images.
+            skip_unreadable_images=True,
             tensorboard=use_tensorboard,
             wandb=False,
         )
@@ -1676,6 +1678,8 @@ class RFDETRTrainer(TrainDetector):
             eval_max_dets=int(self._eval_max_dets),
             min_class_support=int(self._min_class_support),
             class_agnostic_eval=parse_bool(self._class_agnostic_eval),
+            # Upstream's opt-in form of the fork's always-on tolerance of unreadable images.
+            skip_unreadable_images=True,
             tensorboard=parse_bool(self._use_tensorboard),
             wandb=False,
             class_names=list(self._class_names),
