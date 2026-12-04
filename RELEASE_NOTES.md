@@ -1,4 +1,4 @@
-v0.23.7 - 12/03/2026
+v0.23.7 - 12/05/2026
 ====================
 
 
@@ -6,6 +6,9 @@ v0.23.7 - 12/03/2026
 
 
 - Additional tracker training options
+
+
+- Additional motion-fusion detector options in RF-DETR and update ver
 
 
 
