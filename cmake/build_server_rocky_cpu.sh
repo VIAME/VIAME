@@ -26,8 +26,11 @@ install_cmake
 # Install Node.js for DIVE desktop build (npm ships bundled with Node)
 install_nodejs 22
 
-# Use GCC11 for build (Rocky 9 has GCC 11 by default, Rocky 8 needs toolset)
-setup_gcc_toolset 11
+# Use GCC13 for build, matching build_server_rocky.sh. PyTorch 2.12 (built
+# from source) requires GCC >= 11.3 and Rocky 8's gcc-toolset-11 tops out at
+# 11.2.1; gcc-toolset-12 hits a -Wmaybe-uninitialized false positive in
+# fbgemm's -Werror build, gcc-13 compiles it cleanly.
+setup_gcc_toolset 13
 
 # Update VIAME sub git sources
 update_git_submodules $VIAME_SOURCE_DIR

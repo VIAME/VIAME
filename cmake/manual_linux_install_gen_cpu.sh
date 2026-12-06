@@ -15,7 +15,9 @@ docker pull nvidia/cuda:12.6.3-cudnn-devel-rockylinux8
 chmod +x cmake/build_server_rocky_cpu.sh
 # Docker's default 64 MB /dev/shm is too small for the netharn training test:
 # torch collate allocates batch tensors there and one batch does not fit.
-docker run -td --runtime=nvidia --shm-size=8g --name viame_cpu_installer_zip nvidia/cuda:12.6.3-cudnn-devel-rockylinux8 bash
+# No --runtime=nvidia: this is a CPU-only build, so the CRITICAL tests should
+# run without a GPU, and the runtime fails outright on hosts with a faulted GPU.
+docker run -td --shm-size=8g --name viame_cpu_installer_zip nvidia/cuda:12.6.3-cudnn-devel-rockylinux8 bash
 cd ../
 docker cp viame-src-clone viame_cpu_installer_zip:/viame/
 
