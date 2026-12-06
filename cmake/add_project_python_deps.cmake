@@ -328,7 +328,10 @@ if( VIAME_ENABLE_PYTORCH-RF-DETR )
   # RF-DETR 1.13 evaluates with vernier by default (which needs pyarrow) and keeps hotcoco,
   # ultrafast-pycocotools and faster-coco-eval as selectable backends; it decodes training JPEGs
   # with simplejpeg and matches with torch-hungarian, which falls back to SciPy off its fast path.
-  list( APPEND VIAME_PYTHON_DEPS_REQ_TORCH "supervision>=0.29.0" "av>=14.2" "defusedxml>=0.7.1"
+  # supervision is capped below 0.33: 0.33 needs pyDeprecate>=0.14 (deprecated(message_template=))
+  # while RF-DETR 1.13 pins pyDeprecate<0.10, and under --no-deps pip installs both regardless,
+  # so supervision fails on import. Raise the cap together with RF-DETR's pyDeprecate range.
+  list( APPEND VIAME_PYTHON_DEPS_REQ_TORCH "supervision>=0.29.0,<0.33" "av>=14.2" "defusedxml>=0.7.1"
     "pyDeprecate>=0.9,<0.10" "faster-coco-eval>=1.7.2" "hotcoco>=1.2.1,<1.3"
     "ultrafast-pycocotools>=0.1.13,<0.2" "vernier>=0.6.0,<0.7" "pyarrow>=15"
     "simplejpeg>=1.9,<2" "torch-hungarian>=0.1.0,<0.2.0" "albumentations==2.0.8" "albucore==0.0.24"
