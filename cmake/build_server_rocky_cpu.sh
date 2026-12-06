@@ -48,9 +48,22 @@ run_build_and_setup_libraries > build_log.txt 2>&1
 
 # Verify build success and create tarball
 if verify_build_success build_log.txt; then
+  TARBALL_NAME="VIAME-CPU-${VIAME_VERSION}-Linux-64Bit.tar.gz"
+
+  # Run CRITICAL tests before packaging
+  if ! run_critical_tests "$VIAME_BUILD_DIR" "$VIAME_INSTALL_DIR"; then
+    TESTS_PASSED=false
+  else
+    TESTS_PASSED=true
+  fi
+
   prepare_linux_desktop_install install "$VIAME_SOURCE_DIR"
   create_install_tarball "CPU-$VIAME_VERSION" "Linux-64Bit"
   restore_linux_desktop_install install
+
+  if [ "$TESTS_PASSED" = "false" ]; then
+    rename_tarball_broken "$TARBALL_NAME" "VIAME-CPU-BROKEN.tar.gz"
+  fi
 else
   exit 1
 fi

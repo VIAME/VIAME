@@ -968,12 +968,14 @@ run_critical_tests() {
 # Rename a tarball to VIAME-BROKEN on critical test failure.
 # Arguments:
 #   $1 = original tarball path
+#   $2 = broken tarball name (default: VIAME-BROKEN.tar.gz)
 rename_tarball_broken() {
   local tarball="$1"
+  local broken_name="${2:-VIAME-BROKEN.tar.gz}"
   local broken_tarball
-  broken_tarball="$(dirname "$tarball")/VIAME-BROKEN.tar.gz"
+  broken_tarball="$(dirname "$tarball")/$broken_name"
 
-  echo "Renaming tarball to VIAME-BROKEN.tar.gz"
+  echo "Renaming tarball to $broken_name"
   rm -f "$broken_tarball" 2>/dev/null || true
   mv "$tarball" "$broken_tarball"
 }
