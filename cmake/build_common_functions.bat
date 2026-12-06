@@ -169,6 +169,9 @@ ECHO ========================================
 ECHO.
 CALL :CopyDll "%~2\build\src\msys2\mingw64\bin\libwinpthread-1.dll" "%~3"
 CALL :CopyDll "%~2\build\src\msys2\mingw64\bin\libiconv-2.dll" "%~3"
+REM FFmpeg's configure auto-detects MinGW zlib; since mingw-w64-zlib 1.4 its
+REM import lib targets libz-1.dll (was zlib1.dll, which we already ship).
+CALL :CopyDll "%~2\build\src\msys2\mingw64\bin\libz-1.dll" "%~3"
 ECHO.
 GOTO :EOF
 
