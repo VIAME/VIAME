@@ -77,10 +77,12 @@ def split_zip_path(path):
     plain paths pass through unchanged."""
     parts = path.replace('\\', '/').split('/')
     for i in range(1, len(parts)):
-        head = os.path.join(*parts[:i]) if i > 1 else parts[0]
-        if path.startswith('/') and not head.startswith('/'):
-            head = '/' + head
+        # Rejoin with '/' rather than os.path.join, which turns a Windows
+        # drive ("C:", "Users") into the drive-relative "C:Users"
+        head = '/'.join(parts[:i])
         if head.lower().endswith('.zip') and os.path.isfile(head):
+            if os.name == 'nt':
+                head = os.path.normpath(head)
             return head, '/'.join(parts[i:])
     return path, ''
 
