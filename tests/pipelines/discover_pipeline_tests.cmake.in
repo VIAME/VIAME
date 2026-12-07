@@ -85,6 +85,7 @@ python -m pytest \"${_node}\" --confcutdir \"${_srcdir}/..\" -v --tb=short
   set_tests_properties( "${_test_name}" PROPERTIES
     LABELS "PIPELINES"
     TIMEOUT "${_timeout}"
+    ENVIRONMENT "VIAME_TEST_TIMEOUT=${_timeout}"
     )
 
   # No test case defined for this pipeline; disabling keeps the gap visible

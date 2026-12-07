@@ -21,6 +21,11 @@ if (VIAME_ENABLE_PYTHON)
   set( PIPELINE_CATEGORIES detector tracker filter transcode utility stereo )
 
   set( PIPELINE_CASE_TIMEOUT 1800 )
+  if( NOT VIAME_ENABLE_CUDA )
+    # Trackers run every test frame through the default fish models, which
+    # take minutes per frame on CPU
+    set( PIPELINE_CASE_TIMEOUT 3600 )
+  endif()
 
   # Kept apart so the template can quote the path itself
   if( WIN32 )
