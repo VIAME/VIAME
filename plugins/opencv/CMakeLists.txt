@@ -94,6 +94,14 @@ kwiver_add_library( viame_opencv
   ${plugin_sources}
   )
 
+# MSVC 19.52 (VS 2026 toolset 14.52) crashes inside cl.exe (exit 0xE06D7363)
+# optimizing this file with /O2 or /O1; 19.50 is fine. Disabling inlining
+# alone avoids the crash while keeping the rest of /O2.
+if( MSVC AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 19.52 )
+  set_source_files_properties( classify_fish_hierarchical_svm.cxx
+    PROPERTIES COMPILE_OPTIONS "/Ob0" )
+endif()
+
 get_target_property( results viame_opencv COMPILE_DEFINITIONS )
 
 if( "${OpenCV_VERSION}" VERSION_LESS "3.0.0" )
