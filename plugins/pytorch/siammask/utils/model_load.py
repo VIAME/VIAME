@@ -44,16 +44,18 @@ def remove_prefix(state_dict, prefix):
     return {f(key): value for key, value in state_dict.items()}
 
 
-def load_pretrain(model, pretrained_path):
+def load_pretrain(model, pretrained_path, device=None):
     logger.info('load pretrained model from {}'.format(pretrained_path))
-    device = torch.cuda.current_device()
+    # CPU-only installs (and CPU-only torch builds) have no current device
+    if device is None:
+        device = (torch.device('cuda', torch.cuda.current_device())
+                  if torch.cuda.is_available() else torch.device('cpu'))
     # weights_only defaults to True from torch 2.6, which refuses anything in
     # the pickle beyond tensors. These checkpoints are written by the trainer
     # in this tree and by pysot, and carry an epoch and optimizer state
     # alongside the weights, so they are read in full.
     pretrained_dict = torch.load(pretrained_path,
-        map_location=lambda storage, loc: storage.cuda(device),
-        weights_only=False)
+        map_location=device, weights_only=False)
     if "state_dict" in pretrained_dict.keys():
         pretrained_dict = remove_prefix(pretrained_dict['state_dict'],
                                         'module.')

@@ -182,7 +182,7 @@ def test_srnn_tracker():
         # Create all files required by the pipeline file
         sm = torch.nn.DataParallel(models.Siamese())
         torch.save(dict(state_dict=sm.state_dict()), j('siamese_model.pt'))
-        lm = models.TargetLSTM()
+        lm = models.TargetLSTM(use_gpu_flag=torch.cuda.is_available())
         torch.save(dict(state_dict=lm.state_dict()), j('lstm_model.pt'))
         del sm, lm
         create_test_image_list(dir_)

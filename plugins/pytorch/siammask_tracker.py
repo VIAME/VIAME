@@ -33,6 +33,7 @@ from viame.pytorch.siammask.tracker.tracker_builder import build_tracker
 from viame.pytorch.siammask.utils.bbox import get_axis_aligned_bbox
 from viame.pytorch.siammask.utils.model_load import load_pretrain
 from viame.pytorch.utilities import (
+    get_gpu_device,
     gpu_list_desc,
     make_track,
     make_track_state,
@@ -137,8 +138,13 @@ class SiamMaskTracker(TrackObjects):
         cfg.merge_from_file(self._config.config_file)
 
         # Initialize model
+        # Honour gpu_list, and fall back to the CPU when CUDA is unavailable
+        device, use_gpu = get_gpu_device(self._gpu_list)
+        cfg.CUDA = use_gpu
+
         self._model = ModelBuilder()
-        self._model = load_pretrain(self._model, self._config.model_file).cuda().eval()
+        self._model = load_pretrain(
+            self._model, self._config.model_file, device).to(device).eval()
 
         return True
 
