@@ -25,8 +25,8 @@ include ../common_default_descriptor.pipe
 
 process svm_refiner
   :: refine_detections
-  :refiner:type                                svm
-  :refiner:svm:model_dir                       trained_model
+  :refiner:type                                svm_refiner
+  :refiner:svm_refiner:model_dir               trained_model
 
 process nms_refiner
   :: refine_detections
