@@ -21,6 +21,14 @@ if( VIAME_ENABLE_PYTHON )
   # Common test properties
   set( EXAMPLE_TEST_TIMEOUT 600 )
 
+  # CPU-only builds run the default models far slower (the default fish
+  # fusion pipeline takes ~5 min/frame on CPU vs seconds on GPU), so give
+  # their example scripts much more time. The limit also reaches each script's
+  # own timeout through VIAME_TEST_TIMEOUT (see tests/common/add_pytest_test.cmake).
+  if( NOT VIAME_ENABLE_CUDA )
+    set( EXAMPLE_TEST_TIMEOUT 2700 )
+  endif()
+
   # Labels for test categories
   set( CRITICAL_TEST_LABELS "CRITICAL" "EXAMPLES" )
   set( EXAMPLE_TEST_LABELS "EXAMPLES" )

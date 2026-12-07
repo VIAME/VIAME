@@ -137,8 +137,10 @@ def missing_pipeline(script_path, viame_install):
     return ""
 
 
-# Under the 600s ctest timeout so the script's own timeout names the hung script
-DEFAULT_SCRIPT_TIMEOUT = 540
+# Under the ctest timeout (600s, more on CPU-only builds; passed in as
+# VIAME_TEST_TIMEOUT) so the script's own timeout names the hung script
+DEFAULT_SCRIPT_TIMEOUT = max(
+    60, int(os.environ.get("VIAME_TEST_TIMEOUT", "600")) - 60)
 
 
 def run_example_script(script_path, working_dir=None, timeout=DEFAULT_SCRIPT_TIMEOUT,
