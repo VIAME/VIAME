@@ -7,6 +7,9 @@
 set( _categories @PIPELINE_CATEGORIES@ )
 set( _python "@Python3_EXECUTABLE@" )
 set( _srcdir "@CMAKE_CURRENT_SOURCE_DIR@" )
+set( _bindir "@CMAKE_CURRENT_BINARY_DIR@" )
+# Baked in at configure time: WIN32 is not defined while ctest reads this
+set( _is_windows "@WIN32@" )
 set( _setup_verb "@PIPELINE_SETUP_VERB@" )
 set( _setup_script "@PIPELINE_SETUP_SCRIPT@" )
 # CMAKE_COMMAND is not defined when ctest includes this file
@@ -57,9 +60,28 @@ foreach( _line IN LISTS _lines )
   set( _node "${_srcdir}/test_${_category}.py::test_${_category}[${_case_id}]" )
   set( _test_name "viame_pipelines:${_category}:${_case_id}" )
 
+  # --confcutdir: ctest runs this from the build tree, and without it pytest
+  # never loads tests/conftest.py, which puts tests/common (viame_env) on
+  # sys.path for the pipelines conftest.
   # ctest's add_test only understands the legacy positional signature
-  add_test( "${_test_name}"
-            bash -c "${_setup_verb} \"${_setup_script}\" && python -m pytest \"${_node}\" -v --tb=short" )
+  if( _is_windows )
+    # No bash on Windows, and "call" is cmd's: run a generated batch file
+    # through `cmake -E env cmd /c`, as tests/common/add_pytest_test.cmake
+    # does (a bare `cmd /c "..."` trips over cmd's own quote parsing).
+    string( MAKE_C_IDENTIFIER "${_test_name}" _slug )
+    set( _runner "${_bindir}/pipeline_runners/${_slug}.bat" )
+    file( TO_NATIVE_PATH "${_setup_script}" _setup_native )
+    file( WRITE "${_runner}"
+"@echo off
+call \"${_setup_native}\"
+python -m pytest \"${_node}\" --confcutdir \"${_srcdir}/..\" -v --tb=short
+" )
+    file( TO_NATIVE_PATH "${_runner}" _runner_native )
+    add_test( "${_test_name}" "${_cmake}" -E env cmd /c "${_runner_native}" )
+  else()
+    add_test( "${_test_name}"
+              bash -c "${_setup_verb} \"${_setup_script}\" && python -m pytest \"${_node}\" --confcutdir \"${_srcdir}/..\" -v --tb=short" )
+  endif()
   set_tests_properties( "${_test_name}" PROPERTIES
     LABELS "PIPELINES"
     TIMEOUT "${_timeout}"
