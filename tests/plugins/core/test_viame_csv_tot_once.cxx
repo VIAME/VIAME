@@ -326,5 +326,7 @@ TEST( viame_csv_tot_once, centerline_dive_roundtrip )
   auto first = std::dynamic_pointer_cast< kv::object_track_state >( *loaded->tracks()[0]->begin() );
   EXPECT_DOUBLE_EQ( first->detection()->keypoints().at( "spine_002" ).value()[1], 30.123456789 );
   EXPECT_DOUBLE_EQ( first->detection()->keypoints().at( "head" ).value()[0], 10.123456789 );
+  // Close before removing: Windows cannot delete a file that is still open
+  reader.close();
   fs::remove( csv_path );
 }
