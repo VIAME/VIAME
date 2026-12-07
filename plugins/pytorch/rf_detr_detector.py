@@ -74,6 +74,11 @@ class RFDETRDetectorConfig(scfg.DataConfig):
         'second offsets into frame offsets. 0 takes the rate viame run was '
         'given (VIAME_PIPELINE_FRAME_RATE), or 5 when that is not set.'))
 
+    temporal_feature_cache = scfg.Value(True, help=(
+        'For a video checkpoint, keep the backbone features of recent frames so '
+        'each frame is encoded once rather than once per appearance as context. '
+        'Detections match to float rounding. Clear to save its GPU memory.'))
+
     def __post_init__(self):
         super().__post_init__()
 
@@ -458,6 +463,11 @@ class RFDETRDetector(ImageObjectDetector):
                 f"temporal_offsets {offsets} needs future frames, which a "
                 "per-frame detector never sees. Train with negative offsets.")
         self._temporal_offsets = offsets
+        if parse_bool(self._kwiver_config['temporal_feature_cache']):
+            # Set before the inference snapshot is taken, which copies it.
+            for module in self._model.model.model.modules():
+                if hasattr(module, 'set_temporal_feature_cache'):
+                    module.set_temporal_feature_cache(max(-off for off in offsets) + 1)
         print(f"[RFDETRDetector] Video checkpoint: {temporal_frames} frames per "
               f"sample, offsets {given} -> frames {offsets}")
 
