@@ -272,7 +272,9 @@ class FeatureAndDescriptorComputer:
         kvt.DescriptorSet for the given kvt.BaseImageContainer
 
         """
-        features = self._feature_detector.detect(image)
+        # Pass the (empty) mask explicitly: the generated DetectFeatures
+        # binding does not carry the C++ default for it
+        features = self._feature_detector.detect(image, None)
         return self._descriptor_extractor.extract(image, features)[::-1]
 
 def warp_features_and_descriptors(homog, features, descriptors):
