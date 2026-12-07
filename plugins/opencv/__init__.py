@@ -15,11 +15,9 @@ def __sprokit_register__():
 
     multimodal_registration.__sprokit_register__()
 
-    process_factory.add_process(
-        'ocv_fft_filter_based_on_ref',
-        'Filter image in the frequency based on some template',
-        fft_filter_based_on_ref.filter_based_on_ref_process
-    )
+    # The loader never calls this package-level hook; the module registers
+    # itself (see its __sprokit_register__), this only forwards to it.
+    fft_filter_based_on_ref.__sprokit_register__()
 
     from . import stereo_processes
     stereo_processes.__sprokit_register__()

@@ -100,3 +100,29 @@ class percentile_norm_npy_16_to_8bit( KwiverProcess ):
          # push dummy image object (same as input) to output port
         self.push_to_port_using_trait( 'image', output )
         self._base_step()
+
+
+def __sprokit_register__():
+    # Registered from this module, not viame/core/__init__.py: KWIVER's
+    # python module loader imports the modules inside a listed package but
+    # never calls a hook defined in the package's own __init__.py.
+    from kwiver.sprokit.pipeline import process_factory
+
+    module_name = 'python:core.core_processes'
+
+    if process_factory.is_process_module_loaded( module_name ):
+        return
+
+    process_factory.add_process(
+        'blank_out_frames',
+        'Blank out frames with no object detections on them',
+        blank_out_frames
+    )
+
+    process_factory.add_process(
+        'percentile_norm_npy_16_to_8bit',
+        'A specialized percentile normalization method',
+        percentile_norm_npy_16_to_8bit
+    )
+
+    process_factory.mark_process_module_as_loaded( module_name )

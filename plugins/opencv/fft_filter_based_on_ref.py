@@ -80,3 +80,23 @@ class filter_based_on_ref_process( KwiverProcess ):
           from_pil( pil_image.fromarray( output_image.astype( 'uint8' ) ) ) ) )
     
         self._base_step()
+
+
+def __sprokit_register__():
+    # Registered from this module, not viame/opencv/__init__.py: KWIVER's
+    # python module loader imports the modules inside a listed package but
+    # never calls a hook defined in the package's own __init__.py.
+    from kwiver.sprokit.pipeline import process_factory
+
+    module_name = 'python:opencv.fft_filter_based_on_ref'
+
+    if process_factory.is_process_module_loaded( module_name ):
+        return
+
+    process_factory.add_process(
+        'ocv_fft_filter_based_on_ref',
+        'Filter image in the frequency based on some template',
+        filter_based_on_ref_process
+    )
+
+    process_factory.mark_process_module_as_loaded( module_name )

@@ -12,17 +12,10 @@ def __sprokit_register__():
     if process_factory.is_process_module_loaded( module_name ):
         return
 
-    process_factory.add_process(
-        'blank_out_frames',
-        'Blank out frames with no object detections on them',
-        utility_processes.blank_out_frames
-    )
-
-    process_factory.add_process(
-        'percentile_norm_npy_16_to_8bit',
-        'A specialized percentile normalization method',
-        utility_processes.percentile_norm_npy_16_to_8bit
-    )
+    # KWIVER's module loader never calls this package-level hook (only those
+    # of the modules inside the package), so each process module registers
+    # itself; this just forwards to them for anyone calling it directly.
+    utility_processes.__sprokit_register__()
 
     # Note: bytetrack_tracker and ocsort_tracker are now vital algorithms
     # registered via __vital_algorithm_register__ and used with track_objects process
