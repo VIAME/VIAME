@@ -6,6 +6,7 @@
 Tests for stereo_measurement example scripts.
 """
 
+import os
 import pytest
 from test_utilities import get_script_path, assert_script_runs_successfully
 
@@ -54,7 +55,12 @@ class TestMeasureViaDefaultFish:
     def test_measure_via_default_fish(self):
         """Test that measure_via_default_fish runs without error and produces output."""
         script = get_script_path(CATEGORY, "measure_via_default_fish.sh")
-        assert_script_runs_successfully(script)
+        # The default fish detector takes ~5 min/image on CPU, so the full
+        # 51-pair example would run for hours; stop after two pairs there.
+        args = None
+        if os.environ.get("VIAME_TEST_CPU_ONLY"):
+            args = ["-s", "downsampler:end_frame=1"]
+        assert_script_runs_successfully(script, script_args=args)
 
 
 class TestMeasureViaGmmOrientedBoxes:

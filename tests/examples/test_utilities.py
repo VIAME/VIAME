@@ -14,6 +14,7 @@ These tests verify that example scripts:
 import os
 import re
 import signal
+import shlex
 import shutil
 import subprocess
 import sys
@@ -144,7 +145,7 @@ DEFAULT_SCRIPT_TIMEOUT = max(
 
 
 def run_example_script(script_path, working_dir=None, timeout=DEFAULT_SCRIPT_TIMEOUT,
-                       env=None, timeout_is_success=False):
+                       env=None, timeout_is_success=False, script_args=None):
     """
     Run an example shell script and return the result.
 
@@ -157,6 +158,7 @@ def run_example_script(script_path, working_dir=None, timeout=DEFAULT_SCRIPT_TIM
         timeout: Maximum time in seconds to wait for completion
         env: Optional environment variables dict
         timeout_is_success: If True, a timeout is considered successful completion
+        script_args: Optional extra arguments appended to the script call
 
     Returns:
         subprocess.CompletedProcess result
@@ -183,6 +185,8 @@ def run_example_script(script_path, working_dir=None, timeout=DEFAULT_SCRIPT_TIM
 
         # Create a wrapper command that sources setup and runs the script
         cmd = f'call "{setup_bat}" && call "{bat_script}"'
+        if script_args:
+            cmd += " " + subprocess.list2cmdline(script_args)
         shell = True
         executable = None
     else:
@@ -195,6 +199,8 @@ def run_example_script(script_path, working_dir=None, timeout=DEFAULT_SCRIPT_TIM
         # Create a wrapper command that sources setup_viame.sh and runs the script
         # We use 'source' (or '.') to source the setup script, then run the target script
         cmd = f'source "{setup_script}" && bash "{script_path}"'
+        if script_args:
+            cmd += " " + " ".join(shlex.quote(a) for a in script_args)
         shell = True
         executable = "/bin/bash"
 
@@ -261,7 +267,7 @@ def run_example_script(script_path, working_dir=None, timeout=DEFAULT_SCRIPT_TIM
 
 def assert_script_runs_successfully(script_path, working_dir=None,
                                    timeout=DEFAULT_SCRIPT_TIMEOUT, env=None,
-                                     timeout_is_success=False):
+                                     timeout_is_success=False, script_args=None):
     """
     Assert that a script runs without error and produces non-empty output.
 
@@ -274,6 +280,7 @@ def assert_script_runs_successfully(script_path, working_dir=None,
         timeout: Maximum time in seconds
         env: Optional environment variables
         timeout_is_success: If True, a timeout is considered successful completion
+        script_args: Optional extra arguments appended to the script call
 
     Raises:
         AssertionError: If script fails or produces no output
@@ -288,7 +295,8 @@ def assert_script_runs_successfully(script_path, working_dir=None,
 
     try:
         result = run_example_script(script_path, working_dir, timeout, env,
-                                    timeout_is_success=timeout_is_success)
+                                    timeout_is_success=timeout_is_success,
+                                    script_args=script_args)
     except TimeoutSuccess:
         # Timeout was reached and that's considered success
         # Still need to clean up any files created before timeout

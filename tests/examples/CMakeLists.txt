@@ -35,6 +35,15 @@ if( VIAME_ENABLE_PYTHON )
 
   set( VIAME_INSTALL_DIR "${VIAME_BUILD_INSTALL_PREFIX}" )
 
+  # Tells a test it runs on a CPU-only build (VIAME_TEST_CPU_ONLY), so a
+  # script can trim work that would take hours without a GPU.
+  function( viame_mark_cpu_only_test TEST_NAME )
+    if( NOT VIAME_ENABLE_CUDA )
+      set_property( TEST "${TEST_NAME}" APPEND PROPERTY ENVIRONMENT
+              "VIAME_TEST_CPU_ONLY=1" )
+    endif()
+  endfunction()
+
   # Thin wrappers over the shared viame_add_pytest_test() helper
   # (tests/common/add_pytest_test.cmake), keeping the per-test call sites
   # below unchanged.
@@ -47,6 +56,7 @@ if( VIAME_ENABLE_PYTHON )
       WORKING_DIRECTORY "${VIAME_INSTALL_DIR}/examples/${WORKING_DIR}"
       PYTHONPATH_DIRS "${CMAKE_CURRENT_SOURCE_DIR}"
     )
+    viame_mark_cpu_only_test( "${TEST_NAME}" )
   endfunction()
 
   function( add_critical_example_test TEST_NAME TEST_FILE TEST_CLASS WORKING_DIR )
@@ -58,6 +68,7 @@ if( VIAME_ENABLE_PYTHON )
       WORKING_DIRECTORY "${VIAME_INSTALL_DIR}/examples/${WORKING_DIR}"
       PYTHONPATH_DIRS "${CMAKE_CURRENT_SOURCE_DIR}"
     )
+    viame_mark_cpu_only_test( "${TEST_NAME}" )
   endfunction()
 
   # ============================================================================
