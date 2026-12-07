@@ -532,6 +532,10 @@ function( DownloadAndInstallAddonModels _name _addons_src_dir )
 
   # Extract to temporary location
   message( STATUS "Extracting addon ${_name} to ${_extract_dir}" )
+  # Start from an empty directory: extracting over a previous version of the
+  # pack would leave behind files the new one dropped (e.g. a retired model),
+  # and the install below would keep shipping them.
+  file( REMOVE_RECURSE "${_extract_dir}" )
   file( MAKE_DIRECTORY "${_extract_dir}" )
   execute_process(
     COMMAND ${CMAKE_COMMAND} -E tar xzf "${_dl_file}"
