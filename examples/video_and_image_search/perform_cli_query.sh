@@ -58,10 +58,8 @@ echo "Input images:  ${INPUT_LIST}"
 echo "Output file:   ${OUTPUT_FILE}"
 echo ""
 
-# Start the database if not running
-python ${VIAME_INSTALL}/configs/database.py start 2>/dev/null || true
-
-# Run the query pipeline
+# Run the query pipeline. It reads the default file-backed index in the
+# 'database' folder directly, so no database server is needed.
 if viame ${VIAME_INSTALL}/configs/pipelines/query_from_track.pipe \
          -s input:video_filename=${INPUT_LIST} \
          -s track_reader:file_name=${INPUT_TRACKS} \

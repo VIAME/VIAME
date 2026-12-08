@@ -4,8 +4,32 @@ export VIAME_INSTALL="$(cd "$(dirname ${BASH_SOURCE[0]})" && pwd)/../.."
 
 source ${VIAME_INSTALL}/setup_viame.sh
 
-viame ${VIAME_INSTALL}/configs/pipelines/database_apply_svm_models.pipe \
-      -s reader:reader:db:video_name=input_list \
-      -s descriptors:video_name=input_list
-                
+# Folder of .svm models to apply, e.g. exported from a search (Query, Export IQR Model)
+export MODEL_DIR=trained_model
 
+if ! ls ${MODEL_DIR}/*.svm > /dev/null 2>&1; then
+  echo "Error: No .svm models found in ${MODEL_DIR}, export a model from a search first."
+  exit 1
+fi
+
+# This pipeline reads the stored tracks and descriptors from a PostgreSQL-backed
+# index, built with 'viame index add ... --backend postgres'. VIDEO_NAME is the
+# indexed stream to process, the basename of its video or image list.
+export VIDEO_NAME=ingest_list
+
+if [ ! -d database/SQL ]; then
+  echo "Error: No PostgreSQL index found in database, build one with --backend postgres first."
+  exit 1
+fi
+
+# Start the index's database server for the run, and stop it afterwards
+python ${VIAME_INSTALL}/configs/database.py start
+
+viame ${VIAME_INSTALL}/configs/pipelines/database_apply_svm_models.pipe \
+      -s reader:reader:db:video_name=${VIDEO_NAME} \
+      -s descriptors:video_name=${VIDEO_NAME} \
+      -s svm_refiner:refiner:svm_refiner:model_dir=${MODEL_DIR}
+status=$?
+
+python ${VIAME_INSTALL}/configs/database.py stop
+exit ${status}

@@ -11,7 +11,8 @@ DownloadAndExtract(
 
 # Install remaining example files
 set( EXAMPLE_INSTALL_FILES
-     README.rst )
+     README.rst
+     input_list.txt )
 
 if( WIN32 )
   set( EXAMPLE_INSTALL_FILES

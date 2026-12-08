@@ -59,14 +59,26 @@ echo Input images:  %INPUT_LIST%
 echo Output file:   %OUTPUT_FILE%
 echo.
 
-REM Start the database if not running
-python.exe "%VIAME_INSTALL%\configs\database.py" start 2>nul
-
-REM Run the query pipeline
+REM Run the query pipeline. It reads the default file-backed index in the
+REM 'database' folder directly, so no database server is needed.
 kwiver.exe runner "%VIAME_INSTALL%\configs\pipelines\query_from_track.pipe" ^
   -s input:video_filename=%INPUT_LIST% ^
   -s track_reader:file_name=%INPUT_TRACKS% ^
   -s track_writer:file_name=%OUTPUT_FILE%
+
+IF %ERRORLEVEL% NEQ 0 (
+    echo.
+    echo Error: Pipeline failed to execute
+    pause
+    exit /b 1
+)
+
+IF NOT EXIST "%OUTPUT_FILE%" (
+    echo.
+    echo Error: Pipeline completed but output file was not created: %OUTPUT_FILE%
+    pause
+    exit /b 1
+)
 
 echo.
 echo Query complete. Results written to: %OUTPUT_FILE%

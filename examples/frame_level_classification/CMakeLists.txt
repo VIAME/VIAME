@@ -6,7 +6,8 @@
 set( EXAMPLE_INSTALL_FILES
      README.rst
      input_list.txt
-     labels.txt )
+     labels.txt
+     training_list.txt )
 
 if( WIN32 )
   set( EXAMPLE_INSTALL_FILES

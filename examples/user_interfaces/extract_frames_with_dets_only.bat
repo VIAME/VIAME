@@ -3,8 +3,11 @@
 REM Path to VIAME installation
 SET VIAME_INSTALL=.\..\..
 
-REM Input and output folders
-SET INPUT=videos
+REM Input and output folders. INPUT can be a folder of videos or of image
+REM sequence folders, with viame_csv annotations alongside each video or
+REM in each sequence folder. The default points at sample data shipped
+REM with VIAME (one folder of images plus annotations per sequence).
+SET INPUT=..\object_detector_training\training_data_mouss
 SET OUTPUT=frames
 
 REM The default frame rate is only used when the csvs alongside videos

@@ -12,6 +12,6 @@ REM Run pipeline
 viame.exe train ^
   -i training_data_mouss ^
   -c "%VIAME_INSTALL%\configs\pipelines\train_detector_rf_detr_n_384.conf" ^
-  --threshold 0.0
+  --threshold 0.0 %*
 
 pause

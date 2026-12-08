@@ -19,6 +19,7 @@ install( CODE "
 if( VIAME_INSTALL_EXAMPLES )
 
   add_subdirectory( archive_summarization )
+  add_subdirectory( building_from_source )
   add_subdirectory( detection_file_conversions )
   add_subdirectory( detection_file_formats )
   add_subdirectory( example_imagery )

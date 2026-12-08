@@ -3,8 +3,10 @@
 # Path to VIAME installation
 export VIAME_INSTALL="$(cd "$(dirname ${BASH_SOURCE[0]})" && pwd)/../.."
 
-# Core processing options
-export INPUT=insert_foldername_here
+# Core processing options. INPUT is a folder of image sequences (or of
+# left/right camera subfolders); a mosaic is built for each sequence. The
+# default points at a short image sequence shipped with VIAME.
+export INPUT=../example_imagery/mouss_example_image_set1
 export OUTPUT=output
 
 # Extra resource utilization options
