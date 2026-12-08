@@ -171,6 +171,11 @@ def main(out_file, homogs_and_image_lists, **kwargs):
     hil = iter(homogs_and_image_lists)
     main_multi(out_file, zip(hil, hil), **kwargs)
 
+def _as_color(image):
+    """Stack a grayscale image to 3 channels; pasting expects color."""
+    return np.dstack([image] * 3) if image.ndim == 2 else image
+
+
 def main_multi(
         out_file, homogs_and_lists, *, optimize_fit=None, zoom=None,
         frames=None, start=None, stop=None, step=None, reverse=None,
@@ -212,7 +217,7 @@ def main_multi(
             for x in np.unique(refs[frame_numbers])
     }) > 1:
         raise ValueError("Requested frames do not all have the same reference")
-    images = (skio.imread(image_files[i])
+    images = (_as_color(skio.imread(image_files[i]))
               for i in tqdm.tqdm(frame_numbers)
               for image_files, _, _ in images_homogs_refs)
     im0, images = peek_iterable(images)

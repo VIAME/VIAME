@@ -244,6 +244,21 @@ class register_frames_process( KwiverProcess ):
         optical_c = self.grab_input_using_trait( 'optical_image' )
         thermal_c = self.grab_input_using_trait( 'thermal_image' )
 
+        # Upstream aligners (e.g. align_multimodal_imagery with
+        # output_frames_without_match) send an empty image for a frame that
+        # has no counterpart in the other modality. There is nothing to
+        # register, so drop the frame's outputs and keep going.
+        if optical_c is None or thermal_c is None:
+            if optical_c is None and thermal_c is None:
+                missing = "optical or thermal"
+            else:
+                missing = "optical" if optical_c is None else "thermal"
+            logger.warning( "Skipping unmatched frame: no %s image to register",
+                            missing )
+            self._push_empty_outputs()
+            self._base_step()
+            return
+
         # Get python image from conatiner (just for show)
         optical_npy = optical_c.image().asarray().astype('uint8')
         thermal_npy = thermal_c.image().asarray().astype('uint16')
@@ -285,14 +300,17 @@ class register_frames_process( KwiverProcess ):
               ImageContainer.fromarray( optical_warped ) )
         else:
             logger.warning( "Frame alignment failed" )
-
-            self.push_datum_to_port( 'thermal_to_optical_homog', datum.empty() )
-            self.push_datum_to_port( 'optical_to_thermal_homog', datum.empty() )
-
-            self.push_datum_to_port( 'warped_optical_image', datum.empty() )
-            self.push_datum_to_port( 'warped_thermal_image', datum.empty() )
+            self._push_empty_outputs()
 
         self._base_step()
+
+    # -------------------------------------------------------------------------
+    def _push_empty_outputs( self ):
+        self.push_datum_to_port( 'thermal_to_optical_homog', datum.empty() )
+        self.push_datum_to_port( 'optical_to_thermal_homog', datum.empty() )
+
+        self.push_datum_to_port( 'warped_optical_image', datum.empty() )
+        self.push_datum_to_port( 'warped_thermal_image', datum.empty() )
 
 
 def __sprokit_register__():

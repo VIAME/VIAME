@@ -444,14 +444,14 @@ def make_filelist_for_dir( input_dir, output_dir, output_name ):
   output_file = os.path.join( output_dir, output_name + image_list_ext )
   fout = open( output_file, "w" )
   for f in files[top_ext]:
-    fout.write( os.path.abspath( f + lb1 ) )
+    fout.write( os.path.abspath( f ) + "\n" )
   fout.close()
   return output_file
 
 def make_filelist_for_image( image_file, output_dir, output_name ):
   output_file = os.path.join( output_dir, output_name + image_list_ext )
   with open( output_file, "w" ) as fout:
-    fout.write( os.path.abspath( image_file ) + lb1 )
+    fout.write( os.path.abspath( image_file ) + "\n" )
   return output_file
 
 # Other helpers

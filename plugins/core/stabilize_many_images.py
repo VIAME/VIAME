@@ -4,6 +4,8 @@
 
 import itertools
 
+import numpy as np
+
 from kwiver.sprokit.processes.kwiver_process import KwiverProcess
 from kwiver.sprokit.pipeline import process
 import kwiver.vital.algo as kva
@@ -219,6 +221,40 @@ def get_identity_homography():
     """Return a homography representing the identity transformation"""
     return kvt.HomographyD()
 
+def _estimate_with_inliers(estimate, source_features, target_features,
+                           matches, inlier_scale=1.0):
+    """Call an EstimateHomography.estimate-like callable and return
+    (homography, inliers), or None if estimation failed.
+
+    The generated binding takes the C++ output argument ``inliers`` as a
+    Python list, which it cannot fill in, and returns only the homography.
+    The inliers are recomputed here with the rule the estimators use: a
+    match is an inlier when its reprojection error is under inlier_scale.
+    Callables that already return the pair are passed through.
+    """
+    result = estimate(source_features, target_features, matches,
+                      [], inlier_scale)
+    if result is None:
+        return None
+    if isinstance(result, tuple):
+        return result
+    matrix = np.asarray(result.matrix(), dtype=float)
+    if not np.all(np.isfinite(matrix)):
+        return None
+    pairs = list(matches.matches())
+    if not pairs:
+        return result, []
+    src = source_features.features()
+    dst = target_features.features()
+    p1 = np.array([np.ravel(src[i].location)[:2] for i, _ in pairs])
+    p2 = np.array([np.ravel(dst[j].location)[:2] for _, j in pairs])
+    mapped = np.c_[p1, np.ones(len(p1))] @ matrix.T
+    with np.errstate(divide="ignore", invalid="ignore"):
+        mapped = mapped[:, :2] / mapped[:, 2:3]
+    error = np.linalg.norm(mapped - p2, axis=1)
+    return result, list(np.nan_to_num(error, nan=np.inf) < inlier_scale)
+
+
 class SingleHomographyEstimator:
     __slots__ = '_match_features', '_estimate_homography'
     def __init__(self, match_features, estimate_homography):
@@ -245,7 +281,8 @@ class SingleHomographyEstimator:
             source_features, source_descriptors,
             target_features, target_descriptors,
         )
-        hi = self._estimate_homography(
+        hi = _estimate_with_inliers(
+            self._estimate_homography,
             source_features, target_features, matches,
         )
         if hi is None:
