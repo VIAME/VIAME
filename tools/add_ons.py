@@ -281,6 +281,25 @@ def destination_for(prefix, names):
     return PIPELINES_DIR
 
 
+ERROR_PRIVILEGE_NOT_HELD = 1314
+
+
+def _backup_file(target, backup):
+    """Copy target to backup, keeping a symlink as a link where possible.
+
+    Windows only lets users create symlinks with a privilege (or Developer
+    Mode) that normal accounts lack, so copying a link fails with
+    WinError 1314. Then keep the file the link points at instead; a rollback
+    restores the same contents as a regular file.
+    """
+    try:
+        shutil.copy2(target, backup, follow_symlinks=False)
+    except OSError as exc:
+        if getattr(exc, 'winerror', None) != ERROR_PRIVILEGE_NOT_HELD:
+            raise
+        shutil.copy2(target, backup)
+
+
 def install_archive(install, archive):
     check_cancelled()
     install = Path(install).resolve()
@@ -334,7 +353,7 @@ def install_archive(install, archive):
                 backup = None
                 if target.exists() or target.is_symlink():
                     backup = staging / ('backup-%d' % i)
-                    shutil.copy2(target, backup, follow_symlinks=False)
+                    _backup_file(target, backup)
                 plans.append((target, payload, backup))
         installed = []
         created_dirs = []

@@ -175,7 +175,8 @@ def inspect_video(path, report):
     probe = ffprobe(path)
     if probe is not None and 'error' in probe:
         report.format = container or ext.upper()
-        report.corrupt('ffprobe cannot parse it: ' + probe['error'].splitlines()[-1])
+        report.corrupt('ffprobe cannot parse it: ' +
+                       (probe['error'].splitlines() or ['unknown error'])[-1])
         return
 
     if probe:
