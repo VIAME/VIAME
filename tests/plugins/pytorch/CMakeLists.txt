@@ -31,11 +31,13 @@ if( VIAME_ENABLE_PYTHON )
     WORKING_DIRECTORY "${VIAME_INSTALL_DIR}"
   )
 
+  # Trains real RF-DETR Nano networks on the CPU, which takes minutes where
+  # torch is built without MKL (matrix multiplies run on Eigen)
   viame_add_pytest_test(
     NAME viame_plugins:pytorch:netharn_rfdetr_training
     TARGET "${CMAKE_CURRENT_SOURCE_DIR}/test_netharn_rfdetr_training.py"
     LABELS UNIT PYTORCH
-    TIMEOUT 300
+    TIMEOUT 600
     SOURCE_SETUP
     WORKING_DIRECTORY "${VIAME_INSTALL_DIR}"
   )

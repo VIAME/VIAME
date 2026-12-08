@@ -7,9 +7,27 @@ Tests for video_and_image_search example scripts.
 """
 
 import pytest
-from test_utilities import get_script_path, assert_script_runs_successfully
+from test_utilities import (get_script_path, assert_script_runs_successfully,
+                            require_prerequisite, get_examples_dir)
 
 CATEGORY = "video_and_image_search"
+
+# The search index create_index_around_detections builds for perform_cli_query
+# (chained by the search_index fixture in CMakeLists.txt)
+INDEX = "database"
+INDEX_PRODUCER = "create_index_around_detections"
+
+# .svm models the *_using_svm_model examples apply. They are exported from a
+# search after refining it (Query -> Export IQR Model); no example writes them
+# from the command line yet, so those tests skip unless models are present.
+SVM_MODELS = "trained_model"
+
+
+def require_svm_models():
+    models = get_examples_dir(CATEGORY) / SVM_MODELS
+    if not any(models.glob("*.svm")):
+        pytest.skip(f"no .svm models in {models}; export a refined search "
+                    "model there (Query -> Export IQR Model) to run this example")
 
 
 class TestCreateIndexAroundDetections:
@@ -18,7 +36,7 @@ class TestCreateIndexAroundDetections:
     def test_create_index_around_detections(self):
         """Test that create_index.around_detections runs without error and produces output."""
         script = get_script_path(CATEGORY, "create_index.around_detections.sh")
-        assert_script_runs_successfully(script)
+        assert_script_runs_successfully(script, keep_outputs=[INDEX])
 
 
 class TestCreateIndexAroundExistingDetections:
@@ -54,6 +72,7 @@ class TestGenerateDetectionsUsingSvmModel:
     def test_generate_detections_using_svm_model(self):
         """Test that generate_detections_using_svm_model runs without error and produces output."""
         script = get_script_path(CATEGORY, "generate_detections_using_svm_model.sh")
+        require_svm_models()
         assert_script_runs_successfully(script)
 
 
@@ -63,6 +82,7 @@ class TestPerformCliQuery:
     def test_perform_cli_query(self):
         """Test that perform_cli_query runs without error and produces output."""
         script = get_script_path(CATEGORY, "perform_cli_query.sh")
+        require_prerequisite(get_examples_dir(CATEGORY) / INDEX, INDEX_PRODUCER)
         assert_script_runs_successfully(script)
 
 
@@ -72,6 +92,13 @@ class TestProcessDatabaseUsingSvmModel:
     def test_process_database_using_svm_model(self):
         """Test that process_database_using_svm_model runs without error and produces output."""
         script = get_script_path(CATEGORY, "process_database_using_svm_model.sh")
+        require_svm_models()
+        # Reads tracks and descriptors from a PostgreSQL-backed index; the
+        # create_index examples build the default file-backed one instead
+        sql = get_examples_dir(CATEGORY) / INDEX / "SQL"
+        if not sql.is_dir():
+            pytest.skip(f"{sql} not found; this example needs an index built "
+                        "with 'viame index add --backend postgres'")
         assert_script_runs_successfully(script)
 
 
@@ -81,4 +108,5 @@ class TestProcessFullFramesUsingSvmModel:
     def test_process_full_frames_using_svm_model(self):
         """Test that process_full_frames_using_svm_model runs without error and produces output."""
         script = get_script_path(CATEGORY, "process_full_frames_using_svm_model.sh")
+        require_svm_models()
         assert_script_runs_successfully(script)

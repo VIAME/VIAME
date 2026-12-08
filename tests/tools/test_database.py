@@ -1,4 +1,5 @@
 import importlib.util
+import os
 from pathlib import Path
 from unittest.mock import patch
 
@@ -11,7 +12,8 @@ spec.loader.exec_module(m)
 def test_stop_is_scoped():
     with patch.object(m, '_execute_cmd') as call:
         assert m.stop(database_dir='custom')
-    assert call.call_args_list == [(('pg_ctl', ['-D', 'custom/SQL', '-m', 'fast', 'stop']),)]
+    sql_dir = os.path.join('custom', 'SQL')
+    assert call.call_args_list == [(('pg_ctl', ['-D', sql_dir, '-m', 'fast', 'stop']),)]
 
 
 def test_declining_reset_has_no_side_effects(tmp_path):

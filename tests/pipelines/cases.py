@@ -8,6 +8,7 @@ setup/check callables when a pipeline needs a routine of its own. Anything
 discovered that matches neither is reported as an uncovered skip.
 """
 
+import os
 import re
 
 import pytest
@@ -315,10 +316,25 @@ def discover(category: str) -> list[Case]:
     return cases
 
 
+# Frames of an image sequence a CPU-only build runs: the default fish models
+# take minutes per frame without a GPU. Five is the fewest on which the fish
+# trackers still emit tracks (with four they write none).
+CPU_ONLY_SEQUENCE_FRAMES = 5
+
+
+def _trim_sequence(env_dir):
+    manifest = Path(env_dir) / "image-manifest.txt"
+    if manifest.exists():
+        lines = manifest.read_text().splitlines(keepends=True)
+        manifest.write_text("".join(lines[:CPU_ONLY_SEQUENCE_FRAMES]))
+
+
 def run_case(case: Case, runner, env_dir, request):
     if case.skip:
         pytest.skip(case.skip)
     request.getfixturevalue(case.env)
+    if os.environ.get("VIAME_TEST_CPU_ONLY") and case.id.startswith("tracker_"):
+        _trim_sequence(env_dir)
     if case.setup:
         case.setup(env_dir)
     result = runner.run(case.pipe, env_dir, overrides=case.params)

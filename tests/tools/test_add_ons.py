@@ -1,4 +1,5 @@
 import importlib.util
+import os
 from pathlib import Path
 from unittest.mock import patch
 
@@ -36,13 +37,58 @@ def test_symlinked_destination_is_replaced_not_followed(tmp_path):
     outside.write_text('old')
     target = tmp_path / 'install' / 'configs' / 'pipelines' / 'models' / 'model.pth'
     target.parent.mkdir(parents=True)
-    target.symlink_to(outside)
+    try:
+        target.symlink_to(outside)
+    except OSError as exc:
+        if getattr(exc, 'winerror', None) != m.ERROR_PRIVILEGE_NOT_HELD:
+            raise
+        # Normal Windows accounts cannot create symlinks. A hard link needs no
+        # privilege and also fails this test if the install writes through it.
+        os.link(outside, target)
     archive = tmp_path / 'pack.zip'
     with zipfile.ZipFile(archive, 'w') as z:
         z.writestr('configs/pipelines/models/model.pth', 'new')
     m.install_archive(tmp_path / 'install', archive)
     assert not target.is_symlink() and target.read_text() == 'new'
     assert outside.read_text() == 'old'
+
+
+def test_rollback_without_symlink_privilege_restores_contents(tmp_path):
+    # Backing up a symlink recreates the link, which normal Windows users may
+    # not do (WinError 1314); the backup must fall back to copying the file.
+    target = tmp_path / 'configs/pipelines/a.pipe'
+    target.parent.mkdir(parents=True)
+    target.write_text('old')
+    archive = tmp_path / 'pack.zip'
+    with zipfile.ZipFile(archive, 'w') as z:
+        z.writestr('configs/pipelines/a.pipe', 'new')
+        z.writestr('configs/pipelines/b.pipe', 'second')
+    copy2 = m.shutil.copy2
+    link_copies = []
+    def no_symlink_privilege(src, dst, *, follow_symlinks=True):
+        if not follow_symlinks:
+            link_copies.append(src)
+            exc = OSError(22, 'A required privilege is not held by the client')
+            exc.winerror = m.ERROR_PRIVILEGE_NOT_HELD
+            raise exc
+        return copy2(src, dst)
+    replace = m.os.replace
+    def fail_second(src, dst):
+        if str(dst).endswith('b.pipe'):
+            raise OSError('simulated failure')
+        return replace(src, dst)
+    with patch.object(m.shutil, 'copy2', side_effect=no_symlink_privilege),             patch.object(m.os, 'replace', side_effect=fail_second), pytest.raises(OSError, match='simulated'):
+        m.install_archive(tmp_path, archive)
+    assert [Path(p).name for p in link_copies] == ['a.pipe']
+    assert target.read_text() == 'old'
+    assert not (tmp_path / 'configs/pipelines/b.pipe').exists()
+
+
+def test_backup_reraises_other_copy_errors(tmp_path):
+    source = tmp_path / 'a'
+    source.write_text('a')
+    with patch.object(m.shutil, 'copy2', side_effect=PermissionError('denied')),             pytest.raises(PermissionError):
+        m._backup_file(source, tmp_path / 'b')
 
 
 def test_root_level_files_beside_configs_extract_at_install_root(tmp_path):

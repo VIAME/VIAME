@@ -115,6 +115,19 @@ def get_viame_install():
     return install
 
 
+def require_prerequisite(path, producer):
+    """
+    Skip unless ``path`` exists: an example that consumes another example's
+    output (a trained model, a built index). ctest runs ``producer`` first via
+    a fixture (see viame_example_fixture in CMakeLists.txt), so this skips only
+    when the producer failed or the test was run on its own.
+    """
+    path = Path(path)
+    if not path.exists():
+        pytest.skip(f"{path} not found; it is produced by the {producer} example")
+    return path
+
+
 def get_examples_dir(category):
     """Get the examples directory for a specific category."""
     return get_viame_install() / "examples" / category
@@ -127,7 +140,8 @@ def get_script_path(category, script_name):
     return get_examples_dir(category) / script_name
 
 
-_PIPELINE_REF = re.compile(r"configs[/\\]pipelines[/\\]([^\s\"']+\.pipe)")
+# Pipelines and training configs; add-ons (darknet, habcam) install theirs here
+_PIPELINE_REF = re.compile(r"configs[/\\]pipelines[/\\]([^\s\"']+\.(?:pipe|conf))")
 
 
 def missing_pipeline(script_path, viame_install):
@@ -233,6 +247,8 @@ def run_example_script(script_path, working_dir=None, timeout=DEFAULT_SCRIPT_TIM
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         executable=executable,
         env=run_env,
         creationflags=creationflags,
@@ -267,7 +283,8 @@ def run_example_script(script_path, working_dir=None, timeout=DEFAULT_SCRIPT_TIM
 
 def assert_script_runs_successfully(script_path, working_dir=None,
                                    timeout=DEFAULT_SCRIPT_TIMEOUT, env=None,
-                                     timeout_is_success=False, script_args=None):
+                                     timeout_is_success=False, script_args=None,
+                                     keep_outputs=()):
     """
     Assert that a script runs without error and produces non-empty output.
 
@@ -281,6 +298,9 @@ def assert_script_runs_successfully(script_path, working_dir=None,
         env: Optional environment variables
         timeout_is_success: If True, a timeout is considered successful completion
         script_args: Optional extra arguments appended to the script call
+        keep_outputs: Paths, relative to working_dir, that later examples
+            consume; they survive the cleanup and are removed by the ctest
+            fixture cleanup instead (see viame_example_fixture)
 
     Raises:
         AssertionError: If script fails or produces no output
@@ -306,6 +326,12 @@ def assert_script_runs_successfully(script_path, working_dir=None,
 
     # Take a snapshot after the script ran
     after_snapshot = get_directory_snapshot(working_dir)
+    if keep_outputs:
+        kept = [(working_dir / k).resolve() for k in keep_outputs]
+        def _kept(item):
+            item = Path(item).resolve()
+            return any(item == k or k in item.parents for k in kept)
+        after_snapshot = {i for i in after_snapshot if not _kept(i)}
     new_items = after_snapshot - before_snapshot
 
     # Validate any output files created

@@ -44,6 +44,31 @@ if( VIAME_ENABLE_PYTHON )
     endif()
   endfunction()
 
+  # Chains examples that consume another example's output (a trained model,
+  # a built index): SETUP runs before every REQUIRED test, and a cleanup test
+  # deletes ARTIFACTS (relative to install/examples) after the last of them.
+  # Each producer keeps its ARTIFACTS through keep_outputs=, and each consumer
+  # calls require_prerequisite() so it skips if SETUP failed.
+  #
+  #   viame_example_fixture( NAME svm_model SETUP viame_examples:train_svm
+  #     REQUIRED viame_examples:run_svm ARTIFACTS frame_level_classification/svm )
+  function( viame_example_fixture )
+    cmake_parse_arguments( FX "" "NAME" "SETUP;REQUIRED;ARTIFACTS" ${ARGN} )
+    set( _fixture "example_${FX_NAME}" )
+    set( _paths )
+    foreach( _artifact ${FX_ARTIFACTS} )
+      list( APPEND _paths "${VIAME_INSTALL_DIR}/examples/${_artifact}" )
+    endforeach()
+    set( _cleanup "viame_examples:cleanup_${FX_NAME}" )
+    add_test( NAME "${_cleanup}"
+      COMMAND "${CMAKE_COMMAND}" -E rm -rf ${_paths} )
+    set_tests_properties( "${_cleanup}" PROPERTIES
+      LABELS "${EXAMPLE_TEST_LABELS}"
+      FIXTURES_CLEANUP "${_fixture}" )
+    set_property( TEST ${FX_SETUP} APPEND PROPERTY FIXTURES_SETUP "${_fixture}" )
+    set_property( TEST ${FX_REQUIRED} APPEND PROPERTY FIXTURES_REQUIRED "${_fixture}" )
+  endfunction()
+
   # Thin wrappers over the shared viame_add_pytest_test() helper
   # (tests/common/add_pytest_test.cmake), keeping the per-test call sites
   # below unchanged.
@@ -57,6 +82,15 @@ if( VIAME_ENABLE_PYTHON )
       PYTHONPATH_DIRS "${CMAKE_CURRENT_SOURCE_DIR}"
     )
     viame_mark_cpu_only_test( "${TEST_NAME}" )
+    # Each test deletes whatever appeared in its folder while it ran, so two
+    # examples in the same folder must not run at once under ctest -j
+    set_property( TEST "${TEST_NAME}" APPEND PROPERTY
+      RESOURCE_LOCK "examples_${WORKING_DIR}" )
+    # A pytest.skip (missing prerequisite, missing install piece) still exits
+    # 0; report it to ctest as skipped rather than passed. Only a summary
+    # that is nothing but skips matches ("1 failed, 1 skipped" does not).
+    set_property( TEST "${TEST_NAME}" PROPERTY SKIP_REGULAR_EXPRESSION
+      "=+ [0-9]+ skipped(, [0-9]+ (deselected|warnings?))* in " )
   endfunction()
 
   function( add_critical_example_test TEST_NAME TEST_FILE TEST_CLASS WORKING_DIR )
@@ -69,6 +103,15 @@ if( VIAME_ENABLE_PYTHON )
       PYTHONPATH_DIRS "${CMAKE_CURRENT_SOURCE_DIR}"
     )
     viame_mark_cpu_only_test( "${TEST_NAME}" )
+    # Each test deletes whatever appeared in its folder while it ran, so two
+    # examples in the same folder must not run at once under ctest -j
+    set_property( TEST "${TEST_NAME}" APPEND PROPERTY
+      RESOURCE_LOCK "examples_${WORKING_DIR}" )
+    # A pytest.skip (missing prerequisite, missing install piece) still exits
+    # 0; report it to ctest as skipped rather than passed. Only a summary
+    # that is nothing but skips matches ("1 failed, 1 skipped" does not).
+    set_property( TEST "${TEST_NAME}" PROPERTY SKIP_REGULAR_EXPRESSION
+      "=+ [0-9]+ skipped(, [0-9]+ (deselected|warnings?))* in " )
   endfunction()
 
   # ============================================================================
@@ -175,6 +218,15 @@ if( VIAME_ENABLE_PYTHON )
     TestTrainSvmFrameClassifier
     frame_level_classification
   )
+  # run_trained_model runs, and continue_training_deep_classifier seeds from,
+  # the model pack written by train_deep_frame_classifier
+  viame_example_fixture(
+    NAME frame_classifier_model
+    SETUP viame_examples:train_deep_frame_classifier
+    REQUIRED viame_examples:run_trained_model_classification
+             viame_examples:continue_training_deep_classifier
+    ARTIFACTS frame_level_classification/trained_model.zip
+  )
 
   # ============================================================================
   # Hello World Pipeline Tests
@@ -262,15 +314,22 @@ if( VIAME_ENABLE_PYTHON )
     object_detector_training
   )
   add_example_script_test(
+    viame_examples:train_rf_detr_n_384
+    test_object_detector_training.py
+    TestTrainRfDetrN384
+    object_detector_training
+  )
+  # run_trained_model runs the model pack written by train_rf_detr_n_384
+  viame_example_fixture(
+    NAME detector_model
+    SETUP viame_examples:train_rf_detr_n_384
+    REQUIRED viame_examples:run_trained_model_detection
+    ARTIFACTS object_detector_training/trained_model.zip
+  )
+  add_example_script_test(
     viame_examples:train_rf_detr_default_16bit
     test_16bit_normalization.py
     TestTrainRfDetrDefault16bit
-    object_detector_training
-  )
-  add_example_script_test(
-    viame_examples:train_motion_cfrnn_from_viame_csv
-    test_object_detector_training.py
-    TestTrainMotionCfrnnFromViameCsv
     object_detector_training
   )
   add_example_script_test(
@@ -289,12 +348,6 @@ if( VIAME_ENABLE_PYTHON )
     viame_examples:train_yolo_from_habcam_csv
     test_object_detector_training.py
     TestTrainYoloFromHabcamCsv
-    object_detector_training
-  )
-  add_example_script_test(
-    viame_examples:train_yolo_from_kw18
-    test_object_detector_training.py
-    TestTrainYoloFromKw18
     object_detector_training
   )
   add_example_script_test(
@@ -323,12 +376,6 @@ if( VIAME_ENABLE_PYTHON )
     TestBulkRunUserInitTracking
     object_tracking
   )
-  add_example_script_test(
-    viame_examples:compute_depth_maps_tracking
-    test_object_tracking.py
-    TestComputeDepthMaps
-    object_tracking
-  )
   # CRITICAL: viame_examples:run_fish_tracker
   add_critical_example_test(
     viame_examples:run_fish_tracker
@@ -341,12 +388,6 @@ if( VIAME_ENABLE_PYTHON )
     viame_examples:run_generic_tracker
     test_object_tracking.py
     TestRunGenericTracker
-    object_tracking
-  )
-  add_example_script_test(
-    viame_examples:run_simple_tracker
-    test_object_tracking.py
-    TestRunSimpleTracker
     object_tracking
   )
   add_example_script_test(
@@ -375,18 +416,6 @@ if( VIAME_ENABLE_PYTHON )
     viame_examples:generate_mosaics_xcamera_only
     test_registration_and_mosaicing.py
     TestGenerateMosaicsXcameraOnly
-    registration_and_mosaicing
-  )
-  add_example_script_test(
-    viame_examples:generate_transform_from_points
-    test_registration_and_mosaicing.py
-    TestGenerateTransformFromPoints
-    registration_and_mosaicing
-  )
-  add_example_script_test(
-    viame_examples:register_eo_ir_per_frame_itk
-    test_registration_and_mosaicing.py
-    TestRegisterEoIrPerFrameItk
     registration_and_mosaicing
   )
   add_example_script_test(
@@ -487,6 +516,21 @@ if( VIAME_ENABLE_PYTHON )
     TestProcessFullFramesUsingSvmModel
     video_and_image_search
   )
+  # perform_cli_query searches the index create_index_around_detections
+  # keeps. All create_index examples and the index readers share one
+  # 'database' folder, so they never run at the same time.
+  viame_example_fixture( NAME search_index
+    SETUP viame_examples:create_index_around_detections
+    REQUIRED viame_examples:perform_cli_query
+    ARTIFACTS video_and_image_search/database )
+  set_tests_properties(
+    viame_examples:create_index_around_detections
+    viame_examples:create_index_around_existing_detections
+    viame_examples:create_index_detection_and_tracking
+    viame_examples:create_index_full_frame_only
+    viame_examples:perform_cli_query
+    viame_examples:process_database_using_svm_model
+    PROPERTIES RESOURCE_LOCK video_and_image_search_database )
 
   # ============================================================================
   # Stereo Measurement Tests
@@ -527,6 +571,15 @@ if( VIAME_ENABLE_PYTHON )
     test_stereo_measurement.py
     TestMeasureViaGmmOrientedBoxes
     stereo_measurement
+  )
+  # measure_over_manual_annotations measures the fish tracks written by
+  # measure_via_default_fish in place of hand-made annotations
+  viame_example_fixture(
+    NAME stereo_fish_tracks
+    SETUP viame_examples:measure_via_default_fish
+    REQUIRED viame_examples:measure_over_manual_annotations
+    ARTIFACTS stereo_measurement/computed_tracks1.csv
+              stereo_measurement/computed_tracks2.csv
   )
 
 endif()

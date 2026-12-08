@@ -17,6 +17,9 @@ set( _cmake "@CMAKE_COMMAND@" )
 set( _discovery_pythonpath "@PIPELINE_DISCOVERY_PYTHONPATH@" )
 set( _install "@VIAME_BUILD_INSTALL_PREFIX@" )
 set( _timeout @PIPELINE_CASE_TIMEOUT@ )
+set( _test_environment "VIAME_TEST_TIMEOUT=${_timeout}" )
+# Extra variables for every case, e.g. VIAME_TEST_CPU_ONLY on CPU-only builds
+list( APPEND _test_environment @PIPELINE_CASE_ENVIRONMENT@ )
 
 execute_process(
   COMMAND "${_cmake}" -E env
@@ -85,7 +88,7 @@ python -m pytest \"${_node}\" --confcutdir \"${_srcdir}/..\" -v --tb=short
   set_tests_properties( "${_test_name}" PROPERTIES
     LABELS "PIPELINES"
     TIMEOUT "${_timeout}"
-    ENVIRONMENT "VIAME_TEST_TIMEOUT=${_timeout}"
+    ENVIRONMENT "${_test_environment}"
     )
 
   # No test case defined for this pipeline; disabling keeps the gap visible

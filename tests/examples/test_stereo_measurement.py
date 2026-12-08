@@ -7,10 +7,23 @@ Tests for stereo_measurement example scripts.
 """
 
 import os
+import shutil
 import pytest
-from test_utilities import get_script_path, assert_script_runs_successfully
+from viame_env import get_viame_source
+from test_utilities import (get_script_path, assert_script_runs_successfully,
+                            require_prerequisite, get_examples_dir)
 
 CATEGORY = "stereo_measurement"
+
+# Tracks written by measure_via_default_fish that measure_over_manual_annotations
+# measures in place of hand-made annotations (see the stereo_fish_tracks fixture in
+# CMakeLists.txt)
+FISH_TRACKS = ["computed_tracks1.csv", "computed_tracks2.csv"]
+
+# No checkerboard imagery ships with the examples, so calibrate_cameras uses
+# the stereo checkerboards downloaded for the pipeline tests
+CHECKERBOARDS = (get_viame_source() / "tests" / "pipelines" /
+                 "pipelines_test_data" / "images" / "stereo" / "checkerboards")
 
 
 class TestCalibrateCameras:
@@ -19,16 +32,31 @@ class TestCalibrateCameras:
     def test_calibrate_cameras(self):
         """Test that calibrate_cameras runs without error and produces output."""
         script = get_script_path(CATEGORY, "calibrate_cameras.sh")
-        assert_script_runs_successfully(script)
+        left = sorted(CHECKERBOARDS.glob("L_*.jpg"))
+        right = sorted(CHECKERBOARDS.glob("R_*.jpg"))
+        if not left or not right:
+            pytest.skip(f"Stereo checkerboard images not found in {CHECKERBOARDS}")
+        args = ["--left", (CHECKERBOARDS / "L_*.jpg").as_posix(),
+                "--right", (CHECKERBOARDS / "R_*.jpg").as_posix()]
+        assert_script_runs_successfully(script, script_args=args)
 
 
 class TestComputeDepthMaps:
     """Tests for compute_depth_maps script."""
 
     def test_compute_depth_maps(self):
-        """Test that compute_depth_maps runs without error and produces output."""
+        """Test that compute_depth_maps runs and writes a depth map per pair.
+
+        The disparity computer returns nothing (and the pipeline still exits
+        0) when it rejects a pair, so check the maps rather than the exit code.
+        """
         script = get_script_path(CATEGORY, "compute_depth_maps.sh")
-        assert_script_runs_successfully(script)
+        output = get_examples_dir(CATEGORY) / "depth_maps"
+        try:
+            assert_script_runs_successfully(script, keep_outputs=["depth_maps"])
+            assert list(output.glob("*.png")), f"no depth maps written to {output}"
+        finally:
+            shutil.rmtree(output, ignore_errors=True)
 
 
 class TestGmmStandaloneTool:
@@ -46,6 +74,9 @@ class TestMeasureOverManualAnnotations:
     def test_measure_over_manual_annotations(self):
         """Test that measure_over_manual_annotations runs without error and produces output."""
         script = get_script_path(CATEGORY, "measure_over_manual_annotations.sh")
+        for name in FISH_TRACKS:
+            require_prerequisite(get_examples_dir(CATEGORY) / name,
+                                 "measure_via_default_fish")
         assert_script_runs_successfully(script)
 
 
@@ -60,7 +91,8 @@ class TestMeasureViaDefaultFish:
         args = None
         if os.environ.get("VIAME_TEST_CPU_ONLY"):
             args = ["-s", "downsampler:end_frame=1"]
-        assert_script_runs_successfully(script, script_args=args)
+        assert_script_runs_successfully(script, script_args=args,
+                                        keep_outputs=FISH_TRACKS)
 
 
 class TestMeasureViaGmmOrientedBoxes:

@@ -420,6 +420,8 @@ def synthetic_batch(height, width, masks, keypoints):
     items = []
     for count in (2, 0):
         tlbr = torch.tensor([[10., 20., 110., 90.], [60., 40., 200., 180.]])[:count]
+        tlbr[:, 0::2] = tlbr[:, 0::2].clamp(max=width)
+        tlbr[:, 1::2] = tlbr[:, 1::2].clamp(max=height)
         label = {'tlbr': tlbr, 'class_idxs': torch.tensor([0, 1])[:count], 'weight': torch.ones(count)}
         if masks:
             label['class_masks'] = torch.zeros(count, height, width, dtype=torch.uint8)
@@ -438,6 +440,13 @@ def synthetic_batch(height, width, masks, keypoints):
     return data_containers.container_collate(items, num_devices=1)
 
 
+# Below Nano's default 312 px, and divisible by both backbones' strides (32 for
+# detection, 24 for segmentation): these run on the CPU, where a torch without
+# MKL spends most of each step in matrix multiplies, and the default size took
+# several minutes per combination.
+WRAPPER_RESOLUTION = 192
+
+
 @pytest.mark.parametrize('masks, names', [
     (False, None), (True, None), (True, 'Head, Tail'), (False, 'head,tail'),
 ])
@@ -445,7 +454,9 @@ def test_wrapper_trains_and_decodes_each_head_combination(rf_detr_models, masks,
     torch.manual_seed(0)
     model = rf_detr_models.RFDETR_Detector(
         ['fish', 'crab'], model_variant='nano', weight_path=False,
-        segmentation_head=masks, keypoint_names=names)
+        segmentation_head=masks, keypoint_names=names,
+        resolution=WRAPPER_RESOLUTION)
+    assert model.resolution == WRAPPER_RESOLUTION
     size = model.resolution
     batch = synthetic_batch(size, size, masks, bool(names))
     expected = {'loss_ce', 'loss_bbox', 'loss_giou'}
