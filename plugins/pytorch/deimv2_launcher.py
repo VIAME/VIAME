@@ -207,6 +207,21 @@ def prepare(params):
         torch.save({"model": load_file(seed)}, seed_path(params))
 
 
+def patch_reduce_dict():
+    """Keep the logged-loss all_reduce the same size on every rank.
+
+    A batch with no boxes has no denoising losses, and upstream's all_reduce of
+    differently sized loss dicts hangs until the NCCL watchdog ends the run."""
+    from deimv2.misc import dist_utils
+    upstream = dist_utils.reduce_dict
+
+    def reduce_dict(data, avg=True):
+        shared = {k: v for k, v in data.items() if "_dn_" not in k}
+        return {**data, **upstream(shared, avg)}
+
+    dist_utils.reduce_dict = reduce_dict
+
+
 def train(params):
     import_deimv2()
     from deimv2.core import YAMLConfig
@@ -214,6 +229,7 @@ def train(params):
     from deimv2.solver import TASKS
 
     dist_utils.setup_distributed(0, "builtin", seed=int(params["seed"]))
+    patch_reduce_dict()
 
     update = {"seed": int(params["seed"]), "use_amp": bool(params["amp"]),
               "output_dir": params["output_dir"]}
