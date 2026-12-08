@@ -858,6 +858,16 @@ bool replace_keywords_in_template_file(
 
 bool copy_file( const std::string& source, const std::string& destination )
 {
+  // Opening the destination truncates it, so a copy onto itself (a trainer
+  // that already saved its model in the final output folder) would empty it
+  {
+    std::error_code ec;
+    if( filesystem::equivalent( source, destination, ec ) && !ec )
+    {
+      return true;
+    }
+  }
+
   std::ifstream fin( source, std::ios::binary );
   if( !fin )
   {

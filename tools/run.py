@@ -1372,7 +1372,8 @@ if __name__ == "__main__" :
       prompt_user = ( not args.no_reset_prompt and call_pipeline )
       create_dir( args.output_directory, logging=False, recreate=recreate_dir, prompt=prompt_user )
 
-    if len( args.log_directory ) > 0:
+    # "PIPE" means print the logs rather than write them; no folder for it
+    if len( args.log_directory ) > 0 and args.log_directory != "PIPE":
       create_dir( os.path.join( args.output_directory, args.log_directory ),
                   logging=False )
 

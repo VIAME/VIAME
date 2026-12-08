@@ -26,8 +26,11 @@ namespace kv = kwiver::vital;
 /// Train SVM models for object detection using descriptor-based classification
 ///
 /// This algorithm trains binary SVM classifiers for each object category using
-/// libsvm. It reads descriptor vectors from a CSV index file and trains models
-/// based on positive/negative label files.
+/// libsvm, from descriptor vectors and per-category label files of descriptor
+/// UIDs. Those come either from an existing index (descriptor_index_file and
+/// label_folder, as written by an exported search) or, when that index does
+/// not exist, are computed from the training images and annotations by
+/// running ingest_pipeline over them.
 class VIAME_SVM_EXPORT train_detector_svm
   : public kv::algo::train_detector
 {
@@ -169,7 +172,31 @@ public:
       "Fraction of hash codes to search when using LSH. " \
       "Higher values give better recall but slower search. " \
       "Default is 0.2 (search top 20% of hash codes by Hamming distance).", \
-      0.2 )
+      0.2 ), \
+    PARAM_DEFAULT( \
+      mode, std::string, \
+      "What the models classify: detector (a descriptor around each " \
+      "annotated or proposed object) or full_frame_classifier (one " \
+      "descriptor per frame). Picks the default ingest_pipeline.", \
+      "detector" ), \
+    PARAM_DEFAULT( \
+      gt_frames_only, bool, \
+      "In full_frame_classifier mode, compute descriptors only on frames " \
+      "that have annotations.", \
+      false ), \
+    PARAM_DEFAULT( \
+      ingest_pipeline, std::string, \
+      "Pipeline, relative to configs/pipelines, that computes descriptors " \
+      "and per-category label files from the training data when " \
+      "descriptor_index_file does not exist. Empty selects " \
+      "index_frame.svm[.gt_only].pipe for full_frame_classifier and " \
+      "index_generic.svm.pipe for detector.", \
+      "" ), \
+    PARAM_DEFAULT( \
+      ingest_directory, std::string, \
+      "Working folder for the training list, annotations and computed " \
+      "descriptors when they are computed from the training data.", \
+      "svm_training" )
 
   PLUGGABLE_VARIABLES( VIAME_SVM_TDS_PARAMS )
   PLUGGABLE_CONSTRUCTOR( train_detector_svm, VIAME_SVM_TDS_PARAMS )
