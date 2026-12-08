@@ -33,13 +33,22 @@ from viame.pytorch.utilities import (
 class LitDetTrainerConfig(KWCocoTrainDetectorConfig):
     identifier = "viame-litdet-detector"
     train_directory = "deep_training"
-    seed_model = ""
+    seed_model = scfg.Value('', help=(
+        'Lightning checkpoint from an earlier LitDet run to continue training '
+        'from, e.g. litdet_output/checkpoints/last.ckpt. Training resumes at the '
+        'epoch it stopped, so max_epochs must exceed that'))
 
     tmp_training_file = "training_truth.json"
     tmp_validation_file = "validation_truth.json"
 
     config_file = scfg.Value('', help='Path to the user Hydra YAML configuration file')
     device = scfg.Value('auto', help='Device to train on: auto, cpu, cuda, or cuda:N')
+
+    # These override the Hydra config file when set, and leave its value alone
+    # when left empty.
+    max_epochs = scfg.Value('', help='Maximum training epochs')
+    batch_size = scfg.Value('', help='Image train batch size')
+    learning_rate = scfg.Value('', help='Training learning rate')
     categories = []
 
 
@@ -194,7 +203,7 @@ class LitDetTrainer(KWCocoTrainDetector):
             print(f"[LitDetTrainer] Prepared {len(new_images)} images for {split_name}")
             return len(new_images), categories
 
-        _, categories = process_split(train_coco_path, images_train_dir, labels_train_dir, "train")
+        num_train, categories = process_split(train_coco_path, images_train_dir, labels_train_dir, "train")
         num_valid, _ = process_split(val_coco_path, images_valid_dir, labels_valid_dir, "valid")
 
         if num_valid > 0:
@@ -213,6 +222,7 @@ class LitDetTrainer(KWCocoTrainDetector):
                             shutil.copy2(src, dst)
 
         self._class_names = self._label_names(categories)
+        self._split_sizes = [n for n in (num_train, num_valid) if n > 0]
 
         return output_dir, len(categories)
 
@@ -229,6 +239,79 @@ class LitDetTrainer(KWCocoTrainDetector):
         for cat in categories:
             names[cat['id']] = cat['name']
         return names
+
+    @staticmethod
+    def _hydra_str(value):
+        """Quote a string for a Hydra override, so paths with spaces, '=' or
+        other characters from its override grammar are passed through intact."""
+        return "'" + str(value).replace("'", "\\'") + "'"
+
+    def _recipe_batch_size(self):
+        """Batch size the Hydra config file asks for (LitDet's default is 2)."""
+        try:
+            import yaml
+            with open(self._config_file) as f:
+                return int(yaml.safe_load(f)["data"]["batch_size"])
+        except Exception:
+            return 2
+
+    def _batch_size_override(self):
+        """Hydra override for the batch size, capped to the smaller data split.
+
+        LitDet drops incomplete batches in validation as well as training. A
+        validation split smaller than the batch size then yields no batches,
+        no validation metric and so no best model, and the run ends with
+        nothing to export.
+        """
+        value = str(self._batch_size).strip()
+        try:
+            requested = int(value) if value else None
+        except ValueError:
+            raise ValueError(f"Invalid LitDet batch_size: '{value}'") from None
+
+        batch_size = requested or self._recipe_batch_size()
+        # Not below 2: SSDLite's batch norm layers cannot train on one sample.
+        # A single validation image is then skipped and the last checkpoint
+        # is exported.
+        limit = max(2, min(self._split_sizes, default=batch_size))
+        if batch_size > limit:
+            print(f"[LitDetTrainer] Reducing batch size from {batch_size} to "
+                  f"{limit} to fit the smallest data split")
+            return [f"data.batch_size={limit}"]
+        return [f"data.batch_size={requested}"] if requested else []
+
+    def _setting_overrides(self):
+        """Hydra overrides for the training settings given in the VIAME config."""
+        overrides = self._batch_size_override()
+        for key, target, cast in (
+                ("max_epochs", "trainer.max_epochs", int),
+                ("learning_rate", "task.optimizer.lr", float)):
+            value = str(getattr(self, "_" + key)).strip()
+            if not value:
+                continue
+            try:
+                overrides.append(f"{target}={cast(value)}")
+            except ValueError:
+                raise ValueError(f"Invalid LitDet {key}: '{value}'") from None
+        return overrides
+
+    def _seed_overrides(self):
+        """Hydra override continuing training from `seed_model`, if one is set."""
+        seed = str(self._seed_model).strip()
+        if not seed:
+            return []
+        if not os.path.isfile(seed):
+            raise ValueError(f"LitDet seed_model not found: '{seed}'")
+
+        import torch
+        checkpoint = torch.load(seed, map_location="cpu", weights_only=False)
+        if not isinstance(checkpoint, dict) or "optimizer_states" not in checkpoint:
+            raise ValueError(
+                f"LitDet seed_model '{seed}' holds model weights only. LitDet can "
+                "only continue from a full Lightning checkpoint, such as "
+                "litdet_output/checkpoints/last.ckpt in the training directory "
+                "of an earlier run.")
+        return [f"ckpt_path={self._hydra_str(os.path.abspath(seed))}"]
 
     def _device_overrides(self):
         """Hydra overrides selecting the Lightning accelerator for `device`."""
@@ -280,24 +363,35 @@ class LitDetTrainer(KWCocoTrainDetector):
             raise ValueError(
                 f"LitDet config_file not found: '{self._config_file}'")
 
+        quote = self._hydra_str
         viame_overrides = [
-            f"paths.data_dir={data_dir}",
-            f"paths.output_dir={output_dir}",
-            f"paths.log_dir={output_dir}/logs",
+            f"paths.data_dir={quote(data_dir)}",
+            f"paths.output_dir={quote(output_dir)}",
+            f"paths.log_dir={quote(output_dir / 'logs')}",
             f"task.model.num_classes={num_classes + 1}",
-            f"callbacks.model_checkpoint.dirpath={output_dir}/checkpoints",
-            f"callbacks.model_best.dirpath={output_dir}/saved_models",
+            f"callbacks.model_checkpoint.dirpath={quote(output_dir / 'checkpoints')}",
+            f"callbacks.model_best.dirpath={quote(output_dir / 'saved_models')}",
             f"callbacks.model_best.filename=best",
         ]
         cmd.extend(viame_overrides)
         cmd.extend(self._device_overrides())
+        cmd.extend(self._setting_overrides())
+
+        env = None
+        seed_overrides = self._seed_overrides()
+        if seed_overrides:
+            cmd.extend(seed_overrides)
+            # LitDet checkpoints pickle their hyperparameters (functools.partial
+            # among them), which torch's default weights-only loading refuses,
+            # and LitDet does not ask Lightning for a full load when resuming.
+            env = dict(os.environ, TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD="1")
 
         print(f"\n[LitDetTrainer] Executing command:\n{' '.join(cmd)}\n")
 
         with TrainingInterruptHandler("LitDetTrainer") as handler:
             returncode = None
             try:
-                returncode = subprocess.run(cmd).returncode
+                returncode = subprocess.run(cmd, env=env).returncode
             except KeyboardInterrupt:
                 print("[LitDetTrainer] Training interrupted by user")
 
@@ -318,19 +412,28 @@ class LitDetTrainer(KWCocoTrainDetector):
         output = {}
         output_model_name = "model.pth"
 
-        best_path = ub.Path(output_dir) / "saved_models" / "best.pth"
+        output_dir = ub.Path(output_dir)
+        best_path = output_dir / "saved_models" / "best.pth"
 
         if not best_path.is_file():
-            raise RuntimeError(
-                "LitDet training produced no model weights. The trainer "
-                "output above carries the reason.")
+            # The best model is chosen on a validation metric. A run with no
+            # validation data, or stopped before its first validation pass,
+            # has none, but Lightning still writes the latest weights.
+            last_path = output_dir / "checkpoints" / "last.ckpt"
+            if not last_path.is_file():
+                raise RuntimeError(
+                    "LitDet training produced no model weights. The trainer "
+                    "output above carries the reason.")
+            print("[LitDetTrainer] No best model was selected, exporting the "
+                  "last checkpoint instead")
+            best_path = last_path
 
         # LitDet only records the class count, so the names are stored with the
         # exported weights for the detector to report.
         import torch
         checkpoint = torch.load(best_path, map_location="cpu", weights_only=False)
         checkpoint["class_names"] = list(self._class_names)
-        weights_path = best_path.parent / output_model_name
+        weights_path = (output_dir / "saved_models").ensuredir() / output_model_name
         torch.save(checkpoint, weights_path)
         print(f"[LitDetTrainer] Embedded {len(self._class_names) - 1} class names into model")
 

@@ -1,6 +1,8 @@
 # @package _global_
 
-# config_hydra.yaml
+# Base LitDet recipe for the matching train_detector_litdet_*.conf. The device,
+# max_epochs, batch_size and learning_rate settings of that .conf are applied
+# on top of this file as Hydra overrides.
 
 defaults:
   - override /data: coco
@@ -11,11 +13,11 @@ defaults:
   - override /logger: [csv]
 
 trainer:
-  max_epochs: 10
+  max_epochs: 100
   devices: 1
 
 data:
-  batch_size: 1
+  batch_size: 2
   num_workers: 4
 
 task:
