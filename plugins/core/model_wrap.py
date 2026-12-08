@@ -176,7 +176,9 @@ def _identify_torch(path, files):
         return ModelInfo(path, 'Ultralytics YOLO checkpoint', 'ultralytics',
                          {'weight': path}, mode='original_and_resized')
 
-    if any_prefix('lightning_hydra_detection'):
+    # 'litdet' is the current package name; checkpoints written before the
+    # rename pickle their classes under 'lightning_hydra_detection'.
+    if any_prefix('litdet.') or any_prefix('lightning_hydra_detection'):
         return ModelInfo(path, 'LitDet checkpoint', 'litdet',
                          {'checkpoint': path})
 

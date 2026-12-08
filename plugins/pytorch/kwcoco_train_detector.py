@@ -5,6 +5,8 @@
 """
 Base class and helpers used to adapt the input data format into COCO / KWCoco
 """
+from __future__ import annotations
+
 import math
 import numpy as np
 import os
@@ -13,7 +15,7 @@ import random
 from PIL import Image
 import scriptconfig as scfg
 from viame.compat import strtobool
-import types
+import typing
 
 # from kwiver.vital.types import Image
 from kwiver.vital.types import ImageContainer
@@ -24,7 +26,7 @@ from kwiver.vital.types import BoundingBoxD
 from kwiver.vital.algo import TrainDetector
 from viame.pytorch.utilities import safe_crop
 
-if types.TYPE_CHECKING:
+if typing.TYPE_CHECKING:
     import kwcoco
 
 class KWCocoTrainDetectorConfig(scfg.DataConfig):

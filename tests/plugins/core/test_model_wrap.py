@@ -119,11 +119,14 @@ class TestIdentifyCheckpoints:
         assert info.impl == "ultralytics"
         assert info.mode == "original_and_resized"
 
-    def test_litdet(self, tmp_path):
+    @pytest.mark.parametrize("module", [
+        "litdet.tasks.detect_module",
+        "lightning_hydra_detection.tasks.detect_module",
+    ])
+    def test_litdet(self, tmp_path, module):
         path = torch_archive(
             tmp_path / "det.ckpt",
-            raw_pickle=global_pickle(
-                "lightning_hydra_detection.tasks.detect_module", "DetectLitModule"))
+            raw_pickle=global_pickle(module, "DetectLitModule"))
         info = model_wrap.identify(str(path))
         assert info.impl == "litdet"
         assert info.keys == {"checkpoint": str(path)}

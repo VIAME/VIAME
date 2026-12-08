@@ -324,6 +324,20 @@ if( VIAME_ENABLE_PYTORCH-RF-DETR )
     "packaging" "typing-extensions" "tqdm" )
 endif()
 
+# LitDet's wheel is built with --no-deps (see add_project_pytorch.cmake), so its runtime
+# dependencies are named here. hydra-colorlog is required by LitDet's default Hydra config, which
+# selects the colorlog job logging; training cannot start without it. The Lightning range matches
+# RF-DETR's so both trainers can share one install.
+if( VIAME_ENABLE_PYTORCH-LITDET )
+  list( APPEND VIAME_PYTHON_BASIC_DEPS
+    "hydra-core>=1.3" "hydra-colorlog>=1.2" "omegaconf" "rich" "matplotlib" )
+  list( APPEND VIAME_PYTHON_DEPS_REQ_TORCH
+    "lightning>=2.6,<3,!=2.6.2,!=2.6.3"
+    "pytorch_lightning>=2.6,<3,!=2.6.2,!=2.6.3"
+    "lightning-utilities>=0.10.0" "torchmetrics>=1.2" "pycocotools" "fsspec" "pyyaml"
+    "packaging" "typing-extensions" "tqdm" )
+endif()
+
 # SLEAP-NN's training/inference runtime. Notebook applications are not needed by
 # the wrappers. OpenCV is supplied by fletch; do not install a competing wheel.
 if( VIAME_ENABLE_PYTORCH-SLEAP )

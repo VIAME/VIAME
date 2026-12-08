@@ -21,7 +21,9 @@ import scriptconfig as scfg
 import ubelt as ub
 
 from viame.pytorch.utilities import (
+    find_python_interpreter,
     report_cuda_errors,
+    resolve_device_str,
     vital_config_update,
     register_vital_algorithm,
     TrainingInterruptHandler,
@@ -37,6 +39,7 @@ class LitDetTrainerConfig(KWCocoTrainDetectorConfig):
     tmp_validation_file = "validation_truth.json"
 
     config_file = scfg.Value('', help='Path to the user Hydra YAML configuration file')
+    device = scfg.Value('auto', help='Device to train on: auto, cpu, cuda, or cuda:N')
     categories = []
 
 
@@ -136,6 +139,10 @@ class LitDetTrainer(KWCocoTrainDetector):
         labels_train_dir = output_dir / "COCO" / "labels" / "train"
         labels_valid_dir = output_dir / "COCO" / "labels" / "valid"
 
+        # Staged names carry an index (see below), so links left by an earlier
+        # run in the same training directory would point at the wrong images.
+        (output_dir / "COCO").delete()
+
         images_train_dir.ensuredir()
         images_valid_dir.ensuredir()
         images_test_dir.ensuredir()
@@ -152,20 +159,23 @@ class LitDetTrainer(KWCocoTrainDetector):
                 coco_data = json.load(f)
 
             new_images = []
-            for img in coco_data.get('images', []):
+            for index, img in enumerate(coco_data.get('images', [])):
                 old_path = ub.Path(img['file_name'])
                 if not old_path.is_absolute():
                     old_path = coco_path.parent / old_path
 
                 if old_path.exists():
-                    new_path = images_dir / old_path.name
-                    if not new_path.exists():
-                        try:
-                            new_path.symlink_to(old_path.resolve())
-                        except OSError:
-                            shutil.copy2(old_path, new_path)
+                    # All images of a split share one folder, and separate
+                    # sequences commonly reuse frame names, so the staged name
+                    # is made unique rather than taken from the basename alone.
+                    staged_name = f"{index:07d}_{old_path.name}"
+                    new_path = images_dir / staged_name
+                    try:
+                        new_path.symlink_to(old_path.resolve())
+                    except OSError:
+                        shutil.copy2(old_path, new_path)
 
-                    img['file_name'] = old_path.name
+                    img['file_name'] = staged_name
                     new_images.append(img)
 
             coco_data['images'] = new_images
@@ -202,7 +212,35 @@ class LitDetTrainer(KWCocoTrainDetector):
                         except OSError:
                             shutil.copy2(src, dst)
 
+        self._class_names = self._label_names(categories)
+
         return output_dir, len(categories)
+
+    @staticmethod
+    def _label_names(categories):
+        """Class names indexed by the label the model predicts.
+
+        Category ids are normalized to 1..N before training and LitDet uses
+        them as labels directly, leaving 0 for the background.
+        """
+        if not categories:
+            return []
+        names = ["background"] * (max(cat['id'] for cat in categories) + 1)
+        for cat in categories:
+            names[cat['id']] = cat['name']
+        return names
+
+    def _device_overrides(self):
+        """Hydra overrides selecting the Lightning accelerator for `device`."""
+        device = resolve_device_str(str(self._device).strip() or "auto")
+        if device == "cpu":
+            return ["trainer.accelerator=cpu", "trainer.devices=1"]
+        if device == "cuda":
+            return ["trainer.accelerator=gpu", "trainer.devices=1"]
+        if device.startswith("cuda:"):
+            index = int(device.split(":", 1)[1])
+            return ["trainer.accelerator=gpu", f"trainer.devices=[{index}]"]
+        raise ValueError(f"Unsupported LitDet training device: {device}")
 
     @report_cuda_errors("LitDetTrainer training")
     def update_model(self):
@@ -221,7 +259,15 @@ class LitDetTrainer(KWCocoTrainDetector):
         )
         print(f"[LitDetTrainer] Prepared data with {num_classes} classes")
 
-        cmd = [sys.executable, "-m", "litdet.train"]
+        # sys.executable names the hosting program (viame or kwiver) when
+        # python is embedded, so look for a real interpreter to run LitDet's CLI.
+        python = find_python_interpreter()
+        if python is None:
+            raise RuntimeError(
+                "LitDet training needs a standalone python interpreter to run "
+                "its command line, and none was found in this install or on PATH.")
+
+        cmd = [python, "-m", "litdet.train"]
 
         if self._config_file and os.path.exists(self._config_file):
             hydra_custom_dir = output_dir / "custom_hydra_config"
@@ -231,7 +277,8 @@ class LitDetTrainer(KWCocoTrainDetector):
             cmd.append(f"--config-dir={hydra_custom_dir}")
             cmd.append("+experiment=viame_custom")
         else:
-            raise ValueError("No valid config file provided. Using LitDet defaults.")
+            raise ValueError(
+                f"LitDet config_file not found: '{self._config_file}'")
 
         viame_overrides = [
             f"paths.data_dir={data_dir}",
@@ -243,19 +290,24 @@ class LitDetTrainer(KWCocoTrainDetector):
             f"callbacks.model_best.filename=best",
         ]
         cmd.extend(viame_overrides)
+        cmd.extend(self._device_overrides())
 
         print(f"\n[LitDetTrainer] Executing command:\n{' '.join(cmd)}\n")
 
         with TrainingInterruptHandler("LitDetTrainer") as handler:
+            returncode = None
             try:
-                subprocess.run(cmd, check=True)
-            except subprocess.CalledProcessError as e:
-                print(f"[LitDetTrainer] ERROR: LitDet training failed with exit code {e.returncode}")
-                return {}
+                returncode = subprocess.run(cmd).returncode
             except KeyboardInterrupt:
                 print("[LitDetTrainer] Training interrupted by user")
 
             self._interrupted = handler.interrupted
+
+        # A run the user stopped still exports the best weights saved so far
+        if returncode and not self._interrupted:
+            raise RuntimeError(
+                f"LitDet training failed with exit code {returncode}. The "
+                "trainer output above carries the reason.")
 
         output = self._get_output_map(output_dir)
         print("\n[LitDetTrainer] Model training complete!")
@@ -266,16 +318,21 @@ class LitDetTrainer(KWCocoTrainDetector):
         output = {}
         output_model_name = "model.pth"
 
-        if output_dir is not None:
-            output_dir = ub.Path(output_dir)
-            weights_path = output_dir / "saved_models" / "best.pth"
+        best_path = ub.Path(output_dir) / "saved_models" / "best.pth"
 
-            if not weights_path.is_file():
-                print("[LitDetTrainer] No weights file found")
-                return output
-        else:
-            print("[LitDetTrainer] No output directory specified")
-            return output
+        if not best_path.is_file():
+            raise RuntimeError(
+                "LitDet training produced no model weights. The trainer "
+                "output above carries the reason.")
+
+        # LitDet only records the class count, so the names are stored with the
+        # exported weights for the detector to report.
+        import torch
+        checkpoint = torch.load(best_path, map_location="cpu", weights_only=False)
+        checkpoint["class_names"] = list(self._class_names)
+        weights_path = best_path.parent / output_model_name
+        torch.save(checkpoint, weights_path)
+        print(f"[LitDetTrainer] Embedded {len(self._class_names) - 1} class names into model")
 
         algo = "litdet"
         output["type"] = algo
