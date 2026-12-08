@@ -99,7 +99,11 @@ class TestTrainSvmOverGenericDetsFromViameCsv:
     def test_train_svm_over_generic_dets_from_viame_csv(self):
         """Test that train_svm_over_generic_dets_from_viame_csv runs without error and produces output."""
         script = get_script_path(CATEGORY, "train_svm_over_generic_dets.sh")
-        assert_script_runs_successfully(script)
+        # The SVMs are kept for generate_detections_using_svm_model
+        # (svm_generic_model fixture)
+        assert_script_runs_successfully(script, keep_outputs=["trained_model"])
+        models = get_examples_dir(CATEGORY) / "trained_model"
+        assert any(models.glob("*.svm")), f"no .svm models written to {models}"
 
 
 class TestTrainYoloFromHabcamCsv:

@@ -404,9 +404,9 @@ def print_usage():
     print("")
     print("Commands:")
     print("  init, initialize  Initialize a new database")
-    print("  status            Check database status")
-    print("  start             Start the database server")
-    print("  stop              Stop the database server")
+    print("  status [dir]      Check database status")
+    print("  start [dir]       Start the database server")
+    print("  stop [dir]        Stop the database server")
     print("  index [files|postgres] [dir]  Build the ITQ LSH index (file bundles by default)")
     sys.exit(0)
 
@@ -416,18 +416,22 @@ if __name__ == "__main__":
         print_usage()
 
     command = sys.argv[1].lower()
+    # status/start/stop: optional database folder (default: database)
+    folder = sys.argv[2] if len(sys.argv) > 2 else None
 
     if command in ("init", "initialize"):
         init()
     elif command == "status":
-        if status():
+        if status(database_dir=folder):
             print("Database server is running")
         else:
             print("Database server is not running")
     elif command == "start":
-        start()
+        if not start(database_dir=folder):
+            sys.exit(1)
     elif command == "stop":
-        stop()
+        if not stop(database_dir=folder):
+            sys.exit(1)
     elif command in ("index", "build_index"):
         # database.py index [files|postgres] [database_dir]
         backend = sys.argv[2] if len(sys.argv) > 2 else "files"

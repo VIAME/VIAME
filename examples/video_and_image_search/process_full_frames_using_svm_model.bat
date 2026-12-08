@@ -9,9 +9,10 @@ CALL "%VIAME_INSTALL%\setup_viame.bat"
 REM Folder of .svm models to apply, e.g. exported from a search (Query, Export IQR Model)
 
 SET MODEL_DIR=trained_model
+IF NOT "%~1"=="" SET MODEL_DIR=%~1
 
 IF NOT EXIST "%MODEL_DIR%\*.svm" (
-    echo Error: No .svm models found in %MODEL_DIR%, export a model from a search first.
+    echo Error: No .svm models found in %MODEL_DIR%, export or train one first.
     pause
     exit /b 1
 )

@@ -523,6 +523,21 @@ if( VIAME_ENABLE_PYTHON )
     SETUP viame_examples:create_index_around_detections
     REQUIRED viame_examples:perform_cli_query
     ARTIFACTS video_and_image_search/database )
+
+  # The SVM search examples apply models the SVM training examples write
+  viame_example_fixture( NAME svm_generic_model
+    SETUP viame_examples:train_svm_over_generic_dets_from_viame_csv
+    REQUIRED viame_examples:generate_detections_using_svm_model
+             viame_examples:process_database_using_svm_model
+    ARTIFACTS object_detector_training/trained_model )
+  viame_example_fixture( NAME svm_frame_model
+    SETUP viame_examples:train_svm_frame_classifier
+    REQUIRED viame_examples:process_full_frames_using_svm_model
+    ARTIFACTS frame_level_classification/trained_model )
+  # The fish SVM trainer writes the same trained_model folder and category
+  # names; run it first so it cannot overwrite the generic models kept above
+  set_tests_properties( viame_examples:train_svm_over_generic_dets_from_viame_csv
+    PROPERTIES DEPENDS viame_examples:train_svm_over_fish_dets_from_viame_csv )
   set_tests_properties(
     viame_examples:create_index_around_detections
     viame_examples:create_index_around_existing_detections
