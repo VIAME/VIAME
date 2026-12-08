@@ -474,11 +474,13 @@ PyTorch Lightning-based implementations with built-in TensorBoard logging.
 
 - **Faster R-CNN**: ResNet-50 + FPN at 640px, fine-tuned from COCO weights
 - **SSD**: VGG-16 at 300px, lightweight and fast
+- **SSDLite**: MobileNetV3 at 320px, the smallest of the three
 
 Training::
 
-    viame train -i training_data -c train_detector_litdet_frcnn.conf --threshold 0.0
+    viame train -i training_data -c train_detector_litdet_faster_rcnn.conf --threshold 0.0
     viame train -i training_data -c train_detector_litdet_ssd.conf --threshold 0.0
+    viame train -i training_data -c train_detector_litdet_ssdlite.conf --threshold 0.0
 
 SVM Classifier
 ---------------
@@ -678,8 +680,9 @@ Pipeline and configuration files:
 * configs/add-ons/darknet/train_detector_darknet_yolo_704.habcam.conf
 * configs/pipelines/train_detector_default.conf
 * configs/pipelines/train_detector_detectron2_frcnn.conf
-* configs/pipelines/train_detector_litdet_frcnn.conf
+* configs/pipelines/train_detector_litdet_faster_rcnn.conf
 * configs/pipelines/train_detector_litdet_ssd.conf
+* configs/pipelines/train_detector_litdet_ssdlite.conf
 * configs/pipelines/train_detector_mit_yolo_v9_c_640.conf
 * configs/add-ons/habcam/train_detector_netharn_cfrnn.habcam.conf
 * configs/pipelines/train_detector_rf_detr_default.conf

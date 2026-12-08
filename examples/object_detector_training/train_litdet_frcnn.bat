@@ -14,7 +14,7 @@ SET KWIMAGE_DISABLE_C_EXTENSIONS=1
 REM Run pipeline
 viame.exe train ^
   -i training_data_mouss ^
-  -c "%VIAME_INSTALL%\configs\pipelines\train_detector_litdet_frcnn.conf" ^
+  -c "%VIAME_INSTALL%\configs\pipelines\train_detector_litdet_faster_rcnn.conf" ^
   --threshold 0.0
 
 pause

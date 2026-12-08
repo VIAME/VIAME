@@ -90,12 +90,15 @@ class LitDetDetector(ImageObjectDetector):
 
         checkpoint = torch.load(checkpoint_path, map_location=self._device, weights_only=False)
 
-        if 'hyper_parameters' in checkpoint and 'classes' in checkpoint['hyper_parameters']:
+        # Names indexed by predicted label (0 is the background), as written by
+        # the VIAME trainer. Without them detections are named by label number.
+        if checkpoint.get('class_names'):
+            self._classes = list(checkpoint['class_names'])
+        elif 'classes' in checkpoint.get('hyper_parameters', {}):
             self._classes = checkpoint['hyper_parameters']['classes']
-        elif 'hyper_parameters' in checkpoint and 'datamodule_kwargs' in checkpoint['hyper_parameters']:
-            self._classes = None
         else:
             self._classes = None
+            print("[LitDetDetector] Checkpoint has no class names, using label numbers")
 
         print(f"[LitDetDetector] Model loaded successfully on {self._device}")
 
