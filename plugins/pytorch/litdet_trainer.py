@@ -336,7 +336,11 @@ class LitDetTrainer(KWCocoTrainDetector):
 
         algo = "litdet"
         output["type"] = algo
-        output[algo + ":deployed"] = output_model_name
+
+        # Config key matching the litdet detector's inference config
+        output[algo + ":checkpoint"] = output_model_name
+
+        # File copy entries (key=destination filename, value=source path)
         output[output_model_name] = str(weights_path)
         output['config.yaml'] = str(self._config_file)
 
