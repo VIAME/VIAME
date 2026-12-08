@@ -88,6 +88,11 @@ def test_accumulation_matches_single_batch(steps):
     assert parameter.item() == pytest.approx(1.6)
 
 
+def _stop_file(train_directory):
+    """Stand-in for utilities.training_stop_file, which update_model calls."""
+    return os.path.join(str(train_directory), "stop_training")
+
+
 @pytest.mark.parametrize('arch, normalization, clipping', [
     ('rfdetr_large', 'imagenet', '0.1'),
     ('rf_detr_large', 'imagenet', '0.1'),
@@ -99,6 +104,7 @@ def test_launcher_training_settings(arch, normalization, clipping):
         'TrainDetector': object, 'os': os,
         'subprocess': SimpleNamespace(Popen=popen),
         'threading': SimpleNamespace(current_thread=lambda: SimpleNamespace()),
+        'training_stop_file': _stop_file,
     }
     init = load_method('netharn_trainer.py', '__init__', namespace)
     is_detr = load_method('netharn_trainer.py', '_is_detr_arch', namespace)
@@ -293,7 +299,8 @@ def test_seed_with_earlier_keypoint_head_warns(native_config, monkeypatch, tmp_p
 def test_launcher_native_seed_and_keypoints(tmp_path):
     popen = Mock(return_value=SimpleNamespace(wait=lambda: 0))
     namespace = {'TrainDetector': object, 'os': os, 'subprocess': SimpleNamespace(Popen=popen),
-                 'threading': SimpleNamespace(current_thread=lambda: SimpleNamespace())}
+                 'threading': SimpleNamespace(current_thread=lambda: SimpleNamespace()),
+                 'training_stop_file': _stop_file}
     init = load_method('netharn_trainer.py', '__init__', namespace)
     update = load_method('netharn_trainer.py', 'update_model', namespace)
     trainer = SimpleNamespace()
