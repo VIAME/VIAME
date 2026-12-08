@@ -231,7 +231,12 @@ kv::image_container_sptr compute_stereo_disparity
     return kv::image_container_sptr();
   }
 
-  if( left_image->get_image().size() != right_image->get_image().size() )
+  // With a calibration both images are remapped onto the left camera's
+  // rectified grid, so the cameras may differ in resolution (e.g. camtrawl's
+  // 1648 vs 1656 pixel wide sensors). Unrectified matching needs equal sizes.
+  if( !m_rectify_images &&
+      ( left_image->width() != right_image->width() ||
+        left_image->height() != right_image->height() ) )
   {
     LOG_WARN( logger(), "Inconsistent left/right image sizes" );
     return kv::image_container_sptr();
