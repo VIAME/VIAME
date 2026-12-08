@@ -368,6 +368,20 @@ if( VIAME_ENABLE_PYTORCH-RF-DETR )
 
 endif()
 
+if( VIAME_ENABLE_PYTORCH-DEIMV2 )
+
+    kwiver_add_python_module(
+      ${CMAKE_CURRENT_SOURCE_DIR}/deimv2_trainer.py
+      pytorch
+      deimv2_trainer )
+
+    kwiver_add_python_module(
+      ${CMAKE_CURRENT_SOURCE_DIR}/deimv2_launcher.py
+      pytorch
+      deimv2_launcher )
+
+endif()
+
 if( VIAME_ENABLE_PYTORCH-LITDET )
 
     kwiver_add_python_module(

@@ -96,3 +96,7 @@
 	path = packages/pytorch-libs/sleap-nn
 	url = https://github.com/talmolab/sleap-nn.git
 	ignore = dirty
+[submodule "packages/pytorch-libs/deimv2"]
+	path = packages/pytorch-libs/deimv2
+	url = https://github.com/Intellindust-AI-Lab/DEIMv2.git
+	ignore = dirty

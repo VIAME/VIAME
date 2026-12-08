@@ -29,6 +29,19 @@ if( VIAME_DOWNLOAD_MODELS )
       c2a966ee5b48cb123ff6e3739c00b9bf
       ${VIAME_DOWNLOAD_DIR}/models-pytorch_descriptors-v1.3.zip
       ${CMAKE_CURRENT_SOURCE_DIR} )
+
+    # DEIMv2-X COCO weights, the seed of the DEIMv2 training configurations
+    if( VIAME_DOWNLOAD_MODELS-DEIMV2 )
+      if( VIAME_ENABLE_PYTORCH-DEIMV2 )
+        DownloadFile(
+          https://huggingface.co/Intellindust/DEIMv2_DINOv3_X_COCO/resolve/b1d81486dce5686b2afcd38a231d086d142c996d/model.safetensors
+          ${CMAKE_CURRENT_SOURCE_DIR}/models/deimv2_dinov3_x_coco.safetensors
+          5baff04c42e15106ca7d6535d66816b9 )
+      else()
+        message( FATAL_ERROR
+          "VIAME_DOWNLOAD_MODELS-DEIMV2 requires VIAME_ENABLE_PYTORCH-DEIMV2" )
+      endif()
+    endif()
   endif()
 
   # EfficientNetV2-M classifier train seed, carried in no model pack
@@ -252,6 +265,12 @@ endif()
 if( VIAME_ENABLE_PYTORCH-SLEAP )
   set( CORE_PIPELINE_FILES ${CORE_PIPELINE_FILES}
     train_reclassifier_sleap_head_tail.conf )
+endif()
+
+if( VIAME_ENABLE_PYTORCH-DEIMV2 )
+  set( CORE_PIPELINE_FILES ${CORE_PIPELINE_FILES}
+    train_detector_deimv2_x_1024.conf
+    train_detector_deimv2_x_1280.conf )
 endif()
 
 if( VIAME_ENABLE_PYTORCH-LITDET )

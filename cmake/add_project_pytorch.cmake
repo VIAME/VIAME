@@ -148,6 +148,10 @@ if( VIAME_ENABLE_PYTORCH-DINO3 )
   set( PYTORCH_LIBS_TO_BUILD ${PYTORCH_LIBS_TO_BUILD} dino3 )
 endif()
 
+if( VIAME_ENABLE_PYTORCH-DEIMV2 )
+  set( PYTORCH_LIBS_TO_BUILD ${PYTORCH_LIBS_TO_BUILD} deimv2 )
+endif()
+
 if( VIAME_ENABLE_TENSORRT AND TENSORRT_LIB_DIR )
   set( PYTORCH_LIBS_TO_BUILD ${PYTORCH_LIBS_TO_BUILD} torch2rt )
 endif()
@@ -646,6 +650,13 @@ foreach( LIB ${PYTORCH_LIBS_TO_BUILD} )
     set( LIBRARY_PATCH_COMMAND ${CMAKE_COMMAND} -E copy_directory
       ${VIAME_PATCHES_DIR}/dino3
       ${VIAME_PACKAGES_DIR}/pytorch-libs/dino3 )
+    set( PROJECT_DEPS ${PROJECT_DEPS} pytorch-libs-deps )
+  elseif( "${LIB}" STREQUAL "deimv2" )
+    # Upstream ships no packaging; the patch's setup.py installs its "engine"
+    # package as "deimv2", with the model configurations as deimv2.configs
+    set( LIBRARY_PATCH_COMMAND ${CMAKE_COMMAND} -E copy_directory
+      ${VIAME_PATCHES_DIR}/deimv2
+      ${VIAME_PACKAGES_DIR}/pytorch-libs/deimv2 )
     set( PROJECT_DEPS ${PROJECT_DEPS} pytorch-libs-deps )
   elseif( "${LIB}" STREQUAL "sleap-nn" )
     # Drops the unused 3.11 floor pip would enforce on the built wheel

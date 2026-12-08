@@ -186,6 +186,12 @@ if( VIAME_ENABLE_PYTORCH-MIT-YOLO )
   list( APPEND VIAME_PYTHON_BASIC_DEPS "ruamel.yaml" )
 endif()
 
+if( VIAME_ENABLE_PYTORCH-DEIMV2 )
+  # Imported at module level by the deimv2 package; onnx writes the exported model
+  list( APPEND VIAME_PYTHON_BASIC_DEPS "faster-coco-eval" "tensorboard" "scipy" "pyyaml" )
+  list( APPEND VIAME_PYTHON_BASIC_DEPS "safetensors" "onnx" )
+endif()
+
 if( VIAME_ENABLE_PYTORCH AND VIAME_BUILD_PYTORCH_FROM_SOURCE )
   list( APPEND VIAME_PYTHON_BASIC_DEPS "pyyaml" )
 endif()

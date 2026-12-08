@@ -203,6 +203,7 @@ if( VIAME_ENABLE_PYTORCH )
   option( VIAME_ENABLE_PYTORCH-SLEAP       "Enable SLEAP-NN algorithms"     OFF )
   option( VIAME_ENABLE_PYTORCH-LITDET      "Enable LitDet algorithms"       OFF )
   option( VIAME_ENABLE_PYTORCH-DINO3       "Enable DINOv3 algorithms"       OFF )
+  option( VIAME_ENABLE_PYTORCH-DEIMV2      "Enable DEIMv2 detector training" OFF )
 
   mark_as_advanced( VIAME_ENABLE_PYTORCH-VISION )
   mark_as_advanced( VIAME_ENABLE_PYTORCH-MMDET )
@@ -222,6 +223,24 @@ if( VIAME_ENABLE_PYTORCH )
   mark_as_advanced( VIAME_ENABLE_PYTORCH-SLEAP )
   mark_as_advanced( VIAME_ENABLE_PYTORCH-LITDET )
   mark_as_advanced( VIAME_ENABLE_PYTORCH-DINO3 )
+  mark_as_advanced( VIAME_ENABLE_PYTORCH-DEIMV2 )
+
+  # COCO seed weights for DEIMv2 training, following the enable flag unless set by hand
+  if( VIAME_DOWNLOAD_MODELS AND VIAME_ENABLE_PYTORCH-DEIMV2 )
+    set( _deimv2_model_default ON )
+  else()
+    set( _deimv2_model_default OFF )
+  endif()
+  option( VIAME_DOWNLOAD_MODELS-DEIMV2
+    "DEIMv2-X COCO seed model for DEIMv2 training" ${_deimv2_model_default} )
+  mark_as_advanced( VIAME_DOWNLOAD_MODELS-DEIMV2 )
+  if( DEFINED VIAME_DEIMV2_MODEL_DEFAULT AND
+      NOT "${VIAME_DEIMV2_MODEL_DEFAULT}" STREQUAL "${_deimv2_model_default}" )
+    set( VIAME_DOWNLOAD_MODELS-DEIMV2 ${_deimv2_model_default} CACHE BOOL
+      "DEIMv2-X COCO seed model for DEIMv2 training" FORCE )
+  endif()
+  set( VIAME_DEIMV2_MODEL_DEFAULT ${_deimv2_model_default} CACHE INTERNAL
+    "Last default of VIAME_DOWNLOAD_MODELS-DEIMV2" )
 
   option( VIAME_BUILD_PYTORCH_FROM_SOURCE      "Build PyTorch from source"     OFF )
   option( VIAME_BUILD_TORCHVISION_FROM_SOURCE  "Build TorchVision from source" ON )
