@@ -1826,16 +1826,30 @@ class BaseTrainDetector:
 # =============================================================================
 
 
+_cleared_stop_files = set()
+
+
 def training_stop_file(train_directory):
     """
     Path of the file that asks a running trainer to stop and keep its model.
 
     Creating it (its content is ignored) is equivalent to one Ctrl+C. A file
     left by an earlier run is removed, so call this before training starts.
+    A "stop_training_supported" file beside it tells front ends that the
+    running trainer honours the request.
     """
     path = os.path.join(str(train_directory), "stop_training")
+    # Cleared once per process, so chained trainers do not drop a real request
+    if path not in _cleared_stop_files:
+        _cleared_stop_files.add(path)
+        try:
+            os.remove(path)
+        except OSError:
+            pass
     try:
-        os.remove(path)
+        os.makedirs(str(train_directory), exist_ok=True)
+        with open(path + "_supported", "w"):
+            pass
     except OSError:
         pass
     return path
@@ -1851,16 +1865,27 @@ def parse_timeout_seconds(value):
 
 
 def rfdetr_stop_callback(timeout_seconds=None, stop_file=None):
+    """The Lightning stop callback, labelled for the RF-DETR trainer."""
+    return lightning_stop_callback(timeout_seconds, stop_file, "RFDETRTrainer")
+
+
+def lightning_stop_callback(timeout_seconds=None, stop_file=None,
+                            label="Trainer", package="pytorch_lightning"):
     """
-    Return a callback that ends RF-DETR training early and cleanly.
+    Return a callback that ends Lightning training early and cleanly.
+
+    package is the Lightning flavour the trainer uses: "pytorch_lightning" or
+    "lightning.pytorch".
 
     Training stops after the current batch once request_stop() is called, the
     stop file exists or the timeout has passed, leaving the checkpoints written
     so far in place. The decision is agreed across DDP ranks first: a rank that
     stopped a batch before the others would leave them waiting on it.
     """
+    import importlib
     import time
-    import pytorch_lightning as pl
+
+    pl = importlib.import_module(package)
 
     class _StopControlCallback(pl.Callback):
         def __init__(self):
@@ -1894,7 +1919,7 @@ def rfdetr_stop_callback(timeout_seconds=None, stop_file=None):
             if not stop:
                 return
             if not self._reported and trainer.is_global_zero:
-                print(f"[RFDETRTrainer] Stopping: {reason or 'requested on another rank'}",
+                print(f"[{label}] Stopping: {reason or 'requested on another rank'}",
                       flush=True)
             self._reported = True
             trainer.should_stop = True

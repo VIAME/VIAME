@@ -23,6 +23,7 @@ from viame.pytorch.utilities import (
     parse_bool,
     register_vital_algorithm,
     TrainingInterruptHandler,
+    training_stop_file,
 )
 
 
@@ -693,6 +694,16 @@ class LitDetTrainer(KWCocoTrainDetector):
                 elif self._pretrained_weights.lower() == 'imagenet':
                     cfg.task.model.weights = None
                     # Keep backbone weights
+
+                # Stops after the current batch once the stop file appears
+                if cfg.get('callbacks') is not None:
+                    cfg.callbacks.viame_stop = {
+                        '_target_':
+                            'viame.pytorch.utilities.lightning_stop_callback',
+                        'stop_file': training_stop_file(self._train_directory),
+                        'label': 'LitDetTrainer',
+                        'package': 'lightning.pytorch',
+                    }
 
                 # Disable logger if tensorboard not enabled
                 if not use_tensorboard:

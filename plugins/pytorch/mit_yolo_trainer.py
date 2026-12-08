@@ -23,7 +23,10 @@ import time
 
 from .kwcoco_train_detector import KWCocoTrainDetector
 from .kwcoco_train_detector import KWCocoTrainDetectorConfig
-from viame.pytorch.utilities import vital_config_update, report_cuda_errors
+from viame.pytorch.utilities import (
+    vital_config_update, report_cuda_errors,
+    lightning_stop_callback, training_stop_file,
+)
 
 import scriptconfig as scfg
 import ubelt as ub
@@ -256,8 +259,24 @@ class MITYoloTrainer(KWCocoTrainDetector):
         with initialize_config_dir(version_base=None, config_dir=str(config_dir)):
             cfg = compose(config_name="config.yaml", overrides=hydra_overrides)
 
-        # Launch training
-        main(cfg)
+        # yolo builds its own Lightning Trainer, so the stop-file callback is
+        # added by wrapping the class it imports for the length of the run.
+        import lightning
+
+        stop_callback = lightning_stop_callback(
+            stop_file=training_stop_file(self._train_directory),
+            label="MITYoloTrainer", package="lightning.pytorch")
+        lightning_trainer = lightning.Trainer
+
+        def trainer_with_stop(*args, **kwargs):
+            kwargs["callbacks"] = list(kwargs.get("callbacks") or []) + [stop_callback]
+            return lightning_trainer(*args, **kwargs)
+
+        lightning.Trainer = trainer_with_stop
+        try:
+            main(cfg)
+        finally:
+            lightning.Trainer = lightning_trainer
 
         output = self._get_output_map()
 

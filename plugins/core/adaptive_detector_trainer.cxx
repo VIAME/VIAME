@@ -1784,6 +1784,13 @@ adaptive_detector_trainer
     }
 
     LOG_INFO( d->m_logger, "Completed training for: " << tc->name );
+
+    // A stop request ends the whole run, not only the trainer it interrupted
+    if( std::ifstream( "deep_training/stop_training" ).good() )
+    {
+      LOG_INFO( d->m_logger, "Stop requested, skipping any remaining trainers" );
+      break;
+    }
   }
 
   LOG_INFO( d->m_logger, "All selected trainers completed." );
