@@ -1826,11 +1826,96 @@ class BaseTrainDetector:
 # =============================================================================
 
 
+def training_stop_file(train_directory):
+    """
+    Path of the file that asks a running trainer to stop and keep its model.
+
+    Creating it (its content is ignored) is equivalent to one Ctrl+C. A file
+    left by an earlier run is removed, so call this before training starts.
+    """
+    path = os.path.join(str(train_directory), "stop_training")
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    return path
+
+
+def parse_timeout_seconds(value):
+    """Seconds of a trainer timeout setting, or None for no limit."""
+    text = str(value).strip().lower()
+    if text in ("", "default", "none"):
+        return None
+    seconds = float(text)
+    return seconds if seconds > 0 else None
+
+
+def rfdetr_stop_callback(timeout_seconds=None, stop_file=None):
+    """
+    Return a callback that ends RF-DETR training early and cleanly.
+
+    Training stops after the current batch once request_stop() is called, the
+    stop file exists or the timeout has passed, leaving the checkpoints written
+    so far in place. The decision is agreed across DDP ranks first: a rank that
+    stopped a batch before the others would leave them waiting on it.
+    """
+    import time
+    import pytorch_lightning as pl
+
+    class _StopControlCallback(pl.Callback):
+        def __init__(self):
+            self._start_time = None
+            self._stop_requested = False
+            self._reported = False
+
+        def request_stop(self):
+            self._stop_requested = True
+
+        def on_train_start(self, trainer, *args, **kwargs):
+            self._start_time = time.monotonic()
+
+        def _wanted(self):
+            if self._stop_requested:
+                return "stop requested"
+            if stop_file and os.path.exists(stop_file):
+                return "stop requested"
+            if (timeout_seconds is not None and self._start_time is not None
+                    and time.monotonic() - self._start_time >= timeout_seconds):
+                return f"timeout reached ({timeout_seconds:.0f}s)"
+            return None
+
+        def _maybe_stop(self, trainer):
+            reason = self._wanted()
+            if getattr(trainer, "world_size", 1) > 1:
+                stop = trainer.strategy.reduce_boolean_decision(
+                    reason is not None, all=False)
+            else:
+                stop = reason is not None
+            if not stop:
+                return
+            if not self._reported and trainer.is_global_zero:
+                print(f"[RFDETRTrainer] Stopping: {reason or 'requested on another rank'}",
+                      flush=True)
+            self._reported = True
+            trainer.should_stop = True
+
+        def on_train_batch_end(self, trainer, *args, **kwargs):
+            self._maybe_stop(trainer)
+
+        def on_train_epoch_end(self, trainer, *args, **kwargs):
+            self._maybe_stop(trainer)
+
+    return _StopControlCallback()
+
+
 class TrainingInterruptHandler:
     """
     Context manager for handling training interruption signals gracefully.
 
-    Captures SIGINT and SIGTERM to allow graceful shutdown of training.
+    Captures SIGINT and SIGTERM to allow graceful shutdown of training. With
+    stop_file set, a file appearing at that path asks for the same shutdown,
+    which is how a front end without signals (Windows, a web worker) stops a
+    run and keeps its model; see training_stop_file().
 
     Example:
         with TrainingInterruptHandler("MyTrainer") as handler:
@@ -1841,13 +1926,14 @@ class TrainingInterruptHandler:
             save_model()
     """
 
-    def __init__(self, trainer_name="Trainer", on_interrupt=None):
+    def __init__(self, trainer_name="Trainer", on_interrupt=None, stop_file=None):
         """
         Initialize the interrupt handler.
 
         Args:
             trainer_name: Name to display in interrupt messages
             on_interrupt: Optional callback to invoke when interrupted
+            stop_file: Optional path; the run is interrupted once it exists
         """
         import signal
         import threading
@@ -1855,6 +1941,9 @@ class TrainingInterruptHandler:
         self.trainer_name = trainer_name
         self.interrupted = False
         self._on_interrupt = on_interrupt
+        self._stop_file = str(stop_file) if stop_file else None
+        self._watcher_done = threading.Event()
+        self._watcher = None
         self._original_sigint = None
         self._original_sigterm = None
         self._signal = signal
@@ -1884,9 +1973,28 @@ class TrainingInterruptHandler:
                 self._signal.SIGTERM, signal_handler
             )
 
+        if self._stop_file:
+            self._watcher_done.clear()
+            self._watcher = self._threading.Thread(
+                target=self._watch_stop_file, daemon=True)
+            self._watcher.start()
+
         return self
 
+    def _watch_stop_file(self):
+        # Polled rather than signalled so it works the same on every platform.
+        while not self._watcher_done.wait(2.0):
+            if self.interrupted or not os.path.exists(self._stop_file):
+                continue
+            print(f"\n[{self.trainer_name}] Stop requested, saving model...",
+                  flush=True)
+            self.interrupted = True
+            if self._on_interrupt is not None:
+                self._on_interrupt()
+            return
+
     def __exit__(self, exc_type, exc_val, exc_tb):
+        self._watcher_done.set()
         if self._threading.current_thread().__class__.__name__ == "_MainThread":
             if self._original_sigint is not None:
                 self._signal.signal(self._signal.SIGINT, self._original_sigint)

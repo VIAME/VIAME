@@ -2297,7 +2297,9 @@ train_applet
 
     for( auto conf : conf_values )
     {
-      if( conf.find( "timeout" ) != std::string::npos )
+      // The trainer's own "timeout" only, not e.g. rf_detr:ddp_timeout
+      if( conf == "timeout" || ( conf.size() > 8 &&
+          conf.compare( conf.size() - 8, 8, ":timeout" ) == 0 ) )
       {
         if( config->get_value< std::string >( conf ) == "default" ||
             !opt_timeout.empty() )

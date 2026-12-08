@@ -237,11 +237,20 @@ def train(params):
 
 
 def best_checkpoint(output_dir):
+    """(path, weights) of the best readable checkpoint, or (None, None)."""
+    import torch
     for name in ("best_stg2.pth", "best_stg1.pth", "last.pth"):
         path = os.path.join(output_dir, name)
-        if os.path.isfile(path):
-            return path
-    return None
+        if not os.path.isfile(path):
+            continue
+        try:
+            state = torch.load(path, map_location="cpu", weights_only=False)
+        except Exception as exc:
+            # A run stopped while it was writing this file leaves it truncated.
+            log(f"Skipping unreadable {name}: {exc}")
+            continue
+        return path, state["ema"]["module"] if "ema" in state else state["model"]
+    return None, None
 
 
 def export(params):
@@ -253,9 +262,11 @@ def export(params):
     from deimv2.core import YAMLConfig
 
     output_dir = params["output_dir"]
-    checkpoint = best_checkpoint(output_dir)
+    checkpoint, weights = best_checkpoint(output_dir)
     if checkpoint is None:
-        raise RuntimeError(f"No DEIMv2 checkpoint in {output_dir}")
+        raise RuntimeError(
+            f"No DEIMv2 checkpoint in {output_dir}: training stopped before "
+            f"its first validation pass.")
     log(f"Exporting {checkpoint}")
 
     config_path = os.path.join(output_dir, "train_config.yml")
@@ -263,8 +274,6 @@ def export(params):
     if "HGNetv2" in cfg.yaml_cfg:
         cfg.yaml_cfg["HGNetv2"]["pretrained"] = False
 
-    state = torch.load(checkpoint, map_location="cpu", weights_only=False)
-    weights = state["ema"]["module"] if "ema" in state else state["model"]
     cfg.model.load_state_dict(weights)
 
     class Deploy(nn.Module):

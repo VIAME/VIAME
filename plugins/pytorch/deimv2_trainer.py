@@ -21,6 +21,8 @@ from viame.pytorch.utilities import (
     register_vital_algorithm,
     TrainingInterruptHandler,
     find_python_interpreter,
+    training_stop_file,
+    parse_timeout_seconds,
 )
 
 VARIANTS = ('atto', 'femto', 'pico', 'n', 's', 'm', 'l', 'x')
@@ -92,6 +94,11 @@ class DEIMv2TrainerConfig(scfg.DataConfig):
     print_interval = scfg.Value(100, help='Iterations between progress lines')
     checkpoint_interval = scfg.Value(5, help='Epochs between numbered checkpoints')
     random_seed = scfg.Value(0, help='Seed of the sampling and augmentation RNGs')
+
+    # Timeout
+    timeout = scfg.Value('1209600', help=(
+        'Max training time in seconds (default=1209600, two weeks). When it '
+        'passes, training is stopped and the best checkpoint so far is exported.'))
 
     categories = []
 
@@ -356,19 +363,37 @@ class DEIMv2Trainer(TrainDetector):
               f"{' '.join(command)}", flush=True)
         proc = subprocess.Popen(command, env=env)
 
+        # Upstream's loop has no stop hook, so a stop request, a stop file or
+        # the timeout ends the processes; the export below then packages the
+        # best checkpoint they had written.
         def stop_child():
             if proc.poll() is None:
                 proc.send_signal(signal.SIGINT)
 
-        with TrainingInterruptHandler("DEIMv2Trainer", on_interrupt=stop_child) as handler:
-            returncode = proc.wait()
+        timeout_seconds = parse_timeout_seconds(self._timeout)
+        stop_file = training_stop_file(self._train_directory)
+        timed_out = False
+        with TrainingInterruptHandler("DEIMv2Trainer", on_interrupt=stop_child,
+                                      stop_file=stop_file) as handler:
+            try:
+                returncode = proc.wait(timeout=timeout_seconds)
+            except subprocess.TimeoutExpired:
+                print(f"[DEIMv2Trainer] Timeout reached ({timeout_seconds:.0f}s); "
+                      f"stopping", flush=True)
+                timed_out = True
+                stop_child()
+            if handler.interrupted or timed_out:
+                try:
+                    returncode = proc.wait(timeout=120)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    returncode = proc.wait()
 
-        if returncode != 0 and not handler.interrupted:
+        if returncode != 0 and not (handler.interrupted or timed_out):
             raise RuntimeError(
                 f"DEIMv2 training exited with code {returncode}. The trainer "
                 f"output above carries the reason; no model was written.")
 
-        # An interrupted run still exports the best checkpoint it reached.
         subprocess.run([python, impl, "export", params_path], env=env, check=True)
 
         output = self._get_output_map(output_dir)
