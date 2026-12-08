@@ -269,6 +269,15 @@ if( WIN32 AND VIAME_BUILD_PYTORCH_FROM_SOURCE )
   # tried later.
   list( APPEND PYTORCH_ENV_VARS "USE_OPENMP=0" )
 
+  # BLAS from fletch's OpenBLAS (headers in include/openblas). Left to
+  # itself torch finds no BLAS on Windows and falls back to Eigen's, at which
+  # a 1024x1024 float matmul took 0.55 s on six threads -- the bulk of why
+  # CPU-only inference and training crawled. The release libopenblas.dll
+  # runs its own Windows thread pool, not OpenMP, so it adds no third OpenMP
+  # runtime to the problem above.
+  list( APPEND PYTORCH_ENV_VARS "BLAS=OpenBLAS" )
+  list( APPEND PYTORCH_ENV_VARS "OpenBLAS_HOME=${VIAME_INSTALL_PREFIX}" )
+
   # Setting this at all is what matters: torch skips its conda-only libuv
   # probe when `libuv_ROOT` is defined, and gloo then resolves uv.lib and
   # uv.dll under it. See the libuv project above for why there is nothing to
