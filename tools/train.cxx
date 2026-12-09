@@ -1817,8 +1817,9 @@ train_applet
       "the installed " + default_train_config + " when neither this, "
       "--detector nor --tracker is given",
       ::cxxopts::value< std::string >()->default_value( "" ), "file" )
-    ( "i,input", "Input directory containing groundtruth",
-      ::cxxopts::value< std::string >()->default_value( "" ), "dir" )
+    ( "i,input", "Input directory containing groundtruth, or a list of data "
+      "folders or videos (as --input-list, with the labels file beside it)",
+      ::cxxopts::value< std::string >()->default_value( "" ), "dir|list" )
     ( "positional", "Training data directory and .conf file, in either "
       "order, given without -i and -c",
       ::cxxopts::value< std::vector< std::string > >(), "input|config" )
@@ -1992,15 +1993,16 @@ train_applet
         target = &opt_config;
         label = "config";
       }
-      else if( does_folder_exist( arg ) )
+      else if( does_folder_exist( arg ) || does_file_exist( arg ) )
       {
         target = &opt_input_dir;
-        label = "input directory";
+        label = "input";
       }
       else
       {
         std::cerr << "Unrecognized argument \"" << arg << "\": expected a "
-                  << "training data directory or a .conf file" << std::endl;
+                  << "training data directory or list, or a .conf file"
+                  << std::endl;
         return EXIT_FAILURE;
       }
 
@@ -2021,6 +2023,24 @@ train_applet
   std::string opt_test_list = cmd_args[ "test-list" ].as< std::string >();
   std::string opt_test_truth = cmd_args[ "test-truth" ].as< std::string >();
   std::string opt_label_file = cmd_args[ "labels" ].as< std::string >();
+
+  // The input may also be a list of data folders or videos instead of a
+  // folder, so a script's input variable can name either: train from it as
+  // --input-list, with the labels file found beside the list
+  if( !opt_input_dir.empty() && opt_input_list.empty() &&
+      !does_folder_exist( opt_input_dir ) && does_file_exist( opt_input_dir ) )
+  {
+    opt_input_list = opt_input_dir;
+    opt_input_dir.clear();
+
+    if( opt_label_file.empty() )
+    {
+      std::string list_dir =
+        kwiversys::SystemTools::GetFilenamePath( opt_input_list );
+      opt_label_file = find_labels_file( list_dir.empty() ? "." : list_dir );
+    }
+  }
+
   std::string opt_validation_dir = cmd_args[ "validation" ].as< std::string >();
   std::string opt_detector = cmd_args[ "detector" ].as< std::string >();
   std::string opt_tracker = cmd_args[ "tracker" ].as< std::string >();

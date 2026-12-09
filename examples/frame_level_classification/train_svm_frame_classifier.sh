@@ -4,10 +4,10 @@
 export VIAME_INSTALL="$(cd "$(dirname ${BASH_SOURCE[0]})" && pwd)/../.."
 
 # Core processing options
-# Training data: a list of folders, each holding images and their
-# groundtruth, plus the category labels to train
-export INPUT_LIST=training_list.txt
-export LABEL_FILE=labels.txt
+# Training data folder: labels.txt plus one subfolder of images and
+# groundtruth per sequence (see README). It can also be a list of such
+# folders or videos, with the labels file beside the list.
+export INPUT_DIRECTORY=training_data
 
 # Setup paths and run command
 source ${VIAME_INSTALL}/setup_viame.sh
@@ -16,6 +16,6 @@ source ${VIAME_INSTALL}/setup_viame.sh
 export KWIVER_DEFAULT_LOG_LEVEL=info
 
 viame train \
-  --input-list ${INPUT_LIST} --labels ${LABEL_FILE} \
+  -i ${INPUT_DIRECTORY} \
   -c ${VIAME_INSTALL}/configs/pipelines/train_frame_classifier_libsvm_svm.conf \
   --threshold 0.0 "$@"

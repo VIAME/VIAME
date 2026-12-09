@@ -4,8 +4,10 @@
 export VIAME_INSTALL="$(cd "$(dirname ${BASH_SOURCE[0]})" && pwd)/../.."
 
 # Core processing options
-export INPUT_LIST=training_list.txt
-export LABEL_FILE=labels.txt
+# Training data folder: labels.txt plus one subfolder of images and
+# groundtruth per sequence (see README). It can also be a list of such
+# folders or videos, with the labels file beside the list.
+export INPUT_DIRECTORY=training_data
 # Seed model: the pack written by training, or an unpacked folder
 if [ -f trained_model.zip ]; then
   export INITIAL_MODEL=trained_model.zip
@@ -23,13 +25,13 @@ export KWIVER_DEFAULT_LOG_LEVEL=info
 
 if [ -f ${INITIAL_MODEL} ]; then
   viame train \
-    --input-list ${INPUT_LIST} --labels ${LABEL_FILE} \
+    -i ${INPUT_DIRECTORY} \
     -c ${VIAME_INSTALL}/configs/pipelines/train_frame_classifier_netharn_efficientnet.conf \
     --init-weights ${INITIAL_MODEL} \
     --threshold 0.0 "$@"
 elif [ -d deep_training ]; then
   viame train \
-    --input-list ${INPUT_LIST} --labels ${LABEL_FILE} \
+    -i ${INPUT_DIRECTORY} \
     -c ${VIAME_INSTALL}/configs/pipelines/train_frame_classifier_netharn_efficientnet.conf \
     --continue \
     --threshold 0.0 "$@"
