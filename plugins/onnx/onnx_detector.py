@@ -38,8 +38,9 @@ def _vital_config_update(cfg, cfg_in):
     return cfg
 
 
-def _image_to_rgb_numpy(image_data, flip=True):
-    """kwiver ImageContainer -> HxWx3 uint8, in the order the model expects.
+def _image_to_rgb_numpy(image_data, flip=True, channels=3):
+    """kwiver ImageContainer -> HxWx3 uint8, in the order the model expects
+    (HxWx4 for a model with ``channels`` = 4, given a four-channel frame).
 
     ``flip`` reverses the channel order (the historical BGR->RGB conversion,
     kept for the DEIM/kwcoco graphs). RF-DETR is RGB and passes flip=False so it
@@ -50,8 +51,8 @@ def _image_to_rgb_numpy(image_data, flip=True):
         arr = np.stack((arr,) * 3, axis=-1)
     elif arr.shape[2] == 1:
         arr = np.stack((arr[:, :, 0],) * 3, axis=-1)
-    elif arr.shape[2] == 4:
-        arr = arr[:, :, :3]
+    elif arr.shape[2] > channels:
+        arr = arr[:, :, :channels]
     if flip and arr.shape[2] == 3:
         arr = arr[:, :, ::-1].copy()
     return arr
@@ -143,7 +144,8 @@ class OnnxDetector(ImageObjectDetector):
         if self._predictor is None:
             raise RuntimeError("OnnxDetector: set_configuration first")
         rgb = _image_to_rgb_numpy(
-            image_data, flip=(self._predictor.channel_order == "bgr"))
+            image_data, flip=(self._predictor.channel_order == "bgr"),
+            channels=self._predictor.channels)
         dets = self._predictor.predict_image(rgb)
         return _to_kwiver_detections(dets, self._predictor)
 

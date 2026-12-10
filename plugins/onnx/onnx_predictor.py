@@ -160,10 +160,12 @@ class OnnxPredictor:
 
             pre = spec.get("preprocess", {})
             self._scale = float(pre.get("scale", 1.0 / 255.0))
+            # 4 for a model that also reads a motion channel after the colour
+            self._channels = int(inp.get("channels", 3))
             self._mean = np.array(pre.get("normalize_mean", [0.0, 0.0, 0.0]),
-                                  dtype=np.float32).reshape(1, 1, 3)
+                                  dtype=np.float32).reshape(1, 1, -1)
             self._std = np.array(pre.get("normalize_std", [1.0, 1.0, 1.0]),
-                                 dtype=np.float32).reshape(1, 1, 3)
+                                 dtype=np.float32).reshape(1, 1, -1)
             # Resize interpolation: DEIM/RT-DETR export against INTER_AREA;
             # RF-DETR's graph was traced against torchvision BILINEAR, so its
             # spec sets "bilinear" to reproduce the torch detector's pixels.
@@ -227,6 +229,10 @@ class OnnxPredictor:
         return getattr(self, "_channel_order", "bgr")
 
     @property
+    def channels(self):
+        return getattr(self, "_channels", 3)
+
+    @property
     def eval_spatial_size(self):
         return (self._eval_h, self._eval_w)
 
@@ -237,8 +243,8 @@ class OnnxPredictor:
         import cv2
         if image_np.ndim == 2:
             image_np = np.repeat(image_np[..., None], 3, axis=-1)
-        elif image_np.shape[2] == 4:
-            image_np = image_np[..., :3]
+        elif image_np.shape[2] > self.channels:
+            image_np = image_np[..., :self.channels]
         interp = {"area": cv2.INTER_AREA, "bilinear": cv2.INTER_LINEAR,
                   "linear": cv2.INTER_LINEAR, "cubic": cv2.INTER_CUBIC,
                   "nearest": cv2.INTER_NEAREST}.get(
@@ -257,15 +263,16 @@ class OnnxPredictor:
         import cv2
         if image_np.ndim == 2:
             image_np = np.repeat(image_np[..., None], 3, axis=-1)
-        elif image_np.shape[2] == 4:
-            image_np = image_np[..., :3]
+        elif image_np.shape[2] > self.channels:
+            image_np = image_np[..., :self.channels]
         src_h, src_w = image_np.shape[:2]
         scale = min(self._eval_h / src_h, self._eval_w / src_w)
         new_h = max(int(round(src_h * scale)), 1)
         new_w = max(int(round(src_w * scale)), 1)
         interp = cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR
         resized = cv2.resize(image_np, (new_w, new_h), interpolation=interp)
-        canvas = np.zeros((self._eval_h, self._eval_w, 3), dtype=image_np.dtype)
+        canvas = np.zeros((self._eval_h, self._eval_w, image_np.shape[2]),
+                          dtype=image_np.dtype)
         pad_y = (self._eval_h - new_h) // 2
         pad_x = (self._eval_w - new_w) // 2
         canvas[pad_y:pad_y + new_h, pad_x:pad_x + new_w] = resized
@@ -279,6 +286,10 @@ class OnnxPredictor:
             h, w = image_np.shape[:2]
             orig_size = (w, h)
         W, H = int(orig_size[0]), int(orig_size[1])
+        if self.channels > 3 and (image_np.ndim < 3 or image_np.shape[2] < self.channels):
+            raise ValueError(
+                f"this model reads {self.channels}-channel frames: run it in the "
+                f"pipeline that adds its motion channel")
         letterbox = None
         if self._resize_mode == "letterbox":
             nchw, letterbox = self._preprocess_letterbox(image_np)
