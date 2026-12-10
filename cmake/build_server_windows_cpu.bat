@@ -218,7 +218,7 @@ ECHO CRITICAL tests to run:
 ECHO.
 
 REM Run the tests with verbose output
-"%INSTALL_DIR_CMAKE%\bin\ctest.exe" -L CRITICAL -C Release --output-on-failure
+"%INSTALL_DIR_CMAKE%\bin\ctest.exe" -L CRITICAL -C Release --output-on-failure --no-tests=error
 SET "VIAME_CRITICAL_TEST_RESULT=!ERRORLEVEL!"
 POPD
 
