@@ -316,9 +316,10 @@ def discover(category: str) -> list[Case]:
     return cases
 
 
-# Frames of an image sequence a CPU-only build runs: the default fish models
-# take minutes per frame without a GPU. Five is the fewest on which the fish
-# trackers still emit tracks (with four they write none).
+# Frames of a fish image sequence a CPU-only build runs: the default fish
+# models take minutes per frame without a GPU. Five is the fewest on which the
+# fish trackers still emit tracks (with four they write none). Other sequences
+# (e.g. the checkerboards) are cheap and their checks count every frame.
 CPU_ONLY_SEQUENCE_FRAMES = 5
 
 
@@ -333,7 +334,8 @@ def run_case(case: Case, runner, env_dir, request):
     if case.skip:
         pytest.skip(case.skip)
     request.getfixturevalue(case.env)
-    if os.environ.get("VIAME_TEST_CPU_ONLY") and case.id.startswith("tracker_"):
+    if (os.environ.get("VIAME_TEST_CPU_ONLY") and case.id.startswith("tracker_")
+            and case.env.startswith("env_fish")):
         _trim_sequence(env_dir)
     if case.setup:
         case.setup(env_dir)
