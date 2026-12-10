@@ -46,6 +46,7 @@
 [submodule "packages/pytorch-libs/rf-detr"]
 	path = packages/pytorch-libs/rf-detr
 	url = https://github.com/VIAME/rf-detr.git
+	branch = viame/main-lite
 [submodule "packages/pytorch-libs/litdet"]
 	path = packages/pytorch-libs/litdet
 	url = https://gitlab.kitware.com/keu-computervision/ml/lightning-hydra-detection.git

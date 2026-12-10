@@ -302,8 +302,7 @@ if( VIAME_ENABLE_PYTHON )
   if( VIAME_ENABLE_PYTHON AND VIAME_ENABLE_PYTORCH )
     if( VIAME_ENABLE_PYTORCH-RF-DETR )
       viame_vendor_fork( rfdetr rfdetr
-        "${CMAKE_SOURCE_DIR}/packages/pytorch-libs/rf-detr" "src/rfdetr"
-        DIFF "${CMAKE_SOURCE_DIR}/packages/patches/rf-detr.patch" )
+        "${CMAKE_SOURCE_DIR}/packages/pytorch-libs/rf-detr" "src/rfdetr" )
     endif()
     if( VIAME_ENABLE_PYTORCH-SAM2 )
       viame_vendor_fork( sam2 sam2

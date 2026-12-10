@@ -35,12 +35,15 @@ main's prefilter; `timed_image_filter` and the SVM trainer's four new keys
 are added to `registry.json`. 29 `pipes.json` entries follow main's
 TreeLink default tracker, `svm_refiner` and `timed_image_filter`.
 `baseline:fork_cv2` was failing before the merge; RF-DETR 1.13 added five
-lazy cv2 imports in `rfdetr/_multiview`. `packages/patches/rf-detr.patch`
-ports them to `viame.utilities.calibration` (new `rodrigues`,
-`rotation_vector` and a Newton `undistort_points`), `viame.utilities.geometry`
-and `viame.video_io.frames`, and moves the multiview tests off cv2;
-`viame_vendor_fork` now applies it to `viame.rfdetr`. Against OpenCV 5.0:
-projection within 6e-13 px, undistortion 1e-15, PnP and the essential pose
+lazy cv2 imports in `rfdetr/_multiview`. They are ported on the fork's
+`viame/main-lite` branch (`8ea35dd4`), which main-lite's submodule now
+tracks: `viame.utilities.calibration` (new `rodrigues`, `rotation_vector`
+and a Newton `undistort_points`), `viame.utilities.geometry` and
+`viame.video_io.frames`, with the multiview tests moved off cv2. A branch
+rather than a patch because VIAME develops this fork; each main merge now
+also merges the fork's `viame/main` into `viame/main-lite` and takes that
+commit for the submodule pointer. Against OpenCV 5.0: projection within
+6e-13 px, undistortion 1e-15, PnP and the essential pose
 more accurate under noise and outliers. `_prediction/streams.py` still
 imports cv2 for live streams.
 
