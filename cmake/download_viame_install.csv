@@ -1,6 +1,6 @@
 # Current VIAME releases: platform (WINDOWS, LINUX or MAC), device (GPU or CPU), version, MD5, then every mirror.
 # cmake/sync_readme_installs.py renders the README's download lists from this file.
-WINDOWS, GPU, v0.23.6, 5266fdc316e7f951fdaaa4aa00596dae, https://drive.google.com/file/d/13M5cKqPleICgRBzBk_ZFk_I9J9a5S9zl/view?usp=sharing, https://data.kitware.com/api/v1/item/6ac91d9bbf27396ed0c8f211/download
-WINDOWS, CPU, v0.21.1, 81ec9a7770c827a6d0b836bcdbbe576e, https://drive.google.com/file/d/1WkFHOdMPkxYrow7Utcyx_RTPdG4EbOan/view?usp=sharing, https://data.kitware.com/api/v1/item/683fbc2bdfcff796fee73cfe/download
-LINUX, GPU, v0.23.6, 12c16a9deca757bb7e29b7dfe6fc1201, https://drive.google.com/file/d/1r2xpV1s54pQLOx76Wa3B2-RS0_GapNWp/view?usp=sharing, https://data.kitware.com/api/v1/item/6ac91fefbf27396ed0c8f215/download
-LINUX, CPU, v0.21.1, 6a6dd0e0c6faece66961cd5e41a237fb, https://drive.google.com/file/d/1U2H-AE6IwGkClmNEDw-GAETtJTDfKUuR/view?usp=sharing, https://data.kitware.com/api/v1/item/683fbc82dfcff796fee73d01/download
+WINDOWS, GPU, v0.23.7, 55cf2ef6abe61376f0b623dcc56a20d8, https://drive.google.com/file/d/1Nzefoid-WGHvZ5Qhl0bBncU8gL6cPA-Y/view?usp=sharing, https://data.kitware.com/api/v1/item/6b1a787111f18c7c091b847f/download
+WINDOWS, CPU, v0.23.7, 2e092bf85835a10b35b55ae8901e87a4, https://drive.google.com/file/d/1SKm79HC5hk6Z_ixzEVmGAejlI02CYGtQ/view?usp=sharing, https://data.kitware.com/api/v1/item/6b1a79ae11f18c7c091b8482/download
+LINUX, GPU, v0.23.7, 2cc98bf557bf73f839f36959ec1d99bf, https://drive.google.com/file/d/1Th97Sn87MkAsIeMmrR_TzJZ1Uvm3Ai23/view?usp=sharing, https://data.kitware.com/api/v1/item/6b1aca3b11f18c7c091b8486/download
+LINUX, CPU, v0.23.7, 033e6a949423d046d27f32daf775ae77, https://drive.google.com/file/d/1H2IOMuY87g3SdDKxp7AtBuJK2JpWHbVW/view?usp=sharing, https://data.kitware.com/api/v1/item/6b1acacf11f18c7c091b8489/download
