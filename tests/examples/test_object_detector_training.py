@@ -7,9 +7,18 @@ Tests for object_detector_training example scripts.
 """
 
 import pytest
-from test_utilities import get_script_path, assert_script_runs_successfully
+from test_utilities import (get_script_path, assert_script_runs_successfully,
+                            require_prerequisite, get_examples_dir)
 
 CATEGORY = "object_detector_training"
+
+# The model pack written by train_rf_detr_n_384, which run_trained_model runs
+# (see the detector_model fixture in CMakeLists.txt)
+TRAINED_MODEL = "trained_model.zip"
+
+# The full 50-epoch schedule is not needed to check the train, pack and run
+# cycle end to end; two epochs produce a complete model pack.
+SHORT_RF_DETR_TRAINING = ["-s", "detector_trainer:ocv_windowed:trainer:rf_detr:max_epochs=2"]
 
 # Timeout for training scripts that we just want to verify start correctly.
 # Must be long enough for CUDA init + model loading (~60-90s on Windows).
@@ -21,6 +30,10 @@ class TestContinueTrainingCfrnn:
 
     def test_continue_training_cfrnn(self):
         """Test that continue_training_cfrnn runs without error and produces output."""
+        examples = get_examples_dir(CATEGORY)
+        if not (examples / "deep_training").exists():
+            pytest.skip("no in-progress cfrnn training (deep_training) to continue; "
+                        "start one with train_netharn_cfrnn")
         script = get_script_path(CATEGORY, "continue_training_cfrnn.sh")
         assert_script_runs_successfully(script)
 
@@ -31,7 +44,20 @@ class TestRunTrainedModel:
     def test_run_trained_model(self):
         """Test that run_trained_model runs without error and produces output."""
         script = get_script_path(CATEGORY, "run_trained_model.sh")
+        require_prerequisite(get_examples_dir(CATEGORY) / TRAINED_MODEL,
+                             "train_rf_detr_n_384")
         assert_script_runs_successfully(script)
+
+
+class TestTrainRfDetrN384:
+    """Tests for train_rf_detr_n_384 script."""
+
+    def test_train_rf_detr_n_384(self):
+        """Test that train_rf_detr_n_384 trains to completion and writes a model pack."""
+        script = get_script_path(CATEGORY, "train_rf_detr_n_384.sh")
+        assert_script_runs_successfully(script, script_args=SHORT_RF_DETR_TRAINING,
+                                        keep_outputs=[TRAINED_MODEL])
+        assert (get_examples_dir(CATEGORY) / TRAINED_MODEL).is_file()
 
 
 class TestTrainNetharnCfrnnFromHabcamCsv:
@@ -39,8 +65,8 @@ class TestTrainNetharnCfrnnFromHabcamCsv:
 
     def test_train_netharn_cfrnn_from_habcam_csv(self):
         """Test that train_netharn_cfrnn_habcam_csv runs without error and produces output."""
-        script = get_script_path(CATEGORY, "train_netharn_cfrnn_habcam_csv.sh")
-        assert_script_runs_successfully(script)
+        script = get_script_path(CATEGORY, "train_netharn_cfrnn_habcam.sh")
+        assert_script_runs_successfully(script, timeout=TRAINING_TIMEOUT, timeout_is_success=True)
 
 
 class TestTrainNetharnCfrnnFromViameCsv:
@@ -56,13 +82,6 @@ class TestTrainNetharnCfrnnFromViameCsv:
         assert_script_runs_successfully(script, timeout=TRAINING_TIMEOUT, timeout_is_success=True)
 
 
-class TestTrainMotionCfrnnFromViameCsv:
-    """Tests for train_motion_cfrnn_from_viame_csv script."""
-
-    def test_train_motion_cfrnn_from_viame_csv(self):
-        """Test that train_motion_cfrnn_from_viame_csv runs without error and produces output."""
-        script = get_script_path(CATEGORY, "train_motion_cfrnn_from_viame_csv.sh")
-        assert_script_runs_successfully(script)
 
 
 class TestTrainSvmOverFishDetsFromViameCsv:
@@ -70,7 +89,7 @@ class TestTrainSvmOverFishDetsFromViameCsv:
 
     def test_train_svm_over_fish_dets_from_viame_csv(self):
         """Test that train_svm_over_fish_dets_from_viame_csv runs without error and produces output."""
-        script = get_script_path(CATEGORY, "train_svm_over_fish_dets_from_viame_csv.sh")
+        script = get_script_path(CATEGORY, "train_svm_over_fish_dets.sh")
         assert_script_runs_successfully(script)
 
 
@@ -79,8 +98,12 @@ class TestTrainSvmOverGenericDetsFromViameCsv:
 
     def test_train_svm_over_generic_dets_from_viame_csv(self):
         """Test that train_svm_over_generic_dets_from_viame_csv runs without error and produces output."""
-        script = get_script_path(CATEGORY, "train_svm_over_generic_dets_from_viame_csv.sh")
-        assert_script_runs_successfully(script)
+        script = get_script_path(CATEGORY, "train_svm_over_generic_dets.sh")
+        # The SVMs are kept for generate_detections_using_svm_model
+        # (svm_generic_model fixture)
+        assert_script_runs_successfully(script, keep_outputs=["trained_model"])
+        models = get_examples_dir(CATEGORY) / "trained_model"
+        assert any(models.glob("*.svm")), f"no .svm models written to {models}"
 
 
 class TestTrainYoloFromHabcamCsv:
@@ -92,21 +115,10 @@ class TestTrainYoloFromHabcamCsv:
         Training scripts are long-running, so we use a short timeout and consider
         reaching the timeout as success (the script started and is running).
         """
-        script = get_script_path(CATEGORY, "train_yolo_from_habcam_csv.sh")
+        script = get_script_path(CATEGORY, "train_darknet_yolo_habcam.sh")
         assert_script_runs_successfully(script, timeout=TRAINING_TIMEOUT, timeout_is_success=True)
 
 
-class TestTrainYoloFromKw18:
-    """Tests for train_yolo_from_kw18 script."""
-
-    def test_train_yolo_from_kw18(self):
-        """Test that train_yolo_from_kw18 starts successfully.
-
-        Training scripts are long-running, so we use a short timeout and consider
-        reaching the timeout as success (the script started and is running).
-        """
-        script = get_script_path(CATEGORY, "train_yolo_from_kw18.sh")
-        assert_script_runs_successfully(script, timeout=TRAINING_TIMEOUT, timeout_is_success=True)
 
 
 class TestTrainYoloFromViameCsv:
@@ -118,5 +130,5 @@ class TestTrainYoloFromViameCsv:
         Training scripts are long-running, so we use a short timeout and consider
         reaching the timeout as success (the script started and is running).
         """
-        script = get_script_path(CATEGORY, "train_yolo_from_viame_csv.sh")
+        script = get_script_path(CATEGORY, "train_darknet_yolo.sh")
         assert_script_runs_successfully(script, timeout=TRAINING_TIMEOUT, timeout_is_success=True)

@@ -5,8 +5,9 @@ message( "Running transformers auxiliary install" )
 # but NOT on torch.distributed.is_available(). VIAME's torch is built without
 # distributed support (no torch._C._distributed_c10d), so these imports hard-fail
 # at import time and surface as misleading transformers lazy-loader errors such as
-# "Could not import module 'AutoBackbone'", which breaks rf-detr / HuggingFace
-# backbone loading. Each guard below is extended to also require
+# "Could not import module 'AutoBackbone'", which breaks HuggingFace backbone
+# loading (and rf-detr's non-windowed DINOv2 backbone, the one rf-detr path that
+# still imports transformers). Each guard below is extended to also require
 # torch.distributed.is_available(). Both patches are idempotent (the matched text
 # no longer exists once patched) and skip cleanly when the file or the target
 # transformers version is not present.

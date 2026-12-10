@@ -21,7 +21,25 @@ import scriptconfig as scfg
 
 from timeit import default_timer as timer
 
-from viame.object_detectors.base import make_track, make_track_state, report_cuda_errors
+from viame.algo import TrackObjects
+from viame.types import Image, ImageContainer
+from viame.types import BoundingBoxD
+from viame.types import DetectedObject, DetectedObjectSet
+from viame.types import ObjectTrackSet
+
+from viame.object_trackers.siammask.siammask.core.config import cfg
+from viame.object_trackers.siammask.siammask.models.model_builder import ModelBuilder
+from viame.object_trackers.siammask.siammask.tracker.tracker_builder import build_tracker
+from viame.object_trackers.siammask.siammask.utils.bbox import get_axis_aligned_bbox
+from viame.object_trackers.siammask.siammask.utils.model_load import load_pretrain
+from viame.object_detectors.base import (
+    get_gpu_device,
+    gpu_list_desc,
+    make_track,
+    make_track_state,
+    parse_gpu_list,
+    report_cuda_errors,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -120,8 +138,13 @@ class SiamMaskTracker(TrackObjects):
         cfg.merge_from_file(self._config.config_file)
 
         # Initialize model
+        # Honour gpu_list, and fall back to the CPU when CUDA is unavailable
+        device, use_gpu = get_gpu_device(self._gpu_list)
+        cfg.CUDA = use_gpu
+
         self._model = ModelBuilder()
-        self._model = load_pretrain(self._model, self._config.model_file).cuda().eval()
+        self._model = load_pretrain(
+            self._model, self._config.model_file, device).to(device).eval()
 
         return True
 

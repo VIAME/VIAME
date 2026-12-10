@@ -171,6 +171,7 @@ set( process_headers
   split_image_process.h
   stabilize_image_process.h
   stack_frames_process.h
+  timed_image_filter_process.h
   warp_detections_process.h
   warp_image_process.h
   )
@@ -185,6 +186,7 @@ set( process_sources
   split_image_process.cxx
   stabilize_image_process.cxx
   stack_frames_process.cxx
+  timed_image_filter_process.cxx
   warp_detections_process.cxx
   warp_image_process.cxx
   )

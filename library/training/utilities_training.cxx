@@ -693,7 +693,8 @@ augment_image_sequence( const std::vector< std::string >& image_files,
                         const std::string& output_directory,
                         const std::string& output_subdir,
                         bool skip_if_exists,
-                        bool preserve_bit_depth )
+                        bool preserve_bit_depth,
+                        const std::string& frame_format )
 {
   std::vector< std::string > output;
 
@@ -735,7 +736,8 @@ augment_image_sequence( const std::vector< std::string >& image_files,
   const double keep_all_rate = 1e9;
 
   output = extract_video_frames( list_file, pipeline_filename, keep_all_rate,
-    output_directory, false, 0, "image_list", output_subdir, preserve_bit_depth );
+    output_directory, false, 0, "image_list", output_subdir, preserve_bit_depth,
+    "", frame_format );
 
   filesystem::remove( list_file );
 

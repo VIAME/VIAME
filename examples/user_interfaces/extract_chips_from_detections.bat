@@ -3,8 +3,11 @@
 REM Location of VIAME install
 SET VIAME_INSTALL=.\..\..
 
-REM Processing options
-SET INPUT=videos
+REM Processing options. INPUT can be a folder of videos or of image
+REM sequence folders, with viame_csv annotations alongside each video or
+REM in each sequence folder. The default points at sample data shipped
+REM with VIAME (one folder of images plus annotations per sequence).
+SET INPUT=..\object_detector_training\training_data_mouss
 SET OUTPUT=output
 SET PIPELINE=pipelines\filter_extract_chips.pipe
 

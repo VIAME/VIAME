@@ -292,6 +292,28 @@ viame train --input-list images.txt --input-truth annotations.csv \
     --normalize-16bit --threshold 0.0
 ```
 
+### DEIMv2
+
+Single-frame DETR-style detector with a DINOv3 backbone (sizes s, m, l, x) or an HGNetv2 backbone (atto, femto, pico, n), available when VIAME is built with `VIAME_ENABLE_PYTORCH-DEIMV2`. Training runs the upstream solver in a child process, one per GPU, and exports the best checkpoint as an ONNX package, so the generated `detector.pipe` uses the `onnx` detector and needs no PyTorch at run time. Frames are resized to a square input without keeping their aspect.
+
+Pretrained weights: the configurations fine-tune from the COCO-pretrained DEIMv2-X weights. The build downloads them into `configs/pipelines/models/` when `VIAME_DOWNLOAD_MODELS-DEIMV2` is on (the default once `VIAME_ENABLE_PYTORCH-DEIMV2` is on). Nothing is downloaded at train time, so for another size put its file where `deimv2:seed_model` points; an upstream `.pth` checkpoint, a Hugging Face `.safetensors` release (https://huggingface.co/Intellindust) or the `trained_detector.pth` of an earlier run are all accepted.
+
+Training:
+
+```bash
+viame train -i training_data -c train_detector_deimv2_x_1024.conf
+viame train -i training_data -c train_detector_deimv2_x_1280.conf
+```
+
+Useful settings, under `detector_trainer:ocv_windowed:trainer:deimv2`:
+
+- `variant`, `resolution` -- model size and square input side (a multiple of 32).
+- `max_epochs`, `no_aug_epochs` -- epochs with augmentation, then epochs without it restarted from the best checkpoint so far; the better of the two stages is exported.
+- `batch_size`, `gpu_count` -- total frames per step over all GPUs, and how many GPUs to use (-1 for every visible one).
+- `learning_rate`, `backbone_learning_rate` -- empty keeps the variant's own.
+
+The submodule is pinned to the last upstream commit under the Apache 2.0 license; later upstream commits are licensed for non-commercial use only.
+
 ### MIT-YOLO v9
 
 Modern YOLO variant using the YOLOv9-c architecture at 640x640 resolution. Offers fast training and inference with competitive accuracy. A good choice when training data is moderate (200+ annotations) and fast inference is important.

@@ -45,10 +45,14 @@ and labels.txt contains a list of output categories (one per line) for
 the trained detection model. "labels.txt" can also contain any alternative
 names in the groundtruth which map back to the same output category label.
 For example, see training_data/labels.txt for the corresponding groundtruth
-file in training_data/seq1. The "labels.txt" file allows the user to selectively
+file in training_data/small_example_image_set1. The "labels.txt" file allows the user to selectively
 train models for certain sub-categories or super-categories of object by specifying
 only the categories of interest to train a model for, and any synonyms for the
 same category on the same line.
+
+The example scripts train on the training_data folder by default. Their
+INPUT_DIRECTORY can instead name a list of data folders or videos (one per
+line), with a labels.txt beside the list.
 
 
 .. dive-crosslink

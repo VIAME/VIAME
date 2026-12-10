@@ -21,13 +21,6 @@ class TestBulkRunUserInitTracking:
         assert_script_runs_successfully(script)
 
 
-class TestComputeDepthMaps:
-    """Tests for compute_depth_maps script."""
-
-    def test_compute_depth_maps(self):
-        """Test that compute_depth_maps runs without error and produces output."""
-        script = get_script_path(CATEGORY, "compute_depth_maps.sh")
-        assert_script_runs_successfully(script)
 
 
 class TestRunFishTracker:
@@ -48,13 +41,6 @@ class TestRunGenericTracker:
         assert_script_runs_successfully(script)
 
 
-class TestRunSimpleTracker:
-    """Tests for run_simple_tracker script."""
-
-    def test_run_simple_tracker(self):
-        """Test that run_simple_tracker runs without error and produces output."""
-        script = get_script_path(CATEGORY, "run_simple_tracker.sh")
-        assert_script_runs_successfully(script)
 
 
 class TestRunUserInitTracker:

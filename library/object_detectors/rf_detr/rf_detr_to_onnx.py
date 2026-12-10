@@ -69,9 +69,8 @@ def build_rfdetr_model(weight_fpath, device='cpu', resolution_override=0):
     if any(k.startswith('keypoint_head.') for k in sd):
         raise RuntimeError(
             f"{weight_fpath} was trained with VIAME's earlier RF-DETR keypoint "
-            "head, which this RF-DETR release replaces with its own pose head. "
-            "Retrain the model, or export it with the rf-detr branch "
-            "viame/main-v1.7-backup.")
+            "head, which ONNX export does not support. Run it with the rf_detr "
+            "detector, or retrain it on the current pose head.")
 
     model_size = (arch['model_size'] or str(args.get('model_size', 'large'))).lower()
     segmentation = (arch['segmentation'] if arch['segmentation'] is not None

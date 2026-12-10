@@ -237,12 +237,25 @@ def get_real_gpu_index( n ):
     raise IndexError('Only {} visible GPUs; you asked for number {}!'
                      .format( len( cvd_parsed ), n) )
 
+PIPELINE_FRAME_RATE = "VIAME_PIPELINE_FRAME_RATE"
+
+def pipeline_frame_rate( cmd ):
+  """Return the downsampler rate set on a pipeline command line, or None"""
+  rate = None
+  for arg in cmd:
+    key, _, value = str( arg ).partition( '=' )
+    if key.endswith( 'downsampler:target_frame_rate' ) and value:
+      rate = value
+  return rate
+
 def execute_command( cmd, stdout=None, stderr=None, gpu=None ):
-  if gpu is None:
-    env = None
-  else:
-    env = dict( os.environ )
+  env = dict( os.environ )
+  if gpu is not None:
     env[ CUDA_VISIBLE_DEVICES ] = get_real_gpu_index( gpu )
+  # Algorithms with settings in seconds read the processing rate from here
+  rate = pipeline_frame_rate( cmd )
+  if rate:
+    env[ PIPELINE_FRAME_RATE ] = rate
   return subprocess.call( cmd, stdout=stdout, stderr=stderr, env=env )
 
 def get_script_path():
@@ -447,14 +460,14 @@ def make_filelist_for_dir( input_dir, output_dir, output_name ):
   output_file = os.path.join( output_dir, output_name + image_list_ext )
   fout = open( output_file, "w" )
   for f in files[top_ext]:
-    fout.write( os.path.abspath( f + lb1 ) )
+    fout.write( os.path.abspath( f ) + "\n" )
   fout.close()
   return output_file
 
 def make_filelist_for_image( image_file, output_dir, output_name ):
   output_file = os.path.join( output_dir, output_name + image_list_ext )
   with open( output_file, "w" ) as fout:
-    fout.write( os.path.abspath( image_file ) + lb1 )
+    fout.write( os.path.abspath( image_file ) + "\n" )
   return output_file
 
 # Other helpers
@@ -1328,7 +1341,8 @@ if __name__ == "__main__" :
       prompt_user = ( not args.no_reset_prompt and call_pipeline )
       create_dir( args.output_directory, logging=False, recreate=recreate_dir, prompt=prompt_user )
 
-    if len( args.log_directory ) > 0:
+    # "PIPE" means print the logs rather than write them; no folder for it
+    if len( args.log_directory ) > 0 and args.log_directory != "PIPE":
       create_dir( os.path.join( args.output_directory, args.log_directory ),
                   logging=False )
 

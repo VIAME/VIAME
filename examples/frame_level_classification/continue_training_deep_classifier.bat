@@ -4,6 +4,9 @@ REM Path to VIAME installation
 SET VIAME_INSTALL=.\..\..
 
 REM Processing options
+REM Training data folder: labels.txt plus one subfolder of images and
+REM groundtruth per sequence (see README). It can also be a list of such
+REM folders or videos, with the labels file beside the list.
 SET INPUT_DIRECTORY=training_data
 REM Seed model: the pack written by training, or an unpacked folder
 IF EXIST "trained_model.zip" (
@@ -28,14 +31,14 @@ IF EXIST "%INITIAL_MODEL%" (
     -i "%INPUT_DIRECTORY%" ^
     -c "%VIAME_INSTALL%\configs\pipelines\train_frame_classifier_netharn_efficientnet.conf" ^
     --init-weights "%INITIAL_MODEL%" ^
-    --threshold 0.0
+    --threshold 0.0 %*
 ) ELSE (
   IF EXIST "deep_training" (
     viame.exe train ^
       -i "%INPUT_DIRECTORY%" ^
       -c "%VIAME_INSTALL%\configs\pipelines\train_frame_classifier_netharn_efficientnet.conf" ^
       --continue ^
-      --threshold 0.0
+      --threshold 0.0 %*
   ) ELSE (
     ECHO Initial seed model or in progress training folder does not exist, exiting
   )

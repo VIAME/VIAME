@@ -3,8 +3,10 @@
 REM Path to VIAME installation
 SET VIAME_INSTALL=.\..\..
 
-REM Processing options
-SET INPUT=insert_here
+REM Processing options. INPUT is a folder of image sequences (or of
+REM left/right camera subfolders); a mosaic is built for each sequence. The
+REM default points at a short image sequence shipped with VIAME.
+SET INPUT=..\example_imagery\mouss_example_image_set1
 SET OUTPUT=output
 
 REM Extra resource utilization options

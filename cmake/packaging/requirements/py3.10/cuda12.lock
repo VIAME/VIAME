@@ -603,7 +603,7 @@ torch==2.12.0+cu126
     #   torchvision
     #   ultralytics
     #   ultralytics-thop
-torch-hungarian==0.1.0rc0
+torch-hungarian==0.1.0
     # via -r base.in
 torchmetrics==1.8.2
     # via

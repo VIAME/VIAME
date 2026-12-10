@@ -18,6 +18,7 @@ set( public_headers
   file_system.h
   get_paths.h
   regex.h
+  run_command.h
   source_location.h
   streamable.h
   string.h
@@ -44,6 +45,7 @@ set( sources
   file_system.cxx
   get_paths.cxx
   regex.cxx
+  run_command.cxx
   demangle.cxx
   source_location.cxx
 

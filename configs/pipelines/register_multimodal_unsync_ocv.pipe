@@ -90,6 +90,10 @@ process fused_writer
   :: image_writer
   :image_writer:type                                    core
 
+  # The fused image has the optical channels plus the warped thermal channel,
+  # which JPEG cannot hold, so keep the optical file name but write a TIFF.
+  :file_name_template                                   .tif
+
 connect from align_images.optical_file_name
         to   fused_writer.image_file_name
 connect from fused_merger.image

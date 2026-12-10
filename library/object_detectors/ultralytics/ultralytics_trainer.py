@@ -17,6 +17,7 @@ from viame.object_detectors.base import (
     parse_bool,
     register_vital_algorithm,
     TrainingInterruptHandler,
+    training_stop_file,
 )
 
 
@@ -501,7 +502,15 @@ class UltralyticsTrainer(TrainDetector):
         run_name = self._identifier
 
         # Signal handler for graceful interruption
-        with TrainingInterruptHandler("UltralyticsTrainer") as handler:
+        stop_file = training_stop_file(self._train_directory)
+        with TrainingInterruptHandler(
+                "UltralyticsTrainer", stop_file=stop_file) as handler:
+            # Ends the run after the current batch once a stop is requested
+            def stop_if_interrupted(trainer):
+                if handler.interrupted:
+                    raise KeyboardInterrupt
+
+            model.add_callback("on_train_batch_end", stop_if_interrupted)
             try:
                 model.train(
                     data=str(self._data_yaml_path),

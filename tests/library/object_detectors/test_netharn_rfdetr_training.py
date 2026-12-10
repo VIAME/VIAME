@@ -89,6 +89,11 @@ def test_accumulation_matches_single_batch(steps):
     assert parameter.item() == pytest.approx(1.6)
 
 
+def _stop_file(train_directory):
+    """Stand-in for utilities.training_stop_file, which update_model calls."""
+    return os.path.join(str(train_directory), "stop_training")
+
+
 @pytest.mark.parametrize('arch, normalization, clipping', [
     ('rfdetr_large', 'imagenet', '0.1'),
     ('rf_detr_large', 'imagenet', '0.1'),
@@ -105,6 +110,7 @@ def test_launcher_training_settings(arch, normalization, clipping):
         'TrainDetector': object, 'os': os,
         'subprocess': SimpleNamespace(Popen=popen),
         'threading': SimpleNamespace(current_thread=lambda: SimpleNamespace()),
+        'training_stop_file': _stop_file,
     }
     init = load_method('netharn_trainer.py', '__init__', namespace)
     is_detr = load_method('netharn_trainer.py', '_is_detr_arch', namespace)
@@ -294,7 +300,8 @@ def test_launcher_native_seed_and_keypoints(tmp_path):
     # than tripped over.
     popen = Mock(return_value=SimpleNamespace(wait=lambda: 0))
     namespace = {'TrainDetector': object, 'os': os, 'subprocess': SimpleNamespace(Popen=popen),
-                 'threading': SimpleNamespace(current_thread=lambda: SimpleNamespace())}
+                 'threading': SimpleNamespace(current_thread=lambda: SimpleNamespace()),
+                 'training_stop_file': _stop_file}
     init = load_method('netharn_trainer.py', '__init__', namespace)
     update = load_method('netharn_trainer.py', 'update_model', namespace)
     trainer = SimpleNamespace()
@@ -369,8 +376,12 @@ def test_keypoint_run_rejects_missing_or_wrong_names():
 @pytest.mark.parametrize('lightning', [False, True])
 def test_real_native_checkpoint_keeps_head_and_query_weights(native_config, monkeypatch, tmp_path, lightning):
     from viame.rfdetr.models import weights
+    from viame.rfdetr.assets import model_weights as assets
     monkeypatch.setattr(weights, 'download_pretrain_weights', lambda *a, **kw: None)
     monkeypatch.setattr(weights, 'validate_pretrain_weights', lambda *a, **kw: True)
+    monkeypatch.setattr(assets, 'get_model_cache_dir', lambda: str(tmp_path))
+    # Not a published checkpoint, so no checksum-backed layout is known for it.
+    monkeypatch.setattr(weights, 'ModelWeights', SimpleNamespace(from_filename=lambda name: None))
     model = torch.nn.Module()
     model.class_embed = torch.nn.Linear(4, 2)
     model.query_feat = torch.nn.Embedding(200, 4)
@@ -413,6 +424,8 @@ def synthetic_batch(height, width, masks, keypoints):
     items = []
     for count in (2, 0):
         tlbr = torch.tensor([[10., 20., 110., 90.], [60., 40., 200., 180.]])[:count]
+        tlbr[:, 0::2] = tlbr[:, 0::2].clamp(max=width)
+        tlbr[:, 1::2] = tlbr[:, 1::2].clamp(max=height)
         label = {'tlbr': tlbr, 'class_idxs': torch.tensor([0, 1])[:count], 'weight': torch.ones(count)}
         if masks:
             label['class_masks'] = torch.zeros(count, height, width, dtype=torch.uint8)
@@ -431,6 +444,13 @@ def synthetic_batch(height, width, masks, keypoints):
     return data_containers.container_collate(items, num_devices=1)
 
 
+# Below Nano's default 312 px, and divisible by both backbones' strides (32 for
+# detection, 24 for segmentation): these run on the CPU, where a torch without
+# MKL spends most of each step in matrix multiplies, and the default size took
+# several minutes per combination.
+WRAPPER_RESOLUTION = 192
+
+
 @pytest.mark.parametrize('masks, names', [
     (False, None), (True, None), (True, 'Head, Tail'), (False, 'head,tail'),
 ])
@@ -438,7 +458,9 @@ def test_wrapper_trains_and_decodes_each_head_combination(rf_detr_models, masks,
     torch.manual_seed(0)
     model = rf_detr_models.RFDETR_Detector(
         ['fish', 'crab'], model_variant='nano', weight_path=False,
-        segmentation_head=masks, keypoint_names=names)
+        segmentation_head=masks, keypoint_names=names,
+        resolution=WRAPPER_RESOLUTION)
+    assert model.resolution == WRAPPER_RESOLUTION
     size = model.resolution
     batch = synthetic_batch(size, size, masks, bool(names))
     expected = {'loss_ce', 'loss_bbox', 'loss_giou'}
@@ -492,7 +514,7 @@ def test_wrapper_state_dict_compatibility(rf_detr_models):
     earlier = dict(older)
     earlier['model.keypoint_head.coord_embed.layers.0.weight'] = torch.zeros(1)
     for target, weights in ((model, earlier), (mounted, {'module.' + k: v for k, v in earlier.items()})):
-        with pytest.raises(RuntimeError, match='earlier RF-DETR keypoint head.*viame/main-v1.7-backup'):
+        with pytest.raises(RuntimeError, match='earlier RF-DETR keypoint head.*rf_detr detector'):
             target.load_state_dict(weights)
 
 
@@ -538,7 +560,7 @@ def test_onnx_exporter_rebuilds_checkpoints(onnx_exporter, tmp_path):
 
     state['keypoint_head.coord_embed.layers.0.weight'] = torch.zeros(1)
     torch.save({'model': state, 'args': args}, path)
-    with pytest.raises(RuntimeError, match='earlier RF-DETR keypoint head.*viame/main-v1.7-backup'):
+    with pytest.raises(RuntimeError, match='earlier RF-DETR keypoint head.*rf_detr detector'):
         onnx_exporter.build_rfdetr_model(str(path))
 
 

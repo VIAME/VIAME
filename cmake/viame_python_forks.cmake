@@ -99,6 +99,9 @@ _viame_fork( foundation-stereo "VIAME_ENABLE_PYTORCH-STEREO"
 _viame_fork( detectron2  "VIAME_ENABLE_PYTORCH-DETECTRON2"  "${_pl}/detectron2" )
 _viame_fork( litdet      "VIAME_ENABLE_PYTORCH-LITDET"      "${_pl}/litdet" )
 _viame_fork( dino3       "VIAME_ENABLE_PYTORCH-DINO3"       "${_pl}/dino3" )
+# Upstream ships no packaging; the patch's setup.py installs its "engine"
+# package as "deimv2", with the model configurations as deimv2.configs
+_viame_fork( deimv2      "VIAME_ENABLE_PYTORCH-DEIMV2"      "${_pl}/deimv2" )
 _viame_fork( darknet-to-pytorch-onnx
              "VIAME_ENABLE_ONNX AND VIAME_ENABLE_DARKNET"
              "${_pl}/darknet-to-pytorch-onnx" )
@@ -116,17 +119,21 @@ _viame_fork( roi-align   "VIAME_ENABLE_PYTORCH-MDNET"
 # what runs inference, this is a headers-and-.so set mmdeploy's export
 # tooling compiles against.
 #
+# The upstream release archives are gone (github.com/microsoft/onnxruntime
+# returns 404 as of 2026-11), so this takes the identical 1.12.1 build from
+# its NuGet package and lays it out like the old archive, include/ and lib/.
+#
 # It was `add_project_onnx.cmake`, an `ExternalProject_Add` whose whole body
 # was a URL and a copy.
 if( "mmdeploy" IN_LIST _viame_forks )
+  set( _ort_version 1.12.1 )
+  set( _ort_url "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${_ort_version}/microsoft.ml.onnxruntime.${_ort_version}.nupkg" )
+  set( _ort_md5 "be6b1b7b9cb380fa470548d2960d0f6f" )
+
   if( UNIX )
-    set( _ort_url "https://github.com/microsoft/onnxruntime/releases/download/v1.12.1/onnxruntime-linux-x64-1.12.1.tgz" )
-    set( _ort_md5 "31f1cc5d934682459aaa2abb2b7ebc0f" )
+    set( _ort_rid linux-x64 )
   elseif( WIN32 )
-    set( _ort_url "https://github.com/microsoft/onnxruntime/releases/download/v1.12.1/onnxruntime-win-x64-1.12.1.zip" )
-    # Not pinned: the reference machine is Linux and a checksum nobody has
-    # verified is worse than none, because it looks like it was.
-    set( _ort_md5 "" )
+    set( _ort_rid win-x64 )
   else()
     message( FATAL_ERROR
       "mmdeploy needs the onnxruntime C++ libraries and there is no build of "
@@ -137,14 +144,36 @@ if( "mmdeploy" IN_LIST _viame_forks )
     "${VIAME_BUILD_INSTALL_PREFIX}/${python_site_packages}/onnxruntime/onnxruntimelibs" )
   set( _ort_stamp "${_viame_forks_dir}/onnxruntimelibs.stamp" )
 
+  # The package ships only libonnxruntime.so, but its SONAME is
+  # libonnxruntime.so.<version>, so anything linked against it (mmdeploy's
+  # libmmdeploy_onnxruntime_ops.so) needs that file at runtime. Recreate the
+  # old archive's versioned file and unversioned symlink, clearing both first
+  # so a re-run does not copy through the symlink.
+  set( _ort_soname_cmd )
+  if( UNIX )
+    set( _ort_so "${_ort_dir}/lib/libonnxruntime.so" )
+    set( _ort_soname_cmd
+      COMMAND "${CMAKE_COMMAND}" -E rename
+              "${_ort_so}" "${_ort_so}.${_ort_version}"
+      COMMAND "${CMAKE_COMMAND}" -E create_symlink
+              "libonnxruntime.so.${_ort_version}" "${_ort_so}" )
+    set( _ort_clear_cmd COMMAND "${CMAKE_COMMAND}" -E rm -f
+              "${_ort_so}" "${_ort_so}.${_ort_version}" )
+  else()
+    set( _ort_clear_cmd )
+  endif()
+
   add_custom_command(
     OUTPUT  "${_ort_stamp}"
+    ${_ort_clear_cmd}
     COMMAND "${CMAKE_COMMAND}"
             -DURL=${_ort_url}
             -DEXPECTED_MD5=${_ort_md5}
             -DDESTINATION=${_ort_dir}
             -DDOWNLOAD_DIR=${_viame_forks_dir}/onnxruntimelibs-download
+            "-DLAYOUT=build/native/include=include|runtimes/${_ort_rid}/native=lib"
             -P "${VIAME_CMAKE_DIR}/viame_fetch_archive.cmake"
+    ${_ort_soname_cmd}
     COMMAND "${CMAKE_COMMAND}" -E touch "${_ort_stamp}"
     COMMENT "Fetching the onnxruntime C++ libraries for mmdeploy"
     VERBATIM

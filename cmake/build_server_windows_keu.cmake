@@ -30,6 +30,9 @@ include(CTestUseLaunchers)
 # Include helper for building OPTIONS from cmake presets
 include(${CMAKE_CURRENT_LIST_DIR}/build_common_functions.cmake)
 
+# CUDA 12.8 cudafe++ crashes on MSVC 14.51+ headers
+viame_pin_msvc_toolset(14.50)
+
 # Include base cmake preset files
 include_cmake_preset(windows-gpu)
 

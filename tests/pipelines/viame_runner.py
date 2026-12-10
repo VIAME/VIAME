@@ -7,7 +7,9 @@ from functools import cached_property
 
 from viame_env import find_viame_install, get_sourced_env
 
-PIPELINE_TIMEOUT = 900
+# Stay under the ctest TIMEOUT (exported as VIAME_TEST_TIMEOUT) so a slow run
+# fails here, with the pipeline's output, rather than being killed by ctest
+PIPELINE_TIMEOUT = max(60, int(os.environ.get("VIAME_TEST_TIMEOUT", "960")) - 60)
 
 
 class ViameRunner:
@@ -63,6 +65,17 @@ def _terminate_group(proc, grace: float = 10.0):
     doubles as the group id. SIGTERM first, so a pipeline gets the chance to
     close its outputs, then SIGKILL for anything still standing.
     """
+    if os.name == "nt":
+        # No process groups or killpg on Windows; taskkill /T takes the tree
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            proc.communicate(timeout=grace)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
+        return
+
     try:
         pgid = os.getpgid(proc.pid)
     except ProcessLookupError:

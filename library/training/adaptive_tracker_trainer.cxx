@@ -1859,6 +1859,13 @@ adaptive_tracker_trainer
 
       completed++;
       LOG_INFO( d->m_logger, "Completed tracker trainer: " << tc.name );
+
+      // A stop request ends the whole run, not only the trainer it interrupted
+      if( std::ifstream( "deep_training/stop_training" ).good() )
+      {
+        LOG_INFO( d->m_logger, "Stop requested, skipping any remaining trainers" );
+        break;
+      }
     }
     catch( const std::exception& e )
     {

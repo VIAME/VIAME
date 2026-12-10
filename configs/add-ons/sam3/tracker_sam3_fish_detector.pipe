@@ -24,6 +24,12 @@ include common_default_input_with_downsampler.pipe
 
 include common_fish_detector_motion_fusion.pipe
 
+# Frame rate for the motion windows, which are given in seconds
+connect from downsampler.frame_rate
+        to   motion_filter1.frame_rate
+connect from downsampler.frame_rate
+        to   motion_filter2.frame_rate
+
 connect from downsampler.output_1
         to   detector_input.image
 

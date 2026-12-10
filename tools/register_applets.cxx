@@ -132,6 +132,18 @@ register_script_tool( viame::applet_registrar& reg )
 }
 
 // ----------------------------------------------------------------------------
+/// Register a script applet that leaves a process running after it returns.
+template < typename applet_t >
+static void
+register_background_script_tool( viame::applet_registrar& reg )
+{
+  reg.register_tool< applet_t >()
+    ->add_attribute( SKIP_PLUGIN_PRELOAD, "true" )
+    .add_attribute( FORWARDS_HELP, "true" )
+    .add_attribute( OUTLIVES_RUNNER, "true" );
+}
+
+// ----------------------------------------------------------------------------
 extern "C"
 VIAME_TOOLS_APPLETS_EXPORT
 void
@@ -168,7 +180,7 @@ register_factories( viame::registry& vpm )
   register_script_tool< plot_applet >( reg );
   register_script_tool< metadata_applet >( reg );
   register_script_tool< ensemble_applet >( reg );
-  register_script_tool< monitor_applet >( reg );
+  register_background_script_tool< monitor_applet >( reg );
 
 #ifdef VIAME_TOOLS_HAVE_IMAGE_PROCESSING
   register_script_tool< calibrate_applet >( reg );

@@ -24,18 +24,20 @@ process detector_input
   endblock
 
 process motion_filter1
-  :: image_filter
+  :: timed_image_filter
   :filter:type                                 average_frames
+  :window_seconds                              1.0
 
   block filter:average_frames
     :type                                      window
-    :window_size                               5
     :round                                     false
     :output_variance                           true
   endblock
 
 connect from detector_input.image
         to   motion_filter1.image
+connect from downsampler.frame_rate
+        to   motion_filter1.frame_rate
 
 process float_to_byte1
   :: image_filter
@@ -50,18 +52,20 @@ connect from motion_filter1.image
         to   float_to_byte1.image
 
 process motion_filter2
-  :: image_filter
+  :: timed_image_filter
   :filter:type                                 average_frames
+  :window_seconds                              6.0
 
   block filter:average_frames
     :type                                      window
-    :window_size                               30
     :round                                     false
     :output_variance                           true
   endblock
 
 connect from detector_input.image
         to   motion_filter2.image
+connect from downsampler.frame_rate
+        to   motion_filter2.frame_rate
 
 process float_to_byte2
   :: image_filter

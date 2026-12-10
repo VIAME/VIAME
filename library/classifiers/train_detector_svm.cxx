@@ -12,7 +12,11 @@
 #include <viame/algorithm_framework/viame_compiler_config.h>
 #include <viame/algorithm_framework/logger/logger.h>
 #include <viame/algorithm_framework/algo/detected_object_set_output.h>
+#include <viame/algorithm_framework/algo/algorithm.txx>
 #include <viame/algorithm_framework/exceptions.h>
+#include <viame/algorithm_framework/util/run_command.h>
+#include <viame/core_types/category_hierarchy.h>
+#include <viame/core_types/detected_object_set.h>
 
 #include <filesystem>
 
@@ -25,7 +29,9 @@
 #include <fstream>
 #include <iostream>
 #include <queue>
+#include <cstdlib>
 #include <random>
+#include <set>
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
@@ -76,6 +82,15 @@ public:
   std::string distance_metric;
   int random_seed;
 
+  // Descriptors computed from the training data (see compute_training_index)
+  std::string mode;
+  bool gt_frames_only;
+  std::string ingest_pipeline;
+  std::string ingest_directory;
+
+  // Descriptor files to load; descriptor_index_file unless computed
+  std::vector< std::string > m_descriptor_files;
+
   // LSH/ITQ configuration
   std::string nn_index_type;
   std::string lsh_model_dir;
@@ -105,6 +120,8 @@ public:
 
   // Helper functions
   void load_descriptor_index();
+  void load_descriptor_file( const std::string& path );
+  void compute_training_index();
   std::unordered_set< std::string > load_uid_file( const std::string& filepath );
   void train_svm_model(
     const std::string& category,
@@ -185,34 +202,222 @@ train_detector_svm::priv
     return;
   }
 
-  std::ifstream file( descriptor_index_file );
+  if( m_descriptor_files.empty() )
+  {
+    m_descriptor_files.push_back( descriptor_index_file );
+  }
+
+  for( const auto& path : m_descriptor_files )
+  {
+    load_descriptor_file( path );
+  }
+
+  LOG_INFO( m_logger, "Loaded " << m_descriptor_index.size() << " descriptors from index" );
+  m_index_loaded = true;
+}
+
+
+
+
+// -----------------------------------------------------------------------------
+/// Compute descriptors and per-category label files from the training data.
+///
+/// Writes the training images, their annotations and the category list to
+/// ingest_directory, runs ingest_pipeline over them with `viame run` (whose
+/// write_descriptor_ids stage labels each descriptor by its overlap with the
+/// annotations), and points the loader and label_folder at the results.
+void
+train_detector_svm::priv
+::compute_training_index()
+{
+  const fs::path work = fs::absolute( ingest_directory );
+  const fs::path database = work / "database";
+  fs::remove_all( work );
+  fs::create_directories( database );
+
+  const fs::path list_file = work / "train_list.txt";
+  const fs::path gt_file = work / "train_dets.csv";
+  const fs::path label_file = work / "labels.txt";
+
+  // Image list and annotations. The annotations are keyed by file name, as
+  // the ingest pipeline's detection reader matches them to frames.
+  {
+    std::ofstream list( list_file );
+    auto writer = kv::create_algorithm< kv::algo::detected_object_set_output >(
+      "viame_csv" );
+    if( !writer )
+    {
+      VITAL_THROW( kv::invalid_data, "no viame_csv detection writer available" );
+    }
+    writer->open( gt_file.string() );
+    for( size_t i = 0; i < m_train_image_names.size(); ++i )
+    {
+      const fs::path image = fs::absolute( m_train_image_names[i] );
+      list << image.string() << "\n";
+      auto dets = ( i < m_train_groundtruth.size() && m_train_groundtruth[i] )
+        ? m_train_groundtruth[i]
+        : std::make_shared< kv::detected_object_set >();
+      writer->write_set( dets, image.filename().string() );
+    }
+    writer->complete();
+  }
+
+  // Category list: the hierarchy's classes, else every class annotated
+  {
+    std::set< std::string > names;
+    if( m_categories )
+    {
+      for( const auto& name : m_categories->all_class_names() )
+      {
+        names.insert( name );
+      }
+    }
+    if( names.empty() )
+    {
+      for( const auto& dets : m_train_groundtruth )
+      {
+        if( !dets ) continue;
+        for( const auto& det : *dets )
+        {
+          if( det && det->type() )
+          {
+            for( const auto& name : det->type()->class_names() )
+            {
+              names.insert( name );
+            }
+          }
+        }
+      }
+    }
+    std::ofstream labels( label_file );
+    for( const auto& name : names )
+    {
+      labels << name << "\n";
+    }
+  }
+
+  std::string pipeline = ingest_pipeline;
+  if( pipeline.empty() )
+  {
+    pipeline = ( mode == "full_frame_classifier" )
+      ? ( gt_frames_only ? "index_frame.svm.gt_only.pipe" : "index_frame.svm.pipe" )
+      : "index_generic.svm.pipe";
+  }
+
+  const char* install_env = std::getenv( "VIAME_INSTALL" );
+  const std::string install = install_env ? install_env : "";
+  std::string viame = "viame";
+  if( !install.empty() )
+  {
+#ifdef _WIN32
+    const fs::path exe = fs::path( install ) / "bin" / "viame.exe";
+#else
+    const fs::path exe = fs::path( install ) / "bin" / "viame";
+#endif
+    if( fs::exists( exe ) )
+    {
+      viame = exe.string();
+    }
+  }
+
+  std::vector< std::string > command = {
+    viame, "run",
+    "-l", list_file.string(),
+    "-p", pipeline.find_first_of( "/\\" ) == std::string::npos
+            ? "pipelines/" + pipeline : pipeline,
+    "-o", database.string(),
+    "-gt-file", gt_file.string(),
+    "-lbl-file", label_file.string(),
+    "-logs", "PIPE",
+    "--no-reset-prompt" };
+  if( !install.empty() )
+  {
+    command.push_back( "-install" );
+    command.push_back( install );
+  }
+
+  LOG_INFO( m_logger, "Computing training descriptors with " << pipeline );
+  if( viame::run_command( command ) != 0 )
+  {
+    VITAL_THROW( kv::invalid_data,
+      "computing training descriptors with " + pipeline + " failed" );
+  }
+
+  m_descriptor_files.clear();
+  for( const auto& entry : fs::directory_iterator( database ) )
+  {
+    const std::string name = entry.path().filename().string();
+    const std::string postfix = "_descriptors.csv";
+    if( entry.is_regular_file() && name.size() > postfix.size() &&
+        name.compare( name.size() - postfix.size(), postfix.size(), postfix ) == 0 )
+    {
+      m_descriptor_files.push_back( entry.path().string() );
+    }
+  }
+  label_folder = database.string();
+  m_index_loaded = false;
+  m_descriptor_index.clear();
+}
+
+
+// -----------------------------------------------------------------------------
+/// Read one descriptor file into the index. Two layouts are understood: the
+/// flat "uid,v1,v2,..." of an exported index, and the KWIVER track-descriptor
+/// CSV an index pipeline writes ("uid,type,n_refs,refs,n_values,v1 v2 ...,
+/// n_hist,history", values space-separated in one field).
+void
+train_detector_svm::priv
+::load_descriptor_file( const std::string& path )
+{
+  std::ifstream file( path );
   if( !file.is_open() )
   {
-    LOG_ERROR( m_logger, "Failed to open descriptor index file: " << descriptor_index_file );
+    LOG_ERROR( m_logger, "Failed to open descriptor index file: " << path );
     return;
   }
 
   std::string line;
   while( std::getline( file, line ) )
   {
-    if( line.empty() ) continue;
+    if( !line.empty() && line.back() == '\r' ) line.pop_back();
+    if( line.empty() || line[0] == '#' ) continue;
 
-    std::istringstream ss( line );
-    std::string uid;
-
-    if( !std::getline( ss, uid, ',' ) ) continue;
-
-    std::vector< double > values;
-    std::string value_str;
-    while( std::getline( ss, value_str, ',' ) )
+    std::vector< std::string > fields;
     {
-      try
+      std::istringstream ss( line );
+      std::string field;
+      while( std::getline( ss, field, ',' ) )
       {
-        values.push_back( std::stod( value_str ) );
+        fields.push_back( field );
       }
-      catch( const std::exception& )
+    }
+    if( fields.size() < 2 ) continue;
+
+    const std::string uid = fields[0];
+    std::vector< double > values;
+
+    if( fields.size() == 8 &&
+        fields[5].find( ' ' ) != std::string::npos )
+    {
+      std::istringstream vs( fields[5] );
+      double v;
+      while( vs >> v )
       {
-        // Skip malformed values
+        values.push_back( v );
+      }
+    }
+    else
+    {
+      for( size_t i = 1; i < fields.size(); ++i )
+      {
+        try
+        {
+          values.push_back( std::stod( fields[i] ) );
+        }
+        catch( const std::exception& )
+        {
+          // Skip malformed values
+        }
       }
     }
 
@@ -221,9 +426,6 @@ train_detector_svm::priv
       m_descriptor_index[uid] = std::move( values );
     }
   }
-
-  LOG_INFO( m_logger, "Loaded " << m_descriptor_index.size() << " descriptors from index" );
-  m_index_loaded = true;
 }
 
 
@@ -1761,6 +1963,10 @@ train_detector_svm
   d_->lsh_itq_iterations = c_lsh_itq_iterations;
   d_->lsh_random_seed = c_lsh_random_seed;
   d_->lsh_hash_ratio = c_lsh_hash_ratio;
+  d_->mode = c_mode;
+  d_->gt_frames_only = c_gt_frames_only;
+  d_->ingest_pipeline = c_ingest_pipeline;
+  d_->ingest_directory = c_ingest_directory;
 }
 
 
@@ -1799,6 +2005,19 @@ train_detector_svm
 {
   std::map<std::string, std::string> output;
 
+  // Without an existing index (an exported search), compute one from the
+  // training images and annotations, as the SMQTK trainer did
+  if( !fs::exists( d_->descriptor_index_file ) )
+  {
+    if( d_->m_train_image_names.empty() )
+    {
+      VITAL_THROW( kv::invalid_data,
+        "no descriptor index at " + d_->descriptor_index_file +
+        " and no training images to compute one from" );
+    }
+    d_->compute_training_index();
+  }
+
   // Load descriptor index
   d_->load_descriptor_index();
 
@@ -1806,8 +2025,7 @@ train_detector_svm
   {
     VITAL_THROW( kv::invalid_data,
       "no descriptors were loaded from " + d_->descriptor_index_file +
-      ". SVM training runs over descriptors computed by a prior pipeline, "
-      "not over raw imagery." );
+      " or computed from the training data" );
   }
 
   // Initialize LSH index if configured

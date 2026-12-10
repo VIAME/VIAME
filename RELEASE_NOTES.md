@@ -1,3 +1,17 @@
+v0.23.7 - 12/10/2026
+====================
+
+
+- Incorporate latest DIVE updates
+
+
+- Additional tracker training options
+
+
+- Additional motion-fusion detector options in RF-DETR and update ver
+
+
+
 v0.23.6 - 10/08/2026
 ====================
 

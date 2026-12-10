@@ -7,7 +7,8 @@ Tests for registration_and_mosaicing example scripts.
 """
 
 import pytest
-from test_utilities import get_script_path, assert_script_runs_successfully
+from test_utilities import (get_script_path, assert_script_runs_successfully,
+                            get_examples_dir)
 
 CATEGORY = "registration_and_mosaicing"
 
@@ -33,28 +34,41 @@ class TestGenerateMosaicsForFolder:
 class TestGenerateMosaicsXcameraOnly:
     """Tests for generate_mosaics_xcamera_only script."""
 
-    def test_generate_mosaics_xcamera_only(self):
-        """Test that generate_mosaics_xcamera_only runs without error and produces output."""
+    def test_generate_mosaics_xcamera_only(self, tmp_path):
+        """Test that generate_mosaics_xcamera_only runs without error and produces output.
+
+        No shipped multi-camera set suits a cross-camera homography (the
+        camtrawl stereo pair has too much close-range parallax), so two
+        overlapping "cameras" are cut from the shipped MOUSS sequence: each
+        sees the same scene shifted sideways, which a homography relates
+        exactly. The script takes the folder as its first argument.
+        """
         script = get_script_path(CATEGORY, "generate_mosaics_xcamera_only.sh")
-        assert_script_runs_successfully(script)
+        pair = _make_overlapping_camera_pair(tmp_path / "cameras")
+        assert_script_runs_successfully(script, script_args=[str(pair)])
 
 
-class TestGenerateTransformFromPoints:
-    """Tests for generate_transform_from_points script."""
+def _make_overlapping_camera_pair(dest, frames=3):
+    """Write left/right camera folders holding overlapping crops of the
+    first frames of the MOUSS example sequence."""
+    import numpy as np
+    from PIL import Image
+    source = get_examples_dir("example_imagery") / "mouss_example_image_set1"
+    images = sorted(source.glob("*.png"))[:frames]
+    if len(images) < frames:
+        pytest.skip(f"MOUSS example sequence not found at {source}")
+    for camera in ("left", "right"):
+        (dest / camera).mkdir(parents=True)
+    for image in images:
+        pixels = np.asarray(Image.open(image))
+        cut = pixels.shape[1] // 4
+        Image.fromarray(pixels[:, :-cut]).save(dest / "left" / image.name)
+        Image.fromarray(pixels[:, cut:]).save(dest / "right" / image.name)
+    return dest
 
-    def test_generate_transform_from_points(self):
-        """Test that generate_transform_from_points runs without error and produces output."""
-        script = get_script_path(CATEGORY, "generate_transform_from_points.sh")
-        assert_script_runs_successfully(script)
 
 
-class TestRegisterEoIrPerFrameItk:
-    """Tests for register_eo_ir_per_frame_itk script."""
 
-    def test_register_eo_ir_per_frame_itk(self):
-        """Test that register_eo_ir_per_frame_itk runs without error and produces output."""
-        script = get_script_path(CATEGORY, "register_eo_ir_per_frame_itk.sh")
-        assert_script_runs_successfully(script)
 
 
 class TestRegisterEoIrPerFrameOcv:

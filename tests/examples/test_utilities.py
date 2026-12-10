@@ -14,6 +14,7 @@ These tests verify that example scripts:
 import os
 import re
 import signal
+import shlex
 import shutil
 import subprocess
 import sys
@@ -114,6 +115,19 @@ def get_viame_install():
     return install
 
 
+def require_prerequisite(path, producer):
+    """
+    Skip unless ``path`` exists: an example that consumes another example's
+    output (a trained model, a built index). ctest runs ``producer`` first via
+    a fixture (see viame_example_fixture in CMakeLists.txt), so this skips only
+    when the producer failed or the test was run on its own.
+    """
+    path = Path(path)
+    if not path.exists():
+        pytest.skip(f"{path} not found; it is produced by the {producer} example")
+    return path
+
+
 def get_examples_dir(category):
     """Get the examples directory for a specific category."""
     return get_viame_install() / "examples" / category
@@ -126,7 +140,8 @@ def get_script_path(category, script_name):
     return get_examples_dir(category) / script_name
 
 
-_PIPELINE_REF = re.compile(r"configs[/\\]pipelines[/\\]([^\s\"']+\.pipe)")
+# Pipelines and training configs; add-ons (darknet, habcam) install theirs here
+_PIPELINE_REF = re.compile(r"configs[/\\]pipelines[/\\]([^\s\"']+\.(?:pipe|conf))")
 
 
 def missing_pipeline(script_path, viame_install):
@@ -137,12 +152,14 @@ def missing_pipeline(script_path, viame_install):
     return ""
 
 
-# Under the 600s ctest timeout so the script's own timeout names the hung script
-DEFAULT_SCRIPT_TIMEOUT = 540
+# Under the ctest timeout (600s, more on CPU-only builds; passed in as
+# VIAME_TEST_TIMEOUT) so the script's own timeout names the hung script
+DEFAULT_SCRIPT_TIMEOUT = max(
+    60, int(os.environ.get("VIAME_TEST_TIMEOUT", "600")) - 60)
 
 
 def run_example_script(script_path, working_dir=None, timeout=DEFAULT_SCRIPT_TIMEOUT,
-                       env=None, timeout_is_success=False):
+                       env=None, timeout_is_success=False, script_args=None):
     """
     Run an example shell script and return the result.
 
@@ -155,6 +172,7 @@ def run_example_script(script_path, working_dir=None, timeout=DEFAULT_SCRIPT_TIM
         timeout: Maximum time in seconds to wait for completion
         env: Optional environment variables dict
         timeout_is_success: If True, a timeout is considered successful completion
+        script_args: Optional extra arguments appended to the script call
 
     Returns:
         subprocess.CompletedProcess result
@@ -181,6 +199,8 @@ def run_example_script(script_path, working_dir=None, timeout=DEFAULT_SCRIPT_TIM
 
         # Create a wrapper command that sources setup and runs the script
         cmd = f'call "{setup_bat}" && call "{bat_script}"'
+        if script_args:
+            cmd += " " + subprocess.list2cmdline(script_args)
         shell = True
         executable = None
     else:
@@ -193,6 +213,8 @@ def run_example_script(script_path, working_dir=None, timeout=DEFAULT_SCRIPT_TIM
         # Create a wrapper command that sources setup_viame.sh and runs the script
         # We use 'source' (or '.') to source the setup script, then run the target script
         cmd = f'source "{setup_script}" && bash "{script_path}"'
+        if script_args:
+            cmd += " " + " ".join(shlex.quote(a) for a in script_args)
         shell = True
         executable = "/bin/bash"
 
@@ -225,6 +247,8 @@ def run_example_script(script_path, working_dir=None, timeout=DEFAULT_SCRIPT_TIM
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         executable=executable,
         env=run_env,
         creationflags=creationflags,
@@ -259,7 +283,8 @@ def run_example_script(script_path, working_dir=None, timeout=DEFAULT_SCRIPT_TIM
 
 def assert_script_runs_successfully(script_path, working_dir=None,
                                    timeout=DEFAULT_SCRIPT_TIMEOUT, env=None,
-                                     timeout_is_success=False):
+                                     timeout_is_success=False, script_args=None,
+                                     keep_outputs=()):
     """
     Assert that a script runs without error and produces non-empty output.
 
@@ -272,6 +297,10 @@ def assert_script_runs_successfully(script_path, working_dir=None,
         timeout: Maximum time in seconds
         env: Optional environment variables
         timeout_is_success: If True, a timeout is considered successful completion
+        script_args: Optional extra arguments appended to the script call
+        keep_outputs: Paths, relative to working_dir, that later examples
+            consume; they survive the cleanup and are removed by the ctest
+            fixture cleanup instead (see viame_example_fixture)
 
     Raises:
         AssertionError: If script fails or produces no output
@@ -286,7 +315,8 @@ def assert_script_runs_successfully(script_path, working_dir=None,
 
     try:
         result = run_example_script(script_path, working_dir, timeout, env,
-                                    timeout_is_success=timeout_is_success)
+                                    timeout_is_success=timeout_is_success,
+                                    script_args=script_args)
     except TimeoutSuccess:
         # Timeout was reached and that's considered success
         # Still need to clean up any files created before timeout
@@ -296,6 +326,12 @@ def assert_script_runs_successfully(script_path, working_dir=None,
 
     # Take a snapshot after the script ran
     after_snapshot = get_directory_snapshot(working_dir)
+    if keep_outputs:
+        kept = [(working_dir / k).resolve() for k in keep_outputs]
+        def _kept(item):
+            item = Path(item).resolve()
+            return any(item == k or k in item.parents for k in kept)
+        after_snapshot = {i for i in after_snapshot if not _kept(i)}
     new_items = after_snapshot - before_snapshot
 
     # Validate any output files created

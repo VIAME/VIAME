@@ -105,7 +105,11 @@ TEST_F( embedded_pipeline_api, includes_and_relative_model_paths )
   viame::embedded_pipeline_options options;
   options.search_paths = { ( dir / "includes" ).string() };
   auto description = viame::prepare_embedded_pipeline( path, options );
-  EXPECT_NE( description.pipeline_text.find( ( dir / "sub/weights.bin" ).string() ), std::string::npos );
+  // The parser writes resolved relativepath values with '/' separators; on
+  // Windows (dir / "sub/weights.bin").string() would mix in backslashes
+  EXPECT_NE( description.pipeline_text.find(
+               ( dir / "sub" / "weights.bin" ).generic_string() ), std::string::npos )
+    << description.pipeline_text;
   EXPECT_NE( description.pipeline_text.find( ":: image_filter" ), std::string::npos );
   EXPECT_EQ( description.source_directory, dir.string() );
 }

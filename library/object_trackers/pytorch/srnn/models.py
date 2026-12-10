@@ -230,7 +230,8 @@ class TargetLSTM(nn.Module):
             if use_gpu_flag:
                 model = model.cuda()
             if model_path:
-                snapshot = torch.load(model_path)
+                snapshot = torch.load(
+                    model_path, map_location=None if use_gpu_flag else 'cpu')
                 model.load_state_dict(snapshot['state_dict'])
             return model
 

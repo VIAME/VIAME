@@ -370,14 +370,19 @@ class ComputeStereoDisparity(ComputeStereoDepthMap):
         left = left_image.asarray()
         right = right_image.asarray()
 
-        if left.shape[:2] != right.shape[:2]:
+        rectifying = bool(self._calibration_file)
+
+        # With a calibration both images are remapped onto the left camera's
+        # rectified grid, so the cameras may differ in resolution (e.g.
+        # camtrawl's 1648 vs 1656 pixel wide sensors). Unrectified matching
+        # needs equal sizes.
+        if not rectifying and left.shape[:2] != right.shape[:2]:
             logger.warning("Inconsistent left/right image sizes")
             return None
 
         left_gray = _to_gray(left)
         right_gray = _to_gray(right)
 
-        rectifying = bool(self._calibration_file)
         maps = self._rectification_maps(left_gray.shape[:2]) \
             if rectifying else None
 

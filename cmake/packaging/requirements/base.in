@@ -102,12 +102,16 @@ pandas>=2.2.0 ; python_version >= "3.12"
 colormath
 
 # --- models and training -----------------------------------------------------
-# Upstream 2dcc39e49 narrowed this and pinned tokenizers with it.
+# Upstream 2dcc39e49 narrowed this and pinned tokenizers with it. RF-DETR 1.13
+# no longer imports transformers; the HuggingFace detectors still do.
 transformers>=5.16.0,<5.18.0
 tokenizers>=0.23.1,<0.24.0
 ultralytics<=8.4.17
 ultralytics_thop==2.0.18
-supervision>=0.29.0
+# 0.33 needs pyDeprecate>=0.14, which RF-DETR 1.13's pyDeprecate<0.10 pin
+# below excludes; under --no-deps pip installs both and supervision then fails
+# on import. Raise the cap together with RF-DETR's pyDeprecate range.
+supervision>=0.29.0,<0.33
 pytorch_lightning>=2.6,<3,!=2.6.2,!=2.6.3
 lightning-utilities>=0.10.0
 torchmetrics>=1.8.2,<1.9
@@ -116,7 +120,8 @@ ultrafast-pycocotools>=0.1.13,<0.2
 vernier>=0.6,<0.7
 pyarrow>=15
 simplejpeg>=1.9,<2
-torch-hungarian==0.1.0rc0
+# RF-DETR 1.13 asks for the final 0.1 release; same requirements as rc0.
+torch-hungarian>=0.1.0,<0.2.0
 # albumentations builds RF-DETR's resize to the configured training
 # resolution, not only its augmentations; without it the transform pipeline
 # yields zero transforms and the model trains on natively sized chips that

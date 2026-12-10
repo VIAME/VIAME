@@ -127,7 +127,8 @@ class RFDETRRefiner(RefineDetections):
         if self._add_masks and net.segmentation_head is None:
             print("[RFDETRRefiner] Checkpoint has no segmentation head; masks disabled")
             self._add_masks = False
-        if self._add_keypoints and net.keypoint_head is None:
+        # Only the earlier per-query keypoint head can be run on given boxes.
+        if self._add_keypoints and getattr(net, 'keypoint_head', None) is None:
             print("[RFDETRRefiner] Checkpoint has no keypoint head; keypoints disabled")
             self._add_keypoints = False
         return True
@@ -218,7 +219,9 @@ class RFDETRRefiner(RefineDetections):
         first; fills masks[j] (full frame) and kps[j] ([K,3]) where matched."""
         from PIL import Image as PILImage
         model_input = PILImage.fromarray(img) if img.shape[2] == 3 else img
-        found = self._detector._model.predict(model_input, threshold=self._match_threshold)
+        found = self._detector._model.predict(
+            model_input, threshold=self._match_threshold,
+            antialias=parse_bool(self._detector._kwiver_config['antialias']))
         if found is None or len(found) == 0:
             return
         native = np.asarray(found.xyxy, dtype=np.float32)
@@ -276,7 +279,7 @@ class RFDETRRefiner(RefineDetections):
         tensor = TF.normalize(tensor, rf.means, rf.stds)
         samples = nested_tensor_from_tensor_list([tensor])
 
-        features, poss = net.backbone(samples)
+        features, poss = net.backbone(samples)[:2]
         srcs, masks = [], []
         for feat in features:
             src, mask = feat.decompose()
@@ -364,7 +367,7 @@ class RFDETRRefiner(RefineDetections):
                 all_masks.append(m.cpu().numpy())
 
             if self._add_keypoints:
-                kp = net._compute_keypoints(hs, references)[-1][0, :n]
+                kp = net.keypoint_head(hs, references, net.bbox_reparam)[-1][0, :n]
                 xy = kp[..., :2]
                 if self._keypoints_in_box:
                     xy = self._keypoints_into_input_box(

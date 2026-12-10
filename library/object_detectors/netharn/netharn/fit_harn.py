@@ -1600,6 +1600,8 @@ class CoreMixin(object):
                     elif _timer.toc() > harn.preferences['timeout']:
                         harn.info('timeout')
                         raise StopTraining
+                    elif harn._stop_requested():
+                        raise StopTraining
 
             ##############################
             ### THAT WAS THE MAIN LOOP ###
@@ -1867,6 +1869,14 @@ class CoreMixin(object):
         harn.deploy_fpath = deploy_fpath
         return deploy_fpath
 
+    def _stop_requested(harn):
+        """True once a "stop_training" file appears in the workdir."""
+        workdir = getattr(harn.hyper, 'workdir', None)
+        if workdir and exists(join(workdir, 'stop_training')):
+            harn.info('stop requested')
+            return True
+        return False
+
     @profiler.profile
     def _run_tagged_epochs(harn, train_loader, vali_loader, test_loader):
         """
@@ -2101,6 +2111,8 @@ class CoreMixin(object):
                     break
                 if _timer is not None and _timer.toc() > timeout:
                     harn.info('timeout')
+                    raise StopTraining
+                if harn._stop_requested():
                     raise StopTraining
 
                 try:

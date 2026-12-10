@@ -4,7 +4,10 @@ REM Path to VIAME installation
 SET VIAME_INSTALL=.\..\..
 
 REM Processing options
-SET INPUT_DIRECTORY=../examples/example_imagery/small_example_image_set1
+REM Training data folder: labels.txt plus one subfolder of images and
+REM groundtruth per sequence (see README). It can also be a list of such
+REM folders or videos, with the labels file beside the list.
+SET INPUT_DIRECTORY=training_data
 
 REM Setup paths and run command
 CALL "%VIAME_INSTALL%\setup_viame.bat"
@@ -15,6 +18,6 @@ SET VIAME_LOG_LEVEL=info
 viame.exe train ^
   -i "%INPUT_DIRECTORY%" ^
   -c "%VIAME_INSTALL%\configs\pipelines\train_frame_classifier_libsvm_svm.conf" ^
-  --threshold 0.0
+  --threshold 0.0 %*
 
 pause

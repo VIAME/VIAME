@@ -66,7 +66,7 @@ class SiameseFeatureExtractor(object):
 
         # load Siamese model (matching enet_feature_extractor pattern)
         self._siamese_model = Siamese()
-        snapshot = torch.load(siamese_model_path)
+        snapshot = torch.load(siamese_model_path, map_location=self._device)
 
         # Strip 'module.' prefix from state dict keys (from DataParallel training)
         state_dict = snapshot['state_dict']

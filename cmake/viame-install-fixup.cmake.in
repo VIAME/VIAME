@@ -79,6 +79,20 @@ else()
   set( SEAL_TK_APP "sealtk" )
 endif()
 
+# FFmpeg is built with MinGW and needs its runtime DLLs beside it. Install them
+# before fixup_bundle, whose verify step rejects any executable in bin with a
+# dependency outside the install tree (fresh builds have none of these yet).
+if( WIN32 )
+  set( MINGW_BIN_DIR "@fletch_DIR@/build/src/msys2/mingw64/bin" )
+  foreach( MINGW_DLL libwinpthread-1.dll libiconv-2.dll libz-1.dll )
+    if( EXISTS "${MINGW_BIN_DIR}/${MINGW_DLL}" AND
+        NOT EXISTS "${CMAKE_INSTALL_PREFIX}/bin/${MINGW_DLL}" )
+      file( COPY "${MINGW_BIN_DIR}/${MINGW_DLL}"
+            DESTINATION "${CMAKE_INSTALL_PREFIX}/bin" )
+    endif()
+  endforeach()
+endif()
+
 fixup_bundle(
   "${CMAKE_INSTALL_PREFIX}/bin/${PIPELINE_RUNNER_APP}"
   "${FIXUP_LIBS}"

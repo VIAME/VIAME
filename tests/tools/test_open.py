@@ -315,7 +315,7 @@ def test_open_pipeline_zip_selection_and_cleanup(tmp_path, pipeline_templates):
         assert str(work / 'bundle/nested/a.pipe') in text
     assert not work.exists()
     with viame.open(archive, pipeline='nested/b.pipe') as pipe:
-        assert pipe.path.endswith('/bundle/nested/b.pipe')
+        assert Path(pipe.path).parts[-3:] == ('bundle', 'nested', 'b.pipe')
         assert Path(pipe.path).read_text() == 'include common_default_input.pipe\n'
 
 
@@ -523,7 +523,11 @@ connect from detector.image to writer.image
     description = _prepare(pipe, None, None)
     text, names, outputs = (description.pipeline_text, tuple(description.input_names),
                             description.output_ports)
-    assert str(folder / 'weights.bin') in text
+    # kwiver writes resolved relativepath values with '/' on every platform.
+    import os, re
+    models = re.findall(r'^\s*filter:model = (.*?)\s*$', text, re.M)
+    assert [os.path.normcase(os.path.normpath(v)) for v in models] == \
+        [os.path.normcase(str(folder / 'weights.bin'))], text
     assert 'video_input' not in text and 'image_writer' not in text
     assert names == ('input',)
     assert 'writer.image' in outputs

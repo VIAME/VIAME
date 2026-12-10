@@ -54,6 +54,7 @@ from viame.object_detectors.base import (
     register_vital_algorithm,
     spawn_safe_worker_count,
     TrainingInterruptHandler,
+    training_stop_file,
 )
 
 
@@ -610,7 +611,9 @@ class Detectron2Trainer(KWCocoTrainDetector):
                     raise KeyboardInterrupt
 
         # Signal handler for graceful interruption
-        with TrainingInterruptHandler("Detectron2Trainer") as handler:
+        stop_file = training_stop_file(self._train_directory)
+        with TrainingInterruptHandler(
+                "Detectron2Trainer", stop_file=stop_file) as handler:
             try:
                 trainer = Trainer(cfg)
                 trainer.register_hooks([InterruptHook(handler)])

@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 
 # Path to VIAME installation
 export VIAME_INSTALL="$(cd "$(dirname ${BASH_SOURCE[0]})" && pwd)/../.."
@@ -12,4 +12,4 @@ export VIAME_LOG_LEVEL=info
 viame train \
   -i training_data_mouss \
   -c ${VIAME_INSTALL}/configs/pipelines/train_detector_rf_detr_n_384.conf \
-  --threshold 0.0
+  --threshold 0.0 "$@"

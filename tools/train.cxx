@@ -148,7 +148,7 @@ static kv::config_block_sptr default_config()
     "Semicolon list of seperated video extensions to use in training, images without "
     "this extension will not be included." );
   config->set_value( "frame_format", "jpg",
-    "Image format for frames extracted from video (jpg or png). JPEG costs "
+    "Image format for cached frames, extracted or augmented (jpg or png). JPEG costs "
     "roughly a tenth of the disk of PNG and extracts faster, since the encode "
     "rather than the decode is what limits extraction on HD footage. Set to "
     "png for a lossless cache. Ignored when preserving input bit depth, which "
@@ -1830,8 +1830,9 @@ train_applet
       "the installed " + default_train_config + " when neither this, "
       "--detector nor --tracker is given",
       ::cxxopts::value< std::string >()->default_value( "" ), "file" )
-    ( "i,input", "Input directory containing groundtruth",
-      ::cxxopts::value< std::string >()->default_value( "" ), "dir" )
+    ( "i,input", "Input directory containing groundtruth, or a list of data "
+      "folders or videos (as --input-list, with the labels file beside it)",
+      ::cxxopts::value< std::string >()->default_value( "" ), "dir|list" )
     ( "positional", "Training data directory and .conf file, in either "
       "order, given without -i and -c",
       ::cxxopts::value< std::vector< std::string > >(), "input|config" )
@@ -2005,15 +2006,16 @@ train_applet
         target = &opt_config;
         label = "config";
       }
-      else if( does_folder_exist( arg ) )
+      else if( does_folder_exist( arg ) || does_file_exist( arg ) )
       {
         target = &opt_input_dir;
-        label = "input directory";
+        label = "input";
       }
       else
       {
         std::cerr << "Unrecognized argument \"" << arg << "\": expected a "
-                  << "training data directory or a .conf file" << std::endl;
+                  << "training data directory or list, or a .conf file"
+                  << std::endl;
         return EXIT_FAILURE;
       }
 
@@ -2034,6 +2036,24 @@ train_applet
   std::string opt_test_list = cmd_args[ "test-list" ].as< std::string >();
   std::string opt_test_truth = cmd_args[ "test-truth" ].as< std::string >();
   std::string opt_label_file = cmd_args[ "labels" ].as< std::string >();
+
+  // The input may also be a list of data folders or videos instead of a
+  // folder, so a script's input variable can name either: train from it as
+  // --input-list, with the labels file found beside the list
+  if( !opt_input_dir.empty() && opt_input_list.empty() &&
+      !does_folder_exist( opt_input_dir ) && does_file_exist( opt_input_dir ) )
+  {
+    opt_input_list = opt_input_dir;
+    opt_input_dir.clear();
+
+    if( opt_label_file.empty() )
+    {
+      std::string list_dir =
+        filesystem::path( opt_input_list ).parent_path().string();
+      opt_label_file = find_labels_file( list_dir.empty() ? "." : list_dir );
+    }
+  }
+
   std::string opt_validation_dir = cmd_args[ "validation" ].as< std::string >();
   std::string opt_detector = cmd_args[ "detector" ].as< std::string >();
   std::string opt_tracker = cmd_args[ "tracker" ].as< std::string >();
@@ -2310,7 +2330,9 @@ train_applet
 
     for( auto conf : conf_values )
     {
-      if( conf.find( "timeout" ) != std::string::npos )
+      // The trainer's own "timeout" only, not e.g. rf_detr:ddp_timeout
+      if( conf == "timeout" || ( conf.size() > 8 &&
+          conf.compare( conf.size() - 8, 8, ":timeout" ) == 0 ) )
       {
         if( config->get_value< std::string >( conf ) == "default" ||
             !opt_timeout.empty() )
@@ -3367,7 +3389,7 @@ train_applet
     {
       ctx.preaug_frames = augment_image_sequence( ctx.image_files, pipeline_file,
         augmented_cache, get_filename_no_path( ctx.data_item ), !regenerate_cache,
-        preserve_bit_depth );
+        preserve_bit_depth, frame_format );
 
       if( ctx.preaug_frames.size() != ctx.image_files.size() )
       {
@@ -4884,6 +4906,25 @@ train_applet
     card.tracker_pipeline = trained_trackers.empty() ? std::string() : output_tracker_pipeline_name;
     card.config_file = opt_config;
     card.init_weights = opt_init_weights;
+
+    // No --init-weights: report the seed the config itself named, if any.
+    if( card.init_weights.empty() )
+    {
+      for( const auto& key : config->available_values() )
+      {
+        const bool is_seed =
+          ( key.size() >= 10 && key.compare( key.size() - 10, 10, "seed_model" ) == 0 ) ||
+          ( key.size() >= 12 && key.compare( key.size() - 12, 12, "seed_weights" ) == 0 );
+        const std::string value =
+          is_seed ? config->get_value< std::string >( key, "" ) : std::string();
+
+        if( !value.empty() && does_file_exist( value ) )
+        {
+          card.init_weights = value;
+          break;
+        }
+      }
+    }
     card.gt_frames_only = opt_gt_only;
     card.labels = model_labels;
     card.items = all_data;

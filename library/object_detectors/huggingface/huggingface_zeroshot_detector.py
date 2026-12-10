@@ -9,6 +9,18 @@ from viame.object_detectors.base import (
 )
 
 
+def _resolve_device(spec):
+    """Map the device option to a torch device string, falling back to the
+    CPU when CUDA is requested but this torch build or machine lacks it."""
+    import torch
+    from viame.object_detectors.base import resolve_device_str
+
+    device = resolve_device_str(spec)
+    if device.startswith("cuda") and not torch.cuda.is_available():
+        return "cpu"
+    return device
+
+
 class HuggingFaceZeroShotDetectorConfig(scfg.DataConfig):
     """
     The configuration for :class:`HuggingFaceZeroShotDetector`.
@@ -17,7 +29,9 @@ class HuggingFaceZeroShotDetectorConfig(scfg.DataConfig):
     model_id = scfg.Value(
         "IDEA-Research/grounding-dino-tiny", help="huggingface model ID"
     )
-    device = scfg.Value("cuda", help="a torch device string or number")
+    device = scfg.Value(
+        "auto", help="a torch device string or number; auto picks cuda when available"
+    )
     classes = scfg.Value("[foreground object]", help="A YAML list of text prompts")
     threshold = scfg.Value(
         0.25,
@@ -95,7 +109,8 @@ class HuggingFaceZeroShotDetector(ImageObjectDetector):
             self._kwiver_config[key] = str(cfg.get_value(key))
 
         model_id = self._kwiver_config["model_id"]
-        device = self._kwiver_config["device"]
+        self._device = _resolve_device(self._kwiver_config["device"])
+        device = self._device
         self.processor = AutoProcessor.from_pretrained(model_id)
         self.model = AutoModelForZeroShotObjectDetection.from_pretrained(model_id).to(
             device
@@ -120,7 +135,7 @@ class HuggingFaceZeroShotDetector(ImageObjectDetector):
         model = self.model
         processor = self.processor
 
-        device = self._kwiver_config.device
+        device = self._device
         classes: list[str] = kwutil.Yaml.coerce(self._kwiver_config.classes)
         text_labels: list[list[str]] = [classes]
 

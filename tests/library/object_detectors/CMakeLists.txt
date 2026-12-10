@@ -75,7 +75,9 @@ if( VIAME_ENABLE_PYTHON AND VIAME_ENABLE_PYTORCH )
     NAME    "unit:object_detectors:netharn_rfdetr_training"
     TARGET  "${CMAKE_CURRENT_SOURCE_DIR}/test_netharn_rfdetr_training.py"
     LABELS  UNIT PYTORCH
-    TIMEOUT 300
+    # Trains real RF-DETR Nano networks on the CPU, which takes minutes
+    # where torch is built without MKL
+    TIMEOUT 600
     SOURCE_SETUP
     WORKING_DIRECTORY "${VIAME_BUILD_INSTALL_PREFIX}"
   )

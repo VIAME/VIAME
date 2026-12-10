@@ -101,7 +101,7 @@ def _matcher():
                                     stable=False)
 
 
-def build_detector(ckpt_path, device, train=True):
+def build_detector(ckpt_path, device, train=True, train_backbone_blocks=0):
     """
     Sam3MultiplexDetector as SAM 3.1 inference builds it, with the
     checkpoint's ``detector.*`` weights. With ``train`` the backbone is
@@ -149,6 +149,13 @@ def build_detector(ckpt_path, device, train=True):
 
     for q in model.backbone.parameters():
         q.requires_grad_(False)
+    if train and train_backbone_blocks > 0:
+        # Unfreeze the last N blocks of the image encoder. The language
+        # backbone and the rest of the vision trunk stay frozen.
+        for blk in model.backbone.vision_backbone.trunk.blocks[
+                -int(train_backbone_blocks):]:
+            for q in blk.parameters():
+                q.requires_grad_(True)
     model.to(device)
     model.train(train)
     model.backbone.eval()
@@ -156,16 +163,22 @@ def build_detector(ckpt_path, device, train=True):
 
 
 def detector_state_dict(model):
-    """Trained detector weights (the frozen backbone is left out)."""
+    """
+    Trained detector weights. The frozen backbone is left out; any image
+    encoder blocks that were trained (train_backbone_blocks) are kept.
+    """
+    trained = {n for n, q in model.named_parameters()
+               if q.requires_grad and n.startswith("backbone.")}
     return {k: v.detach().cpu() for k, v in model.state_dict().items()
-            if not k.startswith("backbone.")}
+            if not k.startswith("backbone.") or k in trained}
 
 
 def export_checkpoint(state, source_ckpt, out_path):
     """Save a full SAM 3.1 checkpoint carrying the fine-tuned detector."""
+    # detector_state_dict already omits the frozen backbone, so any
+    # backbone keys present are trained encoder blocks to be written.
     return common.write_into_checkpoint(source_ckpt, out_path,
-                                        DETECTOR_PREFIX, state,
-                                        skip=("backbone.",))
+                                        DETECTOR_PREFIX, state)
 
 
 def build_loss(distributed):
@@ -659,7 +672,38 @@ DEFAULTS = dict(
     max_iterations=3000, learning_rate=8e-5, weight_decay=0.1,
     warmup_iterations=200, batch_size=4, eval_every=500, eval_images=500,
     num_workers=4, seed=0, text_query="fish", amp=True, timeout=604800,
+    train_backbone_blocks=0, backbone_lr_scale=0.1, sequence_balance=1.0,
 )
+
+
+class GroupBalancedSampler:
+    """
+    Random sampler that reweights images by the size of their group (video
+    or folder): an image in a group of n images is drawn with weight
+    n ** (alpha - 1). alpha = 1 is plain uniform sampling; alpha = 0 gives
+    every group equal total weight. Draws len(dataset) indices per epoch
+    with replacement and shards them across ranks.
+    """
+
+    def __init__(self, groups, alpha, rank=0, world=1, seed=0):
+        import collections
+        counts = collections.Counter(groups)
+        self.weights = [counts[g] ** (float(alpha) - 1.0) for g in groups]
+        self.n = len(groups) // world
+        self.rank, self.world, self.seed, self.epoch = rank, world, seed, 0
+
+    def set_epoch(self, epoch):
+        self.epoch = epoch
+
+    def __len__(self):
+        return self.n
+
+    def __iter__(self):
+        import torch
+        g = torch.Generator().manual_seed(self.seed * 1000 + self.epoch)
+        idx = torch.multinomial(torch.tensor(self.weights, dtype=torch.double),
+                                self.n * self.world, replacement=True, generator=g)
+        return iter(idx[self.rank::self.world].tolist())
 
 
 def run(params):
@@ -691,7 +735,8 @@ def run(params):
         raise RuntimeError("No annotated training images for the SAM3 "
                            "detector.")
 
-    model = build_detector(p["sam_model_id"], device, train=True)
+    model = build_detector(p["sam_model_id"], device, train=True,
+                           train_backbone_blocks=int(p["train_backbone_blocks"]))
     criterion = build_loss(distributed)
     params_ = [q for q in model.parameters() if q.requires_grad]
     if is_main:
@@ -699,6 +744,18 @@ def run(params):
             f"{sum(q.numel() for q in model.parameters()):,}")
     opt = common.adamw(params_, float(p["learning_rate"]),
                        float(p["weight_decay"]))
+    # Trained image-encoder blocks learn at a fraction of the head's rate.
+    enc = {id(q) for n, q in model.named_parameters()
+           if q.requires_grad and n.startswith("backbone.")}
+    if enc:
+        groups = []
+        for g in opt.param_groups:
+            for in_enc in (False, True):
+                ps = [q for q in g["params"] if (id(q) in enc) == in_enc]
+                if ps:
+                    groups.append(dict(g, params=ps, lr_scale=float(
+                        p["backbone_lr_scale"]) if in_enc else 1.0))
+        opt = torch.optim.AdamW(groups, lr=float(p["learning_rate"]))
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
 
     iters = int(p["max_iterations"])
@@ -718,7 +775,11 @@ def run(params):
 
     text = str(p["text_query"])
     train_ds = ImageDataset(train_items, text, train=True)
-    if distributed:
+    if float(p["sequence_balance"]) != 1.0:
+        sampler = GroupBalancedSampler(
+            [it.get("group", "") for it in train_items],
+            float(p["sequence_balance"]), rank, world, seed)
+    elif distributed:
         sampler = torch.utils.data.DistributedSampler(
             train_ds, num_replicas=world, rank=rank, shuffle=True, seed=seed)
     else:
@@ -780,11 +841,12 @@ def run(params):
     opt.zero_grad(set_to_none=True)
     done = it >= iters
     while not done:
-        if distributed:
+        if hasattr(sampler, "set_epoch"):
             sampler.set_epoch(epoch)
         for batch in loader:
             for g in opt.param_groups:
-                g["lr"] = common.cosine_lr(it, lr0, warm, iters)
+                g["lr"] = (common.cosine_lr(it, lr0, warm, iters)
+                           * g.get("lr_scale", 1.0))
             skip, parts = False, {}
             try:
                 loss, parts, n_obj = train_loss(model, criterion, batch,

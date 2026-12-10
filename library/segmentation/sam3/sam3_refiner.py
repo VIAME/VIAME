@@ -285,6 +285,15 @@ class SAM3RefinerConfig(SAM3BaseConfig):
         help='Override SAM 3.1\'s concurrent tracked-object limit. 0 leaves '
              'the model default (16) alone.'
     )
+    # Any other attribute of SAM 3's video tracking model (association IoU,
+    # track keep-alive, reconditioning, masklet confirmation, ...), applied
+    # last so it wins over the settings above. Comma-separated name=value
+    # pairs; values are parsed as Python literals (numbers, True/False).
+    video_predictor_overrides = scfg.Value(
+        '',
+        help='Extra SAM 3 video-model attributes, e.g. '
+             '"max_trk_keep_alive=30,recondition_every_nth_frame=0"'
+    )
 
     # Every tracker in a detector-shared comparison gates the detection set
     # before it will start a track -- ByteTrack and OC-SORT here keep only the
@@ -778,6 +787,13 @@ class SAM3Refiner(RefineTracks):
                       "(mask post-processing unbatched to fit)"
                       % self._max_tracked_objects)
 
+            for name, value in self._parse_predictor_overrides(
+                    self._config.video_predictor_overrides):
+                old = self._get_predictor_attr(vp, name)
+                if self._set_predictor_attr(vp, name, value):
+                    print("[SAM3] video model override %s: %r -> %r"
+                          % (name, old, value))
+
             # Echo what the detector will actually run with.  These are
             # assembled from several config layers and silently defaulted
             # when a pipe key does not reach the refiner, so an empty or
@@ -789,6 +805,31 @@ class SAM3Refiner(RefineTracks):
                      hotstart_delay,
                      self._get_predictor_attr(vp, 'det_nms_thresh'),
                      self._add_new_objects, self._propagate_tracked))
+
+    @staticmethod
+    def _parse_predictor_overrides(text):
+        """``"a=1,b=True"`` -> [("a", 1), ("b", True)]."""
+        import ast
+        # scriptconfig smart-casts a comma-separated string into a list
+        if isinstance(text, (list, tuple)):
+            items = [str(x) for x in text]
+        else:
+            items = str(text or '').split(',')
+        pairs = []
+        for item in items:
+            item = item.strip().strip('[]').strip().strip('\'"')
+            if not item:
+                continue
+            if '=' not in item:
+                raise ValueError("video_predictor_overrides entry %r is not "
+                                 "name=value" % item)
+            name, raw = (x.strip() for x in item.split('=', 1))
+            try:
+                value = ast.literal_eval(raw)
+            except (ValueError, SyntaxError):
+                value = raw
+            pairs.append((name, value))
+        return pairs
 
     @staticmethod
     def _predictor_targets(vp):

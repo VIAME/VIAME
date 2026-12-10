@@ -31,6 +31,7 @@
 #include "split_image_process.h"
 #include "stabilize_image_process.h"
 #include "stack_frames_process.h"
+#include "timed_image_filter_process.h"
 #include "warp_detections_process.h"
 #include "warp_image_process.h"
 
@@ -69,6 +70,10 @@ register_factories( viame::registry& vpm )
   VIAME_REGISTER_PROCESS(
     viame::image_filter_process, "image_filter",
     "Apply an image filter to an image." )
+
+  VIAME_REGISTER_PROCESS(
+    viame::core::timed_image_filter_process, "timed_image_filter",
+    "Image filter with its temporal window given in seconds" )
 
   VIAME_REGISTER_PROCESS(
     viame::split_image_process, "split_image",

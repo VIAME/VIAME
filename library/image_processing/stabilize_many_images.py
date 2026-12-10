@@ -4,6 +4,8 @@
 
 import itertools
 
+import numpy as np
+
 from viame.processes.base import ViameProcess
 from viame.pipeline import process
 import viame.algo as kva
@@ -25,7 +27,7 @@ def stabilize_many_images(
     - match_features should be viame.algo.MatchFeatures.match
       (bound) or a similar callable
     - estimate_single_homography should be
-      viame.algo.EstimateHomography.estimate (bound) or a
+      viame.algo.EstimateHomography.estimate_matches (bound) or a
       similar callable
     - compute_ref_homography should be
       viame.algo.ComputeRefHomography.estimate (bound) or a
@@ -219,12 +221,35 @@ def get_identity_homography():
     """Return a homography representing the identity transformation"""
     return kvt.HomographyD()
 
+def _estimate_with_inliers(estimate, source_features, target_features,
+                           matches, inlier_scale=1.0):
+    """Call an EstimateHomography.estimate_matches-like callable and return
+    (homography, inliers), or None if estimation failed.
+
+    The binding's estimate_matches returns the C++ output argument
+    ``inliers`` alongside the homography (see estimator_extras_python.cxx);
+    a failed or non-finite estimate is reported as None here so callers
+    need only one check.
+    """
+    result = estimate(source_features, target_features, matches,
+                      inlier_scale)
+    if result is None:
+        return None
+    homog, inliers = result
+    if homog is None:
+        return None
+    matrix = np.asarray(homog.matrix(), dtype=float)
+    if not np.all(np.isfinite(matrix)):
+        return None
+    return homog, list(inliers)
+
+
 class SingleHomographyEstimator:
     __slots__ = '_match_features', '_estimate_homography'
     def __init__(self, match_features, estimate_homography):
         """Initialize an instance from callables with signatures comparable to
         the (bound) methods viame.algo.MatchFeatures.match and
-        viame.algo.EstimateHomography.estimate, respectively.
+        viame.algo.EstimateHomography.estimate_matches, respectively.
 
         """
         self._match_features = match_features
@@ -245,7 +270,8 @@ class SingleHomographyEstimator:
             source_features, source_descriptors,
             target_features, target_descriptors,
         )
-        hi = self._estimate_homography(
+        hi = _estimate_with_inliers(
+            self._estimate_homography,
             source_features, target_features, matches,
         )
         if hi is None:
@@ -272,7 +298,9 @@ class FeatureAndDescriptorComputer:
         kvt.DescriptorSet for the given kvt.BaseImageContainer
 
         """
-        features = self._feature_detector.detect(image)
+        # Pass the (empty) mask explicitly: the generated DetectFeatures
+        # binding does not carry the C++ default for it
+        features = self._feature_detector.detect(image, None)
         return self._descriptor_extractor.extract(image, features)[::-1]
 
 def warp_features_and_descriptors(homog, features, descriptors):
@@ -434,7 +462,7 @@ class ManyImageStabilizer(ViameProcess):
                 algos['feature_detector'], algos['descriptor_extractor'],
             ),
             algos['feature_matcher'].match,
-            algos['homography_estimator'].estimate,
+            algos['homography_estimator'].estimate_matches,
             algos['ref_homography_computer'].estimate,
             None if loop_closer is None else loop_closer.stitch,
         )

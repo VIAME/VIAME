@@ -7,5 +7,5 @@ export VIAME_INSTALL=/opt/noaa/viame
 source ${VIAME_INSTALL}/setup_viame.sh
 
 viame runner "${VIAME_INSTALL}/configs/pipelines/database_apply_svm_models_file.pipe" \
-      -s reader:file_name=database/input_list_tracks.csv \
-      -s descriptors:indexed_descriptor_file=database/input_list_descriptors.csv
+      -s reader:file_name=database/ingest_list_tracks.csv \
+      -s descriptors:indexed_descriptor_file=database/ingest_list_descriptors.csv

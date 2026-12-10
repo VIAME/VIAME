@@ -203,7 +203,7 @@ if( VIAME_ENABLE_PYTHON )
   # primitive, so it stays cv2's -- and the GMM motion detector
   # (`stereo_algos`, `stereo_processes`) from the `opencv` plugin in P2-T05.
   viame_add_python_package( object_detectors
-    EXCLUDE "^(onnx|mmdet|netharn|huggingface|mit_yolo|ultralytics|learn|rf_detr|litdet|detectron2)/" )
+    EXCLUDE "^(onnx|mmdet|netharn|huggingface|mit_yolo|ultralytics|learn|rf_detr|litdet|detectron2|deimv2)/" )
 
   # The onnxruntime detector, from the `onnx` plugin in P2-T05. Its own
   # subpackage so that a build without ONNX neither installs it nor
@@ -217,7 +217,7 @@ if( VIAME_ENABLE_PYTHON )
   foreach( gate IN ITEMS
       "mmdet:MMDET" "netharn:NETHARN" "huggingface:HUGGINGFACE"
       "mit_yolo:MIT-YOLO" "ultralytics:ULTRALYTICS" "rf_detr:RF-DETR"
-      "litdet:LITDET" "detectron2:DETECTRON2" )
+      "litdet:LITDET" "detectron2:DETECTRON2" "deimv2:DEIMV2" )
     string( REPLACE ":" ";" gate "${gate}" )
     list( GET gate 0 subdir )
     list( GET gate 1 option )

@@ -32,6 +32,7 @@ import random
 import math
 
 from viame.object_detectors.base import safe_crop, recurse_copy, report_cuda_errors
+from viame.object_detectors.base import training_stop_file
 from viame import image_kernels
 
 
@@ -951,6 +952,9 @@ class NetHarnTrainer( TrainDetector ):
         if threading.current_thread().__class__.__name__ == '_MainThread':
             signal.signal( signal.SIGINT, lambda signal, frame: self.interupt_handler() )
             signal.signal( signal.SIGTERM, lambda signal, frame: self.interupt_handler() )
+
+        # The harness polls for this file in its workdir and ends like a timeout
+        training_stop_file( self._train_directory )
 
         self.proc = subprocess.Popen( cmd )
         returncode = self.proc.wait()

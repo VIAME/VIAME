@@ -4,6 +4,8 @@
 
 from viame.algo import ImageObjectDetector
 
+import os
+
 import scriptconfig as scfg
 import ubelt as ub
 
@@ -67,9 +69,15 @@ class RFDETRDetectorConfig(scfg.DataConfig):
         'the images it is handed, in order, and repeats the current one until '
         'enough have arrived. Run it on whole frames of one sequence at the '
         'frame rate it was trained at, not on chips.'))
-    temporal_frame_rate = scfg.Value(5.0, help=(
+    temporal_frame_rate = scfg.Value(0.0, help=(
         'Rate (frames/s) of the images this detector is handed, used to turn '
-        'second offsets into frame offsets. Match the pipeline\'s frame rate.'))
+        'second offsets into frame offsets. 0 takes the rate viame run was '
+        'given (VIAME_PIPELINE_FRAME_RATE), or 5 when that is not set.'))
+
+    temporal_feature_cache = scfg.Value(True, help=(
+        'For a video checkpoint, keep the backbone features of recent frames so '
+        'each frame is encoded once rather than once per appearance as context. '
+        'Detections match to float rounding. Clear to save its GPU memory.'))
 
     def __post_init__(self):
         super().__post_init__()
@@ -353,14 +361,23 @@ class RFDETRDetector(ImageObjectDetector):
             if temporal_frames > 1:
                 model_kwargs['temporal_frames'] = temporal_frames
 
+            # Checkpoints from VIAME's earlier keypoint head (keypoint_head.*)
+            # run on a legacy head rebuilt for them; inference only.
+            if any(k.startswith('keypoint_head.') for k in state_dict):
+                try:
+                    from viame.rfdetr.models.heads.legacy_keypoint import (
+                        legacy_num_keypoints_from_state_dict)
+                except ImportError:
+                    raise RuntimeError(
+                        f"{weight_fpath} was trained with VIAME's earlier RF-DETR "
+                        "keypoint head, which this RF-DETR build cannot load. "
+                        "Update rf-detr, or retrain on its pose head.")
+                num_kp = legacy_num_keypoints_from_state_dict(state_dict)
+                model_kwargs['legacy_num_keypoints'] = num_kp
+                self._keypoint_names = self._resolve_keypoint_names(
+                    ckpt_args, num_kp)
             # Keypoints: RF-DETR's pose head adds keypoint_embed.* weights and
             # is rebuilt from the per-class keypoint counts.
-            if any(k.startswith('keypoint_head.') for k in state_dict):
-                raise RuntimeError(
-                    f"{weight_fpath} was trained with VIAME's earlier RF-DETR "
-                    "keypoint head, which this RF-DETR release replaces with "
-                    "its own pose head. Retrain the model, or run it with the "
-                    "rf-detr branch viame/main-v1.7-backup.")
             if any(k.startswith('keypoint_embed.') for k in state_dict):
                 per_class = ckpt_args.get('num_keypoints_per_class')
                 if not per_class:
@@ -427,8 +444,15 @@ class RFDETRDetector(ImageObjectDetector):
         if not offsets:
             offsets = [-(i + 1) for i in range(temporal_frames - 1)]
         given = offsets
-        offsets = temporal_offsets_to_frames(
-            offsets, float(self._kwiver_config['temporal_frame_rate']))
+        rate = float(self._kwiver_config['temporal_frame_rate'])
+        if rate <= 0:
+            try:
+                rate = float(os.environ.get('VIAME_PIPELINE_FRAME_RATE', ''))
+            except ValueError:
+                rate = 0.0
+        if rate <= 0:
+            rate = 5.0
+        offsets = temporal_offsets_to_frames(offsets, rate)
 
         if len(offsets) != temporal_frames - 1:
             raise ValueError(
@@ -439,6 +463,11 @@ class RFDETRDetector(ImageObjectDetector):
                 f"temporal_offsets {offsets} needs future frames, which a "
                 "per-frame detector never sees. Train with negative offsets.")
         self._temporal_offsets = offsets
+        if parse_bool(self._kwiver_config['temporal_feature_cache']):
+            # Set before the inference snapshot is taken, which copies it.
+            for module in self._model.model.model.modules():
+                if hasattr(module, 'set_temporal_feature_cache'):
+                    module.set_temporal_feature_cache(max(-off for off in offsets) + 1)
         print(f"[RFDETRDetector] Video checkpoint: {temporal_frames} frames per "
               f"sample, offsets {given} -> frames {offsets}")
 

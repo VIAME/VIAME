@@ -55,3 +55,18 @@ install( FILES       ${EXAMPLE_INSTALL_FILES}
 ##
 install( FILES       fish_no_fish.csv
          DESTINATION examples/example_imagery/small_example_image_set1 )
+
+###
+# Training data folder for the training scripts, in the layout 'viame train -i'
+# reads: labels.txt plus one subfolder of images and groundtruth per sequence
+##
+install( FILES       labels.txt
+         DESTINATION examples/frame_level_classification/training_data )
+install( FILES       fish_no_fish.csv
+         DESTINATION examples/frame_level_classification/training_data/small_example_image_set1 )
+
+if( VIAME_DOWNLOAD_MODELS )
+  install( DIRECTORY   ${CMAKE_CURRENT_SOURCE_DIR}/../example_imagery/small_example_image_set1/
+           DESTINATION examples/frame_level_classification/training_data/small_example_image_set1
+           FILES_MATCHING PATTERN "*.png" )
+endif()

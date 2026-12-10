@@ -1,11 +1,54 @@
 # =============================================================================
 # Title: Common - Default Fish Fusion Detector
 #
-# Description: DEIMv2 on color fused with an RF-DETR run over a motion-infused
-# channel stack.
+# Description: DEIMv2 on color fused with a video RF-DETR run over a
+# motion-infused channel stack, which also sees the frames 1 s and 2 s back.
+# Each detector's overlapping boxes are suppressed before the fusion.
 # =============================================================================
 
-include common_fish_detector_box_only.pipe
+# ============================== COLOR MODEL ==================================
+
+process detector_input
+  :: image_filter
+  :filter:type                                 vxl_convert_image
+
+  block filter:vxl_convert_image
+    :format                                    byte
+    :force_three_channel                       true
+  endblock
+
+process detector
+  :: image_object_detector
+  :detector:type                               onnx
+
+  block detector:onnx
+    relativepath model =                       models/fish_deim_v2_1024.zip
+    :device                                    cuda
+    :score_thresh                              0.10
+    :nms_thresh                                0.50
+  endblock
+
+connect from detector_input.image
+        to   detector.image
+
+process detector_nms
+  :: refine_detections
+  :refiner:type                                nms
+
+  block refiner:nms
+    :max_overlap                               0.50
+    :nms_scale_factor                          1.0
+    :output_scale_factor                       1.0
+  endblock
+
+connect from detector.detected_object_set
+        to   detector_nms.detected_object_set
+
+process detector_output
+  :: merge_detection_sets
+
+connect from detector_nms.detected_object_set
+        to   detector_output.detected_object_set1
 
 # ============================= MOTION CHANNELS ===============================
 # Greyscale between two temporal-variance channels: [variance@5, grey,
@@ -24,12 +67,12 @@ connect from detector_input.image
         to   detector_grey.image
 
 process motion_filter1
-  :: image_filter
+  :: timed_image_filter
   :filter:type                                 vxl_average
+  :window_seconds                              1.0
 
   block filter:vxl_average
     :type                                      window
-    :window_size                               5
     :round                                     false
     :output_variance                           true
   endblock
@@ -50,12 +93,12 @@ connect from motion_filter1.image
         to   float_to_byte1.image
 
 process motion_filter2
-  :: image_filter
+  :: timed_image_filter
   :filter:type                                 vxl_average
+  :window_seconds                              6.0
 
   block filter:vxl_average
     :type                                      window
-    :window_size                               30
     :round                                     false
     :output_variance                           true
   endblock
@@ -102,7 +145,7 @@ process motion_detector
   block detector:rf_detr
     :model_size                                large
     :device                                    auto
-    relativepath weight =                      models/fish_rf_detr_variance_1728.pth
+    relativepath weight =                      models/fish_rf_detr_motion_video_1728.pth
     :num_channels                              3
     :segmentation                              false
     :resolution                                960x1728
@@ -112,9 +155,21 @@ process motion_detector
 connect from image_merger2.image
         to   motion_detector.image
 
+process motion_nms
+  :: refine_detections
+  :refiner:type                                nms
+
+  block refiner:nms
+    :max_overlap                               0.50
+    :nms_scale_factor                          1.0
+    :output_scale_factor                       1.0
+  endblock
+
+connect from motion_detector.detected_object_set
+        to   motion_nms.detected_object_set
+
 # ================================= FUSION ====================================
-# detector_output is declared by common_fish_detector_box.pipe; this turns it
-# into the fusion and gives it the motion model as its second input.
+# Equal-weight weighted box fusion of the two suppressed detection sets.
 
 config detector_output
   :merger:type                                        nms_fusion
@@ -126,7 +181,7 @@ config detector_output
     :label_dic                                        { 'fish': 0 }
   endblock
 
-connect from motion_detector.detected_object_set
+connect from motion_nms.detected_object_set
         to   detector_output.detected_object_set2
 
 # -- end of file --

@@ -26,8 +26,11 @@ install_cmake
 # Install Node.js for DIVE desktop build (npm ships bundled with Node)
 install_nodejs 22
 
-# Use GCC11 for build (Rocky 9 has GCC 11 by default, Rocky 8 needs toolset)
-setup_gcc_toolset 11
+# Use GCC13 for build, matching build_server_rocky.sh. PyTorch 2.12 (built
+# from source) requires GCC >= 11.3 and Rocky 8's gcc-toolset-11 tops out at
+# 11.2.1; gcc-toolset-12 hits a -Wmaybe-uninitialized false positive in
+# fbgemm's -Werror build, gcc-13 compiles it cleanly.
+setup_gcc_toolset 13
 
 # Update VIAME sub git sources
 update_git_submodules $VIAME_SOURCE_DIR
@@ -44,7 +47,20 @@ run_build_and_setup_libraries > build_log.txt 2>&1
 
 # Verify build success and create tarball
 if verify_build_success build_log.txt; then
+  TARBALL_NAME="VIAME-CPU-${VIAME_VERSION}-Linux-64Bit.tar.gz"
+
+  # Run CRITICAL tests before packaging
+  if ! run_critical_tests "$VIAME_BUILD_DIR" "$VIAME_INSTALL_DIR"; then
+    TESTS_PASSED=false
+  else
+    TESTS_PASSED=true
+  fi
+
   create_install_package "CPU-$VIAME_VERSION" "Linux-64Bit"
+
+  if [ "$TESTS_PASSED" = "false" ]; then
+    rename_tarball_broken "$TARBALL_NAME" "VIAME-CPU-BROKEN.tar.gz"
+  fi
 else
   exit 1
 fi

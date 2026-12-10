@@ -6,3 +6,4 @@
 !generic_cfrnn.lbl
 !cfrnn_train.py
 !yolo_train.cfg
+!fish_tree_link_tracker.npz

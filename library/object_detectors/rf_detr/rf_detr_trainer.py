@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import signal
 import sys
 import subprocess
 
@@ -30,6 +31,9 @@ from viame.object_detectors.base import (
     ensure_rfdetr_compatibility,
     apply_rfdetr_stem_lr,
     rfdetr_resume_lr_callback,
+    rfdetr_stop_callback,
+    training_stop_file,
+    parse_timeout_seconds,
     ddp_available,
     find_python_interpreter,
     spawn_safe_worker_count,
@@ -659,6 +663,27 @@ class RFDETRTrainer(TrainDetector):
 
         return names
 
+    def _tile_channel_subsets(self, preset):
+        """
+        Repeat a preset's ChannelSubset indices over every frame of a video sample.
+
+        The presets index the channels of one frame; a video sample stacks its
+        frames on the channel axis, so each frame gets the same treatment.
+        """
+        frames = 1 + len(parse_temporal_offsets(self._temporal_offsets))
+        if frames == 1:
+            return list(preset)
+        per_frame = int(self._num_channels)
+        tiled = []
+        for entry in preset:
+            subset = entry.get("ChannelSubset") if isinstance(entry, dict) else None
+            if subset is not None:
+                channels = [c + per_frame * f for f in range(frames)
+                            for c in subset["channels"]]
+                entry = {"ChannelSubset": dict(subset, channels=channels)}
+            tiled.append(entry)
+        return tiled
+
     def _resolve_aug_config(self, augmentation):
         """
         Map the 'augmentation' config value to an RF-DETR aug_config.
@@ -695,7 +720,9 @@ class RFDETRTrainer(TrainDetector):
         if key in presets:
             from viame.rfdetr.datasets import aug_configs as rfdetr_aug
             preset = getattr(rfdetr_aug, presets[key])
-            return list(preset) if isinstance(preset, list) else dict(preset)
+            if isinstance(preset, list):
+                return self._tile_channel_subsets(preset)
+            return dict(preset)
 
         raise ValueError(f"Unknown augmentation preset: {augmentation}")
 
@@ -1352,13 +1379,8 @@ class RFDETRTrainer(TrainDetector):
         use_tensorboard = parse_bool(self._use_tensorboard)
         aug_config = self._resolve_aug_config(self._augmentation)
 
-        # Parse timeout (in seconds, or "default" for no limit)
-        import time
-        timeout_str = str(self._timeout).lower()
-        if timeout_str == "default" or timeout_str == "none" or timeout_str == "":
-            timeout_seconds = None
-        else:
-            timeout_seconds = float(self._timeout)
+        timeout_seconds = parse_timeout_seconds(self._timeout)
+        stop_file = training_stop_file(self._train_directory)
 
         output_dir = ub.Path(self._train_directory) / "rf_detr_output"
         output_dir.ensuredir()
@@ -1390,6 +1412,8 @@ class RFDETRTrainer(TrainDetector):
             eval_max_dets=int(self._eval_max_dets),
             min_class_support=int(self._min_class_support),
             class_agnostic_eval=parse_bool(self._class_agnostic_eval),
+            # Upstream's opt-in form of the fork's always-on tolerance of unreadable images.
+            skip_unreadable_images=True,
             tensorboard=use_tensorboard,
             wandb=False,
         )
@@ -1404,40 +1428,12 @@ class RFDETRTrainer(TrainDetector):
             train_kwargs["auto_batch_target_effective"] = int(self._auto_batch_target_effective)
         train_kwargs.update(self._dataloader_kwargs())
 
-        # RF-DETR (>=1.7.0) trains via PyTorch Lightning; graceful stop now goes
-        # through Trainer.should_stop. Inject a callback that flips it on timeout
-        # or interrupt, wrapping build_trainer since train() exposes no other seam.
-        import pytorch_lightning as pl
+        # RF-DETR (>=1.7.0) trains via PyTorch Lightning; graceful stop goes
+        # through Trainer.should_stop. Inject a callback that flips it on timeout,
+        # interrupt or stop file, wrapping build_trainer as train() has no other seam.
         import viame.rfdetr.training as rfdetr_training
 
-        class _StopControlCallback(pl.Callback):
-            def __init__(self, timeout_seconds=None):
-                self._timeout_seconds = timeout_seconds
-                self._start_time = None
-                self._stop_requested = False
-
-            def request_stop(self):
-                self._stop_requested = True
-
-            def on_train_start(self, trainer, *args, **kwargs):
-                self._start_time = time.monotonic()
-
-            def _maybe_stop(self, trainer):
-                if self._stop_requested:
-                    trainer.should_stop = True
-                    return
-                if (self._timeout_seconds is not None and self._start_time is not None
-                        and time.monotonic() - self._start_time >= self._timeout_seconds):
-                    print(f"[RFDETRTrainer] Timeout reached ({self._timeout_seconds:.0f}s); stopping")
-                    trainer.should_stop = True
-
-            def on_train_batch_end(self, trainer, *args, **kwargs):
-                self._maybe_stop(trainer)
-
-            def on_train_epoch_end(self, trainer, *args, **kwargs):
-                self._maybe_stop(trainer)
-
-        stop_control = _StopControlCallback(timeout_seconds)
+        stop_control = rfdetr_stop_callback(timeout_seconds, stop_file)
         original_build_trainer = rfdetr_training.build_trainer
         extra_callbacks = [stop_control]
         if resume_from:
@@ -1454,7 +1450,8 @@ class RFDETRTrainer(TrainDetector):
         apply_rfdetr_stem_lr(self._lr_stem, lr_encoder, lr_component_decay,
                              lr_vit_layer_decay)
 
-        with TrainingInterruptHandler("RFDETRTrainer", on_interrupt=stop_control.request_stop) as handler:
+        with TrainingInterruptHandler("RFDETRTrainer", on_interrupt=stop_control.request_stop,
+                                      stop_file=stop_file) as handler:
             try:
                 model.train(**train_kwargs)
             except KeyboardInterrupt:
@@ -1653,6 +1650,8 @@ class RFDETRTrainer(TrainDetector):
             eval_max_dets=int(self._eval_max_dets),
             min_class_support=int(self._min_class_support),
             class_agnostic_eval=parse_bool(self._class_agnostic_eval),
+            # Upstream's opt-in form of the fork's always-on tolerance of unreadable images.
+            skip_unreadable_images=True,
             tensorboard=parse_bool(self._use_tensorboard),
             wandb=False,
             class_names=list(self._class_names),
@@ -1690,6 +1689,9 @@ class RFDETRTrainer(TrainDetector):
             # extra="ignore" would drop it silently). The launcher applies it as a
             # patch per rank instead.
             lr_stem=float(self._lr_stem),
+            # Every rank stops on these; see rfdetr_stop_callback.
+            timeout_seconds=parse_timeout_seconds(self._timeout),
+            stop_file=os.path.abspath(training_stop_file(self._train_directory)),
             train_kwargs=train_kwargs,
         )
 
@@ -1753,8 +1755,29 @@ class RFDETRTrainer(TrainDetector):
 
         print(f"[RFDETRTrainer] Launching {n_gpus}-GPU DDP training: "
               f"{python} {impl}", flush=True)
+        # Its own process group: a terminal Ctrl+C then reaches only this
+        # process, which asks the ranks to stop through the stop file so they
+        # finish the batch and keep their checkpoints.
+        group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+                 if os.name == "nt" else {"start_new_session": True})
+        proc = subprocess.Popen([python, impl, params_path], env=env, **group)
+
+        def request_stop():
+            with open(params["stop_file"], "w") as f:
+                f.write("stop\n")
+
         try:
-            subprocess.run([python, impl, params_path], check=True, env=env)
+            with TrainingInterruptHandler("RFDETRTrainer", on_interrupt=request_stop,
+                                          stop_file=params["stop_file"]):
+                returncode = proc.wait()
+        except BaseException:
+            # A second interrupt, or anything else: do not leave the ranks running.
+            if proc.poll() is None:
+                proc.kill() if os.name == "nt" else os.killpg(proc.pid, signal.SIGKILL)
+            raise
+        try:
+            if returncode != 0:
+                raise subprocess.CalledProcessError(returncode, proc.args)
         except subprocess.CalledProcessError as exc:
             # A rank killed by SIGKILL is the kernel/cgroup OOM killer reclaiming
             # host RAM -- it raises no Python exception and no CUDA OOM, so the

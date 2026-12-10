@@ -148,6 +148,9 @@ python -m pytest ${target_str} -v --tb=short
 
   if( PT_TIMEOUT )
     set_property( TEST "${PT_NAME}" PROPERTY TIMEOUT "${PT_TIMEOUT}" )
+    # Lets the test's own script timeout scale with the ctest one
+    set_property( TEST "${PT_NAME}" APPEND PROPERTY ENVIRONMENT
+            "VIAME_TEST_TIMEOUT=${PT_TIMEOUT}" )
   endif()
 
   if( PT_WORKING_DIRECTORY )

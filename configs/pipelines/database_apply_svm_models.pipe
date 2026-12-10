@@ -1,7 +1,7 @@
 # =============================================================================
 # Title: Detection pipeline with SVM rapid model filters
 #
-# Apply category_models/*.svm to a video stored in an existing VIAME PostgreSQL database.
+# Apply trained_model/*.svm to a video stored in an existing VIAME PostgreSQL database.
 # =============================================================================
 
 config _pipeline:_edge
@@ -28,8 +28,8 @@ process unwrapper
 
 process svm_refiner
   :: refine_detections
-  :refiner:type                              svm
-  :refiner:svm:model_dir                     category_models
+  :refiner:type                              svm_refiner
+  :refiner:svm_refiner:model_dir             trained_model
 
 process nms_refiner
   :: refine_detections

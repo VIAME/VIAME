@@ -12,6 +12,10 @@
 #                 binaries fetched over the network, so an archive that is
 #                 not the one the build was written against should stop the
 #                 build rather than be unpacked into the install
+#   LAYOUT        optional, `src=dst` pairs separated by `|`: copy only these
+#                 directories of the archive, each to DESTINATION/dst. For a
+#                 package laid out differently from what the caller wants,
+#                 such as a NuGet package's build/native/include.
 
 cmake_minimum_required( VERSION 3.16 )
 
@@ -77,6 +81,21 @@ else()
 endif()
 
 file( MAKE_DIRECTORY "${DESTINATION}" )
-file( COPY "${_root}/" DESTINATION "${DESTINATION}" )
+
+if( LAYOUT )
+  string( REPLACE "|" ";" _layout "${LAYOUT}" )
+  foreach( _pair IN LISTS _layout )
+    string( REPLACE "=" ";" _pair "${_pair}" )
+    list( GET _pair 0 _from )
+    list( GET _pair 1 _to )
+    if( NOT IS_DIRECTORY "${_root}/${_from}" )
+      message( FATAL_ERROR "viame_fetch_archive: ${_name} has no ${_from}" )
+    endif()
+    file( MAKE_DIRECTORY "${DESTINATION}/${_to}" )
+    file( COPY "${_root}/${_from}/" DESTINATION "${DESTINATION}/${_to}" )
+  endforeach()
+else()
+  file( COPY "${_root}/" DESTINATION "${DESTINATION}" )
+endif()
 
 message( STATUS "Unpacked ${_name} into ${DESTINATION}" )

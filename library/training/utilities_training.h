@@ -279,7 +279,8 @@ augment_image_sequence( const std::vector< std::string >& image_files,
                         const std::string& output_directory,
                         const std::string& output_subdir,
                         bool skip_if_exists = false,
-                        bool preserve_bit_depth = false );
+                        bool preserve_bit_depth = false,
+                        const std::string& frame_format = "jpg" );
 
 } // end namespace viame
 

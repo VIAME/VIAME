@@ -169,3 +169,24 @@ endmacro()
 macro(finalize_options)
   set(OPTIONS ${_VIAME_OPTIONS_LIST})
 endmacro()
+
+# Pin every MSVC compile in the build to one side-by-side toolset (e.g. 14.50),
+# for when the newest one installed breaks the CUDA toolkit. This exports
+# VCToolsVersion to everything ctest launches rather than passing -T: the VS
+# toolset props, every nested MSBuild/CMake sub-build and the vcvars64.bat
+# that nvcc runs itself all honor it, whereas -T is dropped by sub-builds
+# given an explicit generator and a "version=" toolset breaks fletch's CPython
+# (it forwards -T verbatim as PlatformToolset). Requires
+# CTEST_CMAKE_GENERATOR_INSTANCE.
+macro(viame_pin_msvc_toolset TOOLSET_VERSION)
+  set(_vc_ver_file "${CTEST_CMAKE_GENERATOR_INSTANCE}/VC/Auxiliary/Build/${TOOLSET_VERSION}/Microsoft.VCToolsVersion.${TOOLSET_VERSION}.txt")
+  if(NOT EXISTS "${_vc_ver_file}")
+    message(FATAL_ERROR "MSVC ${TOOLSET_VERSION} toolset is not installed in "
+      "${CTEST_CMAKE_GENERATOR_INSTANCE}; add it from the Visual Studio "
+      "Installer (Individual components, MSVC v${TOOLSET_VERSION} build tools)")
+  endif()
+  file(STRINGS "${_vc_ver_file}" _vc_full_ver LIMIT_COUNT 1)
+  string(STRIP "${_vc_full_ver}" _vc_full_ver)
+  set(ENV{VCToolsVersion} "${_vc_full_ver}")
+  message(STATUS "Pinned MSVC toolset ${_vc_full_ver}")
+endmacro()
