@@ -19,8 +19,8 @@ import numpy as np
 import scipy.optimize
 import scriptconfig as scfg
 
-from kwiver.vital.algo import TrackObjects
-from kwiver.vital.types import ObjectTrackSet, ObjectTrackState, Track
+from viame.algo import TrackObjects
+from viame.types import ObjectTrackSet, ObjectTrackState, Track
 
 logger = logging.getLogger(__name__)
 
@@ -329,7 +329,7 @@ class TreeLinkTracker(TrackObjects):
 # =============================================================================
 
 def __vital_algorithm_register__():
-    from viame.core.vital_registration import register_vital_algorithm
+    from viame.utilities.vital_registration import register_vital_algorithm
 
     register_vital_algorithm(
         TreeLinkTracker,

@@ -8,11 +8,15 @@
  */
 
 #include "object_track_descriptors_process.h"
+#include "utilities_iqr.h"
 
+#include <viame/algorithm_framework/algo/algorithm.txx>
+#include <viame/algorithm_framework/algo/read_track_descriptor_set.h>
 #include <viame/core_types/viame_core_types.h>
 #include <viame/core_types/descriptor.h>
 #include <viame/core_types/object_track_set.h>
 
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -27,6 +31,8 @@ namespace core
 
 create_config_trait( descriptor_file, std::string, "track_descriptors.csv",
   "Path to the CSV file containing descriptors indexed by track_id and frame_id" );
+create_config_trait( indexed_descriptor_file, std::string, "",
+  "Track descriptor CSV written by viame index, including track IDs and frame history" );
 create_config_trait( uid_descriptor_file, std::string, "",
   "Optional path to UID-indexed descriptor file (format: uid,val1,val2,...). "
   "If provided, also requires uid_mapping_file." );
@@ -48,6 +54,7 @@ public:
   ~priv() {}
 
   std::string m_descriptor_file;
+  std::string m_indexed_descriptor_file;
   std::string m_uid_descriptor_file;
   std::string m_uid_mapping_file;
   bool m_index_loaded;
@@ -81,6 +88,7 @@ object_track_descriptors_process
 ::_configure()
 {
   d->m_descriptor_file = config_value_using_trait( descriptor_file );
+  d->m_indexed_descriptor_file = config_value_using_trait( indexed_descriptor_file );
   d->m_uid_descriptor_file = config_value_using_trait( uid_descriptor_file );
   d->m_uid_mapping_file = config_value_using_trait( uid_mapping_file );
 
@@ -93,6 +101,73 @@ void
 object_track_descriptors_process
 ::load_descriptor_index()
 {
+  d->m_descriptor_index.clear();
+  if( !d->m_indexed_descriptor_file.empty() )
+  {
+    auto reader = viame::create_algorithm< viame::algo::read_track_descriptor_set >( "csv" );
+    auto config = reader->get_configuration();
+    config->set_value( "batch_load", true );
+    config->set_value( "read_raw_descriptor", true );
+    reader->set_configuration( config );
+    reader->open( d->m_indexed_descriptor_file );
+    viame::track_descriptor_set_sptr descriptors;
+    // Index builds normally move vectors out of the CSV into a NumPy matrix.
+    std::vector< double > matrix;
+    std::vector< size_t > shape;
+    std::unordered_map< std::string, size_t > rows;
+    std::string const suffix = "_descriptors.csv";
+    if( iqr::numpy_array_reader::ends_with( d->m_indexed_descriptor_file, suffix ) )
+    {
+      auto const base = d->m_indexed_descriptor_file.substr(
+        0, d->m_indexed_descriptor_file.size() - suffix.size() );
+      std::string const array_file = base + "_descriptors.npy";
+      if( std::filesystem::exists( array_file ) )
+      {
+        std::vector< std::string > uids;
+        if( !iqr::numpy_array_reader::read_float64_array( array_file, matrix, shape ) ||
+            shape.size() != 2 ||
+            !iqr::numpy_array_reader::read_uid_list( base + "_uids.txt", uids ) ||
+            uids.size() != shape[0] )
+        {
+          throw std::runtime_error( "Invalid indexed descriptor bundle: " + base );
+        }
+        for( size_t i = 0; i < uids.size(); ++i ) { rows.emplace( uids[i], i ); }
+      }
+    }
+    if( reader->read_set( descriptors ) && descriptors )
+    {
+      for( auto const& descriptor : *descriptors )
+      {
+        std::vector< double > values;
+        if( descriptor->has_descriptor() && descriptor->get_descriptor()->size() )
+        {
+          auto const& data = *descriptor->get_descriptor();
+          values.assign( data.raw_data(), data.raw_data() + data.size() );
+        }
+        else
+        {
+          auto row = rows.find( descriptor->get_uid().value() );
+          if( row == rows.end() )
+          {
+            throw std::runtime_error( "No indexed vector for descriptor " + descriptor->get_uid().value() );
+          }
+          auto start = matrix.begin() + row->second * shape[1];
+          values.assign( start, start + shape[1] );
+        }
+        for( auto id : descriptor->get_track_ids() )
+        {
+          for( auto const& entry : descriptor->get_history() )
+          {
+            d->m_descriptor_index[{ id, entry.get_timestamp().get_frame() }] = values;
+          }
+        }
+      }
+    }
+    reader->close();
+    d->m_index_loaded = true;
+    return;
+  }
+
   // Check if we should use UID-based lookup
   if( !d->m_uid_descriptor_file.empty() && !d->m_uid_mapping_file.empty() )
   {
@@ -286,6 +361,7 @@ object_track_descriptors_process
 ::make_config()
 {
   declare_config_using_trait( descriptor_file );
+  declare_config_using_trait( indexed_descriptor_file );
   declare_config_using_trait( uid_descriptor_file );
   declare_config_using_trait( uid_mapping_file );
 }

@@ -328,3 +328,25 @@ TEST( viame_csv_tot_once, centerline_dive_roundtrip )
   EXPECT_DOUBLE_EQ( first->detection()->keypoints().at( "head" ).value()[0], 10.123456789 );
   fs::remove( csv_path );
 }
+
+TEST( viame_csv, streaming_track_reader_finishes_and_reopens )
+{
+  viame::read_object_track_set_viame_csv reader;
+  kv::object_track_set_sptr tracks;
+  std::istringstream input( "1,image.jpg,1,10,20,40,60,1,0,fish,1\n" );
+  reader.use_stream( &input );
+  ASSERT_TRUE( reader.read_set( tracks ) );
+  EXPECT_TRUE( tracks->tracks().empty() );
+  ASSERT_TRUE( reader.read_set( tracks ) );
+  EXPECT_EQ( tracks->tracks().size(), 1u );
+  EXPECT_FALSE( reader.read_set( tracks ) );
+
+  std::istringstream empty;
+  reader.use_stream( &empty );
+  EXPECT_FALSE( reader.read_set( tracks ) );
+  input.clear();
+  input.seekg( 0 );
+  reader.use_stream( &input );
+  ASSERT_TRUE( reader.read_set( tracks ) );
+  EXPECT_TRUE( tracks->tracks().empty() );
+}

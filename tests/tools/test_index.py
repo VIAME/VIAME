@@ -19,13 +19,7 @@ with patch.dict(sys.modules, {
     spec.loader.exec_module(m)
 
 
-# The two tests that stood here checked the PostgreSQL backend: that an
-# existing postgres index refused a switch to files, and that a read-only
-# command did not initialise a server. Both went with the backend. What is
-# worth keeping is that the commands still refuse rather than guess.
-
-def test_hash_refuses_a_config_file(tmp_path):
-    """A config only ever named a PostgreSQL descriptor source."""
+def test_hash_refuses_an_unknown_descriptor_source(tmp_path):
     config = tmp_path / "index.json"
     config.write_text("{}")
 
@@ -38,17 +32,12 @@ def test_hash_refuses_a_config_file(tmp_path):
 
     m.index_descriptors.load_config = lambda path: {}
 
-    with pytest.raises(SystemExit, match='backend is gone'):
+    with pytest.raises(SystemExit, match='valid descriptor source'):
         m.cmd_hash(args)
 
 
 def test_hash_needs_a_descriptor_file(tmp_path):
-    args = m.argparse.Namespace(
-        quiet=True, hash_only=False, model_dir=None, bit_length=256,
-        itq_iterations=100, random_seed=0, normalize=None,
-        max_train_descriptors=100000, uuids_list=None,
-        config=None, descriptor_file=None, kwiver_csv=False,
-        output_dir=str(tmp_path))
+    args = m.build_parser().parse_args(["hash", "-o", str(tmp_path)])
 
     with pytest.raises(SystemExit, match='descriptor file'):
         m.cmd_hash(args)

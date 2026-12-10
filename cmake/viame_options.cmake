@@ -50,6 +50,7 @@ if( DEFINED VIAME_ENABLE_OPENCV )
   unset( VIAME_ENABLE_OPENCV CACHE )
 endif()
 option( VIAME_ENABLE_DARKNET        "Enable Darknet (YOLO) plugin"  ON )
+option( VIAME_ENABLE_POSTGRESQL "Read existing VIAME PostgreSQL databases through the optional CppDB plugin" OFF )
 option( VIAME_ENABLE_SVM            "Enable SVM plugins"            ON )
 
 ###

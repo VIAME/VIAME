@@ -30,3 +30,19 @@ if( VIAME_ENABLE_PYTHON )
 endif()
 
 set( SETUP_CUSTOM_TERMINAL "export PS1=\"\${PS1//\"(viame) \"/}\"\nexport PS1=\"(viame) \${PS1//\"(base) \"/}\"" )
+
+if( VIAME_ENABLE_POSTGRESQL )
+  set( postgres_plugin "viame_postgresql${CMAKE_SHARED_MODULE_SUFFIX}" )
+  set( SETUP_POSTGRESQL_PLUGIN [=[
+case ":${VIAME_PLUGIN_PATH-}:" in
+  *":$VIAME_INSTALL/lib/viame/@postgres_plugin@:"*) ;;
+  *) export VIAME_PLUGIN_PATH="$VIAME_INSTALL/lib/viame/@postgres_plugin@${VIAME_PLUGIN_PATH:+:$VIAME_PLUGIN_PATH}" ;;
+esac]=] )
+  string( CONFIGURE "${SETUP_POSTGRESQL_PLUGIN}" SETUP_POSTGRESQL_PLUGIN @ONLY )
+  set( SETUP_POSTGRESQL_PLUGIN_BAT [=[
+set "_viame_pg_plugin=%VIAME_INSTALL%lib\viame\@postgres_plugin@"
+for %%P in ("%VIAME_PLUGIN_PATH:;=" "%") do if /I "%%~P"=="%_viame_pg_plugin%" set "_viame_pg_plugin="
+if defined _viame_pg_plugin set "VIAME_PLUGIN_PATH=%_viame_pg_plugin%;%VIAME_PLUGIN_PATH%"
+set "_viame_pg_plugin="]=] )
+  string( CONFIGURE "${SETUP_POSTGRESQL_PLUGIN_BAT}" SETUP_POSTGRESQL_PLUGIN_BAT @ONLY )
+endif()

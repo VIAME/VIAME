@@ -31,9 +31,9 @@ import os
 import subprocess
 import sys
 
-from kwiver.vital.algo import TrainDetector, TrainTracker
+from viame.algo import TrainDetector, TrainTracker
 
-from viame.segmentation.sam3.utilities import report_cuda_errors
+from viame.object_detectors.base import report_cuda_errors
 
 
 def _resolve_model_path(path):
@@ -528,7 +528,7 @@ class SAM3TrackerTrainer(TrainTracker):
         their sequence while the image list is flat, so the training tool's
         manifest is used when present, else the directory layout.
         """
-        from viame.core.training_data import (
+        from viame.object_trackers.training_data import (
             build_sequence_maps, read_sequence_manifest)
 
         maps = names = None
@@ -565,7 +565,7 @@ class SAM3TrackerTrainer(TrainTracker):
         return {"name": name, "frames": frames, "objects": objects}
 
     def _build_specs(self):
-        from viame.core.training_data import split_validation
+        from viame.object_trackers.training_data import split_validation
 
         train_maps, train_names = self._sequence_maps(
             self._train_image_files, self._train_tracks,
@@ -726,7 +726,7 @@ class SAM3TrackerTrainer(TrainTracker):
 
 
 def __vital_algorithm_register__():
-    from viame.core.vital_registration import register_vital_algorithm
+    from viame.utilities.vital_registration import register_vital_algorithm
 
     register_vital_algorithm(
         SAM3Trainer,

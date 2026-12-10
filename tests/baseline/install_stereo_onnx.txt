@@ -1,0 +1,2 @@
+configs/pipelines/models/fast_foundation_stereo_l.onnx
+configs/pipelines/models/fast_foundation_stereo_l.yaml

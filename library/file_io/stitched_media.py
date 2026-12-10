@@ -51,6 +51,6 @@ def crop_stitched_container(container, side: Optional[str]):
     """Keep one half of a vital ImageContainer."""
     if side is None or container is None:
         return container
-    from kwiver.vital.types import Image, ImageContainer
+    from viame.types import Image, ImageContainer
     return ImageContainer(Image(
         crop_stitched_array(np.asarray(container.image().asarray()), side)))

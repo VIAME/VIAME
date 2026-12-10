@@ -6,10 +6,10 @@ this_dir=$(readlink -f $(dirname $BASH_SOURCE[0]))
 
 # Setup VIAME install path
 export VIAME_INSTALL=$this_dir
+@SETUP_POSTGRESQL_PLUGIN@
 
-# Nothing here names a plugin directory: every built-in plugin is linked in.
-# `VIAME_PLUGIN_PATH` and `VIAME_PYTHON_PLUGINS` load add-ons and are unset
-# unless you set them.
+# VIAME_PLUGIN_PATH names individual compiled add-ons, including the optional
+# PostgreSQL reader. VIAME_PYTHON_PLUGINS selects Python add-ons.
 
 # Core python locations
 export PYTHONPATH=$this_dir/lib/@VIAME_PYTHON_STRING@:$PYTHONPATH

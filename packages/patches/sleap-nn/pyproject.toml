@@ -64,8 +64,8 @@ dependencies = [
 ]
 dynamic = ["version", "readme"]
 
-[tool.setuptools]
-packages = ["sleap_nn"]
+[tool.setuptools.packages.find]
+include = ["sleap_nn", "sleap_nn.*"]
 
 [tool.setuptools.dynamic]
 version = { attr = "sleap_nn.__version__" }

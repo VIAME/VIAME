@@ -1,0 +1,5 @@
+configs/pipelines/models/sea_lion_v3_bg_classifiers/all_land.svm
+configs/pipelines/models/sea_lion_v3_bg_classifiers/cloudy.svm
+configs/pipelines/models/sea_lion_v3_bg_classifiers/coastal.svm
+configs/pipelines/models/sea_lion_v3_bg_classifiers/open_water.svm
+configs/pipelines/models/sea_lion_v3_bg_classifiers/seaweed_water.svm

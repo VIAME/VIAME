@@ -18,6 +18,8 @@
 #include "average_track_descriptors.h"
 #include "handle_descriptor_request_core.h"
 #include "query_track_descriptor_set_csv.h"
+#include "read_track_descriptor_set_csv.h"
+#include "write_track_descriptor_set_csv.h"
 
 
 namespace viame {
@@ -52,6 +54,13 @@ register_factories( kv::registry& vpm )
     viame::core::handle_descriptor_request_core,
     "core", "Handle a descriptor request by running a detector and "
             "a descriptor computer over the requested imagery" )
+
+  VIAME_REGISTER_IMPORTED(
+    kv::algo::read_track_descriptor_set, core::read_track_descriptor_set_csv,
+    "csv", "Read VIAME track descriptors from CSV" )
+  VIAME_REGISTER_IMPORTED(
+    kv::algo::write_track_descriptor_set, core::write_track_descriptor_set_csv,
+    "csv", "Write VIAME track descriptors to CSV" )
 
 #undef VIAME_REGISTER_IMPORTED
 

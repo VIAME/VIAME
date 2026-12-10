@@ -20,6 +20,8 @@ and a helper referenced in one trainer but only defined in another.
 import pytest
 
 TRAINERS = [
+    ('viame.object_trackers.tree_link_trainer', 'TreeLinkTrainer'),
+    ('viame.segmentation.sam3.sam3_trainer', 'SAM3TrackerTrainer'),
     ('viame.object_trackers.homog_iou_trainer', 'HomogIOUTrainer'),
     ('viame.object_trackers.bytetrack_trainer', 'ByteTrackTrainer'),
     ('viame.object_trackers.ocsort_trainer', 'OCSORTTrainer'),

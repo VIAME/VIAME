@@ -11,8 +11,8 @@ accident.
 
 **Do not regenerate `registry.json` wholesale.** It is not a snapshot of the
 current build; it is `main`'s surface, and `removed.json` carries a reason for
-each of the 157 names this branch no longer registers. A fresh dump drops all
-157 and the reasons stop describing anything -- the contract's whole content
+each name this branch no longer registers. A fresh dump drops those names
+and the reasons stop describing anything -- the contract's whole content
 is the difference between the two files.
 
 How to record a change depends on what changed:

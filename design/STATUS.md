@@ -5,7 +5,102 @@ Update after every task (see AGENT_GUIDE.md). Status values: `todo`,
 hash in the Commit column and anything that deviated from the task text in
 Notes.
 
-## Current position
+## November 19 merge verification
+
+The local CUDA 12.6 build at `87bd9cbd98fb` uses the existing Python 3.10
+install. The main comparison build is `4047b9e25f21`. RF-DETR produced
+identical CSV data rows on the same fish image in both builds. The lite
+polygon kernel matched the main build on all 1,500 sampled integer polygons.
+SAM3.1 detected three fish and completed a detector optimizer step. TreeLink
+trained a scorer, reloaded it and followed a track across three frames.
+
+The current sea-lion model pack omits its five background SVMs. Model-enabled
+builds recover the five from a checksum-verified 2.2 MB range of the official
+v2.11 pack. The five files match the comparison install byte for byte. Registering `svm`
+as an alias for `svm_refiner` makes that classifier usable. SLEAP inference
+runs on Python 3.10 with the branch's pinned dependencies and a wheel that
+includes the model architecture and inference subpackages. Its CPU training,
+export, inference and fine-tuning test also passes with telemetry disabled.
+
+On the eight stereo checkerboard pairs both builds identified 432 corners per
+camera. The lite detector verifies missing lattice links against the image,
+and the subpixel kernel rejects a fit that leaves its original search window.
+The fast calibration produced a stereo reprojection RMS of 0.460 pixels in
+lite and 0.584 pixels in main.
+
+The install manifest follows the upstream move from `size_measurement` to
+`stereo_measurement`, the new examples and configs, and four compatibility
+names for GFIT pipelines. The eight optional CUDA kernel files and seven
+optional SLEAP files each have a separate expected list.
+
+With all fork submodules populated, `baseline:fork_cv2` found 55 imports
+across nine forks before the TorchVideo port and SAM3 training changes.
+TorchVideo decoding and resizing now use Pillow and the lite kernels. SAM3
+CPU mask dilation and positive point sampling matched the main OpenCV
+reference on 102 masks. The native library's direct dependencies remain Python,
+CUDA, OpenMP and system runtimes. The audit still finds 49 OpenCV imports
+in eight third-party forks.
+
+The installed query augmentation pipeline accepts the legacy
+`pytorch_augmentation` process name. A boxed image produced two finite
+2,048-value ResNet descriptors, and an empty detection set produced zero.
+The file index also required the native CSV track descriptor reader and
+writer under their original names. With those restored, `viame index add`
+encoded two fish images, wrote two 1,280-value vectors and trained and
+applied an ITQ hash. Both UIDs retrieved the correct stream, track and frame
+history. The SVM pipeline completed with inline CSV vectors and with a
+compacted NumPy index. Its regression test uses reversed UID order to check
+the join and verifies the positive and negative probabilities.
+
+The shared image stabilizer now accepts its optional matcher settings and
+runs the two loop-closure methods chosen by the shipped pipeline. Across a
+controlled five-frame pan it recovered translations of 0, 4.002, 8.000,
+12.003 and 16.001 pixels. The main build refused that pipeline at configuration.
+The fish and GFIT add-ons now install the shared ONNX model and YAML from
+the checksum-verified Fast Foundation Stereo pack while retaining their own
+default pipelines. The full stereo add-on was disabled in the comparison build.
+
+All 105 discovered pipeline integration cases passed across runs of the Linux
+CUDA install. The four sea-lion survey cases used a controlled three-frame pan
+over a labeled photograph and a matching synthetic flight log. The two
+Ollama text-query cases used a temporary loopback service with the configured
+`qwen3-vl:8b` model. The per-case result and source log are in
+`../build/lite-pipeline-results.tsv`. The cases check workflow outputs.
+RF-DETR and the polygon samples above also have direct main comparisons.
+
+PostgreSQL is optional and off by default. This install enables the read-only
+module. It uses CppDB and its PostgreSQL driver, leaving the direct dependencies
+of libviame unchanged. Main's original SVM pipeline filename, process names
+and database settings work against an existing index. With main's older build explicitly selecting its registered
+`svm_refiner` name, the SVM CSV data rows from PostgreSQL matched lite exactly.
+The project examples use the file-backed SVM pipeline. The live database regression creates a
+disposable cluster with main's schema, classifies tracks, checks descriptor
+UIDs and both kinds of frame history, and trains the SVM and AdaBoost query
+rankers. The CLI lists streams, reports counts and hashes either SQL arrays
+or main's earlier NumPy descriptor records. DIVE's search service opened
+the original SQL layout, returned both tracks, placed their descriptors in
+the result layout and trained a refinement model. It left an adopted
+server running and stopped a server it started. With the optional module
+unloaded, the file reader and both file SVM cases passed without loading
+CppDB or libpq.
+
+On the two-frame file index, DIVE used the actual one-bit ITQ model, accepted
+an image exemplar, and returned both fish with scores 0.9999985 and 0.4735399.
+The layout used 1,280-dimensional descriptors and refinement trained a model.
+The desktop protocol completed a clean shutdown.
+
+The broad CTest run covered 571 unit, baseline, startup and tool cases. After
+rerunning the install contract with the shared model files recorded, 569
+passed, the logger file-sink test skipped, and the third-party OpenCV import
+audit remained red. All 11 golden and critical cases passed. The build logs
+are `lite-release-ctest.log`, `lite-assets-final-contract.log` and
+`lite-final-critical-golden.log`.
+
+The updated main branch removed KWA archive export in `de7d0779f`.
+The older `4047b9e25` install still carried `filter_to_kwa.pipe`. Lite follows
+updated main for that workflow.
+
+## September 28 position
 
 As of 2026-09-28, `main-lite` at `3f4b20863`. The measured assessment is
 `lite-completion.md`; this is its summary.

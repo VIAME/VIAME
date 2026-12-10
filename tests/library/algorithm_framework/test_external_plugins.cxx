@@ -273,6 +273,7 @@ TEST_F( external_plugins, a_bad_entry_does_not_stop_the_good_ones )
 // every call: the registry is asked more than once in a run.
 TEST_F( external_plugins, the_old_plugin_path_is_ignored_with_one_warning )
 {
+  set_plugin_path( {} );
   auto const plugin_dir =
     plugin_library.substr( 0, plugin_library.find_last_of( '/' ) );
   setenv( viame::old_plugin_path_variable, plugin_dir.c_str(), 1 );

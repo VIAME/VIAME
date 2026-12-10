@@ -34,3 +34,30 @@ def test_binary_search_does_not_unpack_descriptors(monkeypatch):
     monkeypatch.setattr(np, 'unpackbits', forbidden)
     data = np.random.default_rng(6).integers(0, 256, (1000, 32), dtype=np.uint8)
     assert np.array_equal(matching.nearest(data, data, 1, True)[:, 0], np.arange(1000))
+
+
+def test_shipped_stabilizer_recovers_camera_pan(tmp_path):
+    import os
+    from pathlib import Path
+    import subprocess
+    from PIL import Image
+
+    rng = np.random.default_rng(43)
+    texture = (rng.integers(0, 2, (76, 100)) * 230 + 12).astype(np.uint8)
+    image = Image.fromarray(texture).resize((800, 608), Image.Resampling.NEAREST)
+    frames = []
+    for i in range(3):
+        frame = tmp_path / f"frame_{i}.png"
+        image.crop((i * 4, 0, 760 + i * 4, 600)).save(frame)
+        frames.append(str(frame))
+    (tmp_path / "images.txt").write_text("\n".join(frames) + "\n")
+    pipeline = Path(os.environ["VIAME_INSTALL"]) / "configs/pipelines/register_using_homographies.pipe"
+    subprocess.run(["viame", "runner", str(pipeline),
+                    "-s", "input:video_filename=images.txt",
+                    "-s", "input:video_reader:type=image_list",
+                    "-s", "homography_writer:output=homographies.txt"],
+                   cwd=tmp_path, check=True, timeout=60)
+    rows = np.loadtxt(tmp_path / "homographies.txt")
+    np.testing.assert_array_equal(rows[:, 9:], [[0, 0], [1, 0], [2, 0]])
+    np.testing.assert_allclose(rows[:, 2], [0, 4, 8], atol=0.05)
+    np.testing.assert_allclose(rows[:, 5], 0, atol=0.05)

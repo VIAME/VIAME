@@ -16,9 +16,9 @@ consume them.
 
 import scriptconfig as scfg
 
-from kwiver.vital.algo import ImageObjectDetector
+from viame.algo import ImageObjectDetector
 
-from viame.segmentation.sam3.utilities import (
+from viame.object_detectors.base import (
     parse_bool,
     register_vital_algorithm,
     report_cuda_errors,

@@ -1,0 +1,89 @@
+diff --git a/sleap_nn/training/callbacks.py b/sleap_nn/training/callbacks.py
+index c4817da2..a52733c1 100644
+--- a/sleap_nn/training/callbacks.py
++++ b/sleap_nn/training/callbacks.py
+@@ -14,7 +14,7 @@ matplotlib.use(
+ import matplotlib.pyplot as plt
+ from PIL import Image
+ from pathlib import Path
+-import wandb
++import sys
+ import csv
+ from sleap_nn import RANK
+ 
+@@ -169,6 +169,8 @@ class WandBPredImageLogger(Callback):
+ 
+     def on_train_epoch_end(self, trainer, pl_module):
+         """Called at the end of each epoch."""
++        import wandb
++
+         if trainer.is_global_zero:
+             epoch_num = trainer.current_epoch
+             train_img_path = (
+@@ -311,6 +313,8 @@ class WandBVizCallback(Callback):
+ 
+     def on_train_epoch_end(self, trainer, pl_module):
+         """Log visualization images at end of each epoch."""
++        import wandb
++
+         if trainer.is_global_zero:
+             epoch = trainer.current_epoch
+ 
+@@ -412,6 +416,8 @@ class WandBVizCallbackWithPAFs(WandBVizCallback):
+ 
+     def on_train_epoch_end(self, trainer, pl_module):
+         """Log visualization images including PAFs at end of each epoch."""
++        import wandb
++
+         if trainer.is_global_zero:
+             epoch = trainer.current_epoch
+ 
+@@ -807,6 +813,8 @@ class UnifiedVizCallback(Callback):
+             epoch: Current epoch number.
+             wandb_logger: WandbLogger instance.
+         """
++        import wandb
++
+         if not self.log_wandb or wandb_logger is None:
+             return
+ 
+@@ -1138,7 +1146,8 @@ class ProgressReporterZMQ(Callback):
+         if trainer.is_global_zero:
+             # Include WandB URL if available
+             wandb_url = None
+-            if wandb.run is not None:
++            wandb = sys.modules.get("wandb")
++            if wandb is not None and wandb.run is not None:
+                 wandb_url = wandb.run.url
+             self.send("train_begin", wandb_url=wandb_url)
+         trainer.strategy.barrier()
+diff --git a/sleap_nn/training/model_trainer.py b/sleap_nn/training/model_trainer.py
+index 93c3aef8..70379cb5 100644
+--- a/sleap_nn/training/model_trainer.py
++++ b/sleap_nn/training/model_trainer.py
+@@ -11,7 +11,6 @@ import sleap_nn
+ import time
+ import math
+ import lightning as L
+-import wandb
+ import yaml
+ 
+ from pathlib import Path
+@@ -1505,6 +1504,8 @@ class ModelTrainer:
+             )
+ 
+         if self.config.trainer_config.use_wandb:
++            import wandb
++
+             # wandb logger
+             wandb_config = self.config.trainer_config.wandb
+             if wandb_config.wandb_mode == "offline":
+@@ -1875,6 +1876,8 @@ class ModelTrainer:
+             )
+ 
+             if self.config.trainer_config.use_wandb:
++                import wandb
++
+                 if wandb.run is None:
+                     wandb.init(
+                         dir=(

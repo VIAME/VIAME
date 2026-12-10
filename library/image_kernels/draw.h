@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -367,87 +368,149 @@ draw_circle( viame::image_of< T >& image, long centre_i,
   }
 }
 
+namespace detail {
+
+// Integer clipping before rasterization determines both the boundary pixels
+// and the slope used by the OpenCV 4.9 polygon scan converter.
+inline bool
+clip_polygon_edge( point& a, point& b, long right, long bottom )
+{
+  auto region = [&]( point p ) {
+    return ( p.i < 0 ) | ( ( p.i > right ) << 1 ) |
+           ( ( p.j < 0 ) << 2 ) | ( ( p.j > bottom ) << 3 );
+  };
+  if( region( a ) & region( b ) )
+  {
+    return false;
+  }
+  auto clip_y = [&]( point& p, point other ) {
+    long y = std::clamp( p.j, 0L, bottom );
+    if( y != p.j )
+    {
+      p.i += static_cast< long >( static_cast< double >( y - p.j ) *
+                                  ( other.i - p.i ) / ( other.j - p.j ) );
+      p.j = y;
+    }
+  };
+  clip_y( a, b );
+  clip_y( b, a );
+  if( region( a ) & region( b ) )
+  {
+    return false;
+  }
+  auto clip_x = [&]( point& p, point other ) {
+    long x = std::clamp( p.i, 0L, right );
+    if( x != p.i )
+    {
+      p.j += static_cast< long >( static_cast< double >( x - p.i ) *
+                                  ( other.j - p.j ) / ( other.i - p.i ) );
+      p.i = x;
+    }
+  };
+  clip_x( a, b );
+  clip_x( b, a );
+  return true;
+}
+
+template < typename T >
+void
+draw_polygon_boundary( viame::image_of< T >& image, point a, point b,
+                       colour const& paint )
+{
+  // LINE_8 walks left to right and keeps the current minor coordinate on
+  // ties. Reversing the walk can pick the other pixel on a half-step.
+  if( b.i < a.i )
+  {
+    std::swap( a, b );
+  }
+  long const dx = b.i - a.i, dy = std::abs( b.j - a.j );
+  long const sy = b.j >= a.j ? 1 : -1;
+  long const major = std::max( dx, dy ), minor = std::min( dx, dy );
+  long error = major;
+  for( long step = 0; step <= major; ++step )
+  {
+    draw_point( image, a.i, a.j, paint );
+    error -= 2 * minor;
+    bool const diagonal = error < 0;
+    if( diagonal )
+    {
+      error += 2 * major;
+    }
+    if( dx >= dy || diagonal ) { ++a.i; }
+    if( dy > dx || diagonal ) { a.j += sy; }
+  }
+}
+
+} // namespace detail
+
 // ----------------------------------------------------------------------------
-/// Fill the polygon through \p points, which is `cv::fillPoly`.
-///
-/// Even-odd scanline filling, and the polygon is closed for you.
-///
-/// The outline is drawn as well as the interior, which is what `cv::fillPoly`
-/// does and is not what "fill" suggests: a scanline fill alone leaves the
-/// boundary pixels out wherever an edge crosses a scanline between two pixel
-/// centres, and on a four-sided polygon twenty by twenty that is twenty nine
-/// pixels of a difference. Filling only the interior and calling it
-/// `fillPoly` would be wrong in a way that looks right.
+/// Fill one integer polygon with the even-odd scanline rule and an 8-connected
+/// boundary, matching the OpenCV 4.9 masks used by the reference build.
 template < typename T >
 void
 fill_polygon( viame::image_of< T >& image,
               std::vector< point > const& points, colour const& paint )
 {
-  if( points.size() < 3 )
+  if( points.size() < 3 || image.width() == 0 || image.height() == 0 )
   {
     return;
   }
 
-  long top = points[ 0 ].j;
-  long bottom = points[ 0 ].j;
-
-  for( auto const& at : points )
+  using fixed = std::int64_t;
+  constexpr fixed unit = 65536;
+  struct edge { long top, bottom; fixed x, slope; };
+  std::vector< edge > edges;
+  long const right = static_cast< long >( image.width() ) - 1;
+  long const bottom = static_cast< long >( image.height() ) - 1;
+  long first_row = bottom, last_row = 0;
+  point previous = points.back();
+  for( point next : points )
   {
-    top = std::min( top, at.j );
-    bottom = std::max( bottom, at.j );
-  }
-
-  top = std::max( 0L, top );
-  bottom = std::min( static_cast< long >( image.height() ) - 1, bottom );
-
-  for( long j = top; j <= bottom; ++j )
-  {
-    std::vector< double > crossings;
-
-    for( size_t at = 0; at < points.size(); ++at )
+    point a = previous, b = next;
+    previous = next;
+    long const top = std::min( a.j, b.j ), end = std::max( a.j, b.j );
+    point clipped_a = a, clipped_b = b;
+    bool const visible = detail::clip_polygon_edge( clipped_a, clipped_b, right, bottom );
+    if( visible )
     {
-      auto const& a = points[ at ];
-      auto const& b = points[ ( at + 1 ) % points.size() ];
-
-      // Half-open in j, so a vertex shared by two edges is counted once
-      auto const lower = std::min( a.j, b.j );
-      auto const upper = std::max( a.j, b.j );
-
-      if( j < lower || j >= upper )
-      {
-        continue;
-      }
-
-      auto const t = static_cast< double >( j - a.j ) /
-                     static_cast< double >( b.j - a.j );
-
-      crossings.push_back( static_cast< double >( a.i ) +
-                           t * static_cast< double >( b.i - a.i ) );
+      detail::draw_polygon_boundary( image, clipped_a, clipped_b, paint );
     }
-
+    if( top == end || end <= 0 || top > bottom )
+    {
+      continue;
+    }
+    bool const clipped = !( clipped_a == a && clipped_b == b ) ||
+                         !visible;
+    fixed const bias = clipped ? 0 : unit / 2;
+    if( clipped && clipped_a.j != clipped_b.j )
+    {
+      a = clipped_a;
+      b = clipped_b;
+    }
+    if( a.j > b.j ) { std::swap( a, b ); }
+    fixed const slope = ( static_cast< fixed >( b.i ) - a.i ) * unit / ( b.j - a.j );
+    edges.push_back( { top, end, a.i * unit + bias + ( top - a.j ) * slope, slope } );
+    first_row = std::min( first_row, std::max( 0L, top ) );
+    last_row = std::max( last_row, std::min( bottom, end - 1 ) );
+  }
+  std::vector< fixed > crossings;
+  for( long y = first_row; y <= last_row; ++y )
+  {
+    crossings.clear();
+    for( auto const& e : edges )
+    {
+      if( y >= e.top && y < e.bottom )
+      {
+        crossings.push_back( e.x + ( y - e.top ) * e.slope );
+      }
+    }
     std::sort( crossings.begin(), crossings.end() );
-
-    for( size_t pair = 0; pair + 1 < crossings.size(); pair += 2 )
+    for( size_t n = 1; n < crossings.size(); n += 2 )
     {
-      auto const from =
-        static_cast< long >( std::ceil( crossings[ pair ] ) );
-      auto const to =
-        static_cast< long >( std::floor( crossings[ pair + 1 ] ) );
-
-      for( long i = from; i <= to; ++i )
-      {
-        draw_point( image, i, j, paint );
-      }
+      long const lo = static_cast< long >( std::max< fixed >( 0, crossings[n - 1] >> 16 ) );
+      long const hi = static_cast< long >( std::min< fixed >( right, crossings[n] >> 16 ) );
+      for( long x = lo; x <= hi; ++x ) { draw_point( image, x, y, paint ); }
     }
-  }
-
-  // And the boundary, which the scanline fill leaves out
-  for( size_t at = 0; at < points.size(); ++at )
-  {
-    auto const& a = points[ at ];
-    auto const& b = points[ ( at + 1 ) % points.size() ];
-
-    draw_line( image, a.i, a.j, b.i, b.j, paint );
   }
 }
 

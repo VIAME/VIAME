@@ -10,7 +10,7 @@
 /// `cv::projectPoints`,
 /// `cv::undistortPoints`, `cv::stereoRectify` and
 /// `cv::initUndistortRectifyMap` on four rigs: the golden measurement scene,
-/// the camtrawl rig shipped in `examples/size_measurement`, a strongly
+/// the camtrawl rig shipped in `examples/stereo_measurement`, a strongly
 /// distorted wide-angle pair, and a **vertical** rig, which is the other
 /// branch `stereo_rectify` takes.
 ///

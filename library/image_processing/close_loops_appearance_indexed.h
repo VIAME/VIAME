@@ -33,6 +33,9 @@ public:
   PLUGGABLE_IMPL(
     close_loops_appearance_indexed,
     "Uses bag of words index to close loops.",
+    PARAM(
+      method, std::vector< viame::algo::close_loops_sptr >,
+      "Loop closure methods to run in order (method_1, method_2, ...)." ),
     PARAM_DEFAULT(
       min_loop_inlier_matches, size_t,
       "The minimum number of inlier feature matches to accept a loop "

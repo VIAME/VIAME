@@ -1,0 +1,2 @@
+# Compatibility name for existing stereo measurement workflows.
+include stereo_track_and_measure_gfit_groups_v3_viame_sing.pipe

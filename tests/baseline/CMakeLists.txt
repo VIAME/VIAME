@@ -179,6 +179,25 @@ set_property( TEST "baseline:fork_cv2_guard" PROPERTY TIMEOUT 120 )
 # which puts thousands of headers of its own there, and `make install` only
 # ever adds, so the tree holds whatever older builds left behind too. The
 # re-run takes about two seconds because everything is already up to date.
+set( manifest_extra "" )
+if( VIAME_DOWNLOAD_MODELS AND VIAME_DOWNLOAD_MODELS-SEA-LION )
+  string( APPEND manifest_extra " --extra '${baseline_dir}/install_sea_lion_svm.txt'" )
+endif()
+if( VIAME_DOWNLOAD_MODELS AND VIAME_ENABLE_ONNX
+    AND ( VIAME_DOWNLOAD_MODELS-FAST-FDN-STEREO OR VIAME_DOWNLOAD_MODELS-DEFAULT-FISH OR VIAME_DOWNLOAD_MODELS-GFIT ) )
+  string( APPEND manifest_extra " --extra '${baseline_dir}/install_stereo_onnx.txt'" )
+endif()
+if( VIAME_ENABLE_POSTGRESQL )
+  set( pg_manifest "lib/viame/viame_postgresql${CMAKE_SHARED_MODULE_SUFFIX}\n" )
+  file( WRITE "${output_dir}/postgresql-install.txt" "${pg_manifest}" )
+  string( APPEND manifest_extra " --extra '${output_dir}/postgresql-install.txt'" )
+endif()
+if( VIAME_ENABLE_CUDA_KERNELS )
+  string( APPEND manifest_extra " --extra '${baseline_dir}/install_cuda_kernels.txt'" )
+endif()
+if( VIAME_ENABLE_PYTORCH-SLEAP )
+  string( APPEND manifest_extra " --extra '${baseline_dir}/install_sleap.txt'" )
+endif()
 add_test(
   NAME "baseline:install"
   COMMAND bash -c
@@ -186,7 +205,7 @@ add_test(
        > '${output_dir}/install.log' 2>&1 && \
      '${Python3_EXECUTABLE}' '${baseline_dir}/install_manifest.py' \
        '${output_dir}/install.log' --prefix '${install_dir}' \
-       --check '${baseline_dir}/install.txt'"
+       --check '${baseline_dir}/install.txt' ${manifest_extra}"
 )
 
 set_property( TEST "baseline:install" PROPERTY LABELS BASELINE )

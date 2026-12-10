@@ -229,10 +229,8 @@ register_factories( kv::registry& vpm )
                            viame::core::close_loops_bad_frames_only,
                            "bad_frames_only", "Close loops over runs of bad frames" )
 
-  // Registered under `multi_method` with the appearance-indexed closer, as
-  // kwiver registered it: see design/lite-findings.md 1.10. The class named
-  // close_loops_multi_method was never registered by anything and did not
-  // come across.
+  // Main exposed the appearance-indexed settings under this name. The
+  // stabilizer also supplies an ordered list of loop closers here.
   VIAME_REGISTER_IMPORTED( kv::algo::close_loops,
                            viame::core::close_loops_appearance_indexed,
                            "multi_method", "Close loops by an appearance index" )

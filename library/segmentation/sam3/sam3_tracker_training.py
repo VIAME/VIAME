@@ -277,7 +277,7 @@ class ClipDataset:
         return len(self.clips)
 
     def __getitem__(self, idx):
-        import cv2
+        from viame import image_kernels
         import torch
         from PIL import Image
 
@@ -330,7 +330,7 @@ class ClipDataset:
                         pts = np.array(p, dtype=np.float64).reshape(-1, 2)
                         pts[:, 0] *= sx
                         pts[:, 1] *= sy
-                        cv2.fillPoly(m, [np.round(pts).astype(np.int32)], 1)
+                        image_kernels.fill_polygon(m, np.round(pts).astype(np.int32), 1)
         if self.train and rng.random() < 0.5:
             imgs = imgs[:, :, ::-1]
             masks = masks[:, :, :, ::-1]

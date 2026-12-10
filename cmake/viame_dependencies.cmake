@@ -308,8 +308,8 @@ if( VIAME_ENABLE_PYTHON )
   endif()
 
   if( VIAME_ENABLE_PYTORCH-SLEAP )
-    if( Python_VERSION VERSION_LESS "3.11" OR NOT Python_VERSION VERSION_LESS "3.14" )
-      message( FATAL_ERROR "SLEAP-NN v0.3.3 requires Python 3.11 through 3.13" )
+    if( Python_VERSION VERSION_LESS "3.10" OR NOT Python_VERSION VERSION_LESS "3.14" )
+      message( FATAL_ERROR "The patched SLEAP-NN wheel supports Python 3.10 through 3.13" )
     endif()
     if( NOT VIAME_ENABLE_PYTORCH-VISION OR NOT VIAME_ENABLE_IMAGE_PROCESSING )
       message( FATAL_ERROR

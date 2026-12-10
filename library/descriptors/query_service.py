@@ -21,7 +21,8 @@ An "index" is a directory containing the ``database/`` folder produced by
 ``viame index add``: per-video bundles in ``database/`` (``<name>.index``,
 ``<name>_descriptors.csv/.npy``, ``<name>_uids.txt``, ``<name>_hashes.npy``,
 ``<name>_tracks.csv``) plus the shared ITQ model in ``database/ITQ``. There
-is no server process.
+is no server process for file-backed indexes. Existing PostgreSQL indexes
+keep their cluster under ``database/SQL``.
 
 FEDERATED SEARCH: multiple indexes may be opened at once. The first becomes
 the primary session (full pipeline, including the exemplar descriptor path);
@@ -35,7 +36,7 @@ model from the most-adjudicated session), keeping scores comparable.
 Protocol: newline-delimited JSON requests on stdin, JSON responses on stdout,
 each response echoing the request ``id``. Commands:
 
-  open_index      {index_dir | index_dirs: [dir, ...], backend?: files}
+  open_index      {index_dir | index_dirs: [dir, ...], backend?: files|postgres}
   close_index     {}
   remove_streams  {index_dir, streams: [video_name, ...], backend?}
       Removes every stored descriptor and track of the given streams (e.g.
@@ -74,15 +75,16 @@ import base64
 import faulthandler
 import json
 import os
+from pathlib import Path
+import re
+import socket
 import subprocess
 import sys
-import time
 from typing import Any, Dict, List, Optional, Tuple
 
 # Native pipeline code runs in-process; make hard crashes debuggable.
 faulthandler.enable(file=sys.stderr)
 
-BASE_DB_PORT = 5432
 MERGED_RESULT_LIMIT = 1000
 
 
@@ -102,21 +104,68 @@ def _exe(cmd: str) -> str:
 # --------------------------------------------------------------------------
 # Index storage backends
 # --------------------------------------------------------------------------
-# The index is per-video files. The embedded PostgreSQL backend upstream
-# keeps as an alternative is not built here, so there is nothing to select.
 BACKEND_FILES = "files"
+BACKEND_POSTGRES = "postgres"
 
 
 def normalize_backend(value: Optional[str], index_dir: str) -> str:
-    """Accept the one backend there is, and say so about any other."""
     if not value:
+        from viame.descriptors.index_descriptors import list_index_bundles
+        database = Path(index_dir) / "database"
+        if (database / "SQL" / "PG_VERSION").is_file() and not list_index_bundles(database):
+            return BACKEND_POSTGRES
         return BACKEND_FILES
     value = str(value).lower()
-    if value != BACKEND_FILES:
-        raise ValueError(
-            f"Unknown index backend: {value}; this build has the file-backed "
-            "index only")
-    return BACKEND_FILES
+    if value not in (BACKEND_FILES, BACKEND_POSTGRES):
+        raise ValueError(f"Unknown index backend: {value}")
+    return value
+
+
+class PostgresInstance:
+    """Connect to the index's cluster, starting it locally when necessary."""
+
+    def __init__(self, index_dir: str):
+        self.data = Path(index_dir) / "database" / "SQL"
+        self.started = False
+        self.host = "127.0.0.1"
+        self.port = None
+
+    def _ctl(self, *args):
+        return subprocess.run([_exe("pg_ctl"), "-D", str(self.data), *args],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    def open(self):
+        from viame.modules import load_known_modules
+        from viame.algo import ReadTrackDescriptorSet
+        load_known_modules()
+        if not ReadTrackDescriptorSet.has_algorithm_impl_name("db"):
+            raise ValueError("Opening a PostgreSQL index requires VIAME_ENABLE_POSTGRESQL")
+        if not (self.data / "PG_VERSION").is_file():
+            raise ValueError(f"No PostgreSQL cluster found in {self.data}")
+        if self._ctl("status").returncode:
+            # Reserve an available loopback port long enough to choose it.
+            # pg_ctl verifies that the server actually starts on that port.
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1", 0))
+                port = sock.getsockname()[1]
+            result = self._ctl("-w", "-t", "30", "-l", str(self.data.parent / "SQL_Log_File"),
+                               "-o", f"-h 127.0.0.1 -p {port} -c unix_socket_directories=''", "start")
+            if result.returncode and self._ctl("status").returncode:
+                raise RuntimeError(f"Unable to start PostgreSQL for {self.data}: {result.stdout}")
+            self.started = result.returncode == 0
+        lines = (self.data / "postmaster.pid").read_text().splitlines()
+        self.port = int(lines[3])
+        # Use its own socket directory on Unix, including socket-only servers.
+        if os.name != "nt" and lines[4].startswith("/"):
+            self.host = lines[4]
+        return self.port
+
+    def close(self):
+        if self.started:
+            result = self._ctl("-w", "-m", "fast", "stop")
+            if result.returncode:
+                raise RuntimeError(f"Unable to stop PostgreSQL for {self.data}: {result.stdout}")
+            self.started = False
 
 
 def remove_stream_files(index_dir: str, streams: List[str]) -> List[str]:
@@ -173,13 +222,16 @@ connect from database_query_handler.iqr_model
 """
 
 
-def _descriptor_query_lines(database_folder: str) -> str:
+def _descriptor_query_lines(database_folder: str, connection: Optional[str]) -> str:
     """perform_query's descriptor_query configuration."""
+    if connection:
+        return ("  :descriptor_query:type                        db\n"
+                "  :descriptor_query:db:conn_str                 " + connection)
     return ("  :descriptor_query:type                        csv\n"
             "  :descriptor_query:csv:database_folder         " + database_folder)
 
 
-def _select_result_store(pipe_text: str, database_folder: str) -> str:
+def _select_result_store(pipe_text: str, database_folder: str, connection: Optional[str]) -> str:
     """Rewrite perform_query's descriptor_query lines in the installed
     outer pipe for the session's backend."""
     lines = []
@@ -190,13 +242,39 @@ def _select_result_store(pipe_text: str, database_folder: str) -> str:
             continue
         lines.append(line)
         if stripped.startswith(":unused_descriptors_as_negative"):
-            lines.append(_descriptor_query_lines(database_folder))
+            lines.append(_descriptor_query_lines(database_folder, connection))
     return "\n".join(lines) + "\n"
+
+
+def _session_hash_model(pipe_text: str, database: Path, backend: str) -> str:
+    """Select the hash model used to write this index's codes."""
+    from viame.descriptors.index_descriptors import list_index_bundles, read_bundle_manifest
+    itq = database / "ITQ"
+    models = set()
+    if backend == BACKEND_FILES:
+        for name in list_index_bundles(database):
+            manifest = read_bundle_manifest(database, name) or {}
+            if manifest.get("itq_model"):
+                models.add(manifest["itq_model"])
+    elif not (itq / "lsh_hash_codes.npy").is_file():
+        return re.sub(r"(:use_lsh_index\s+)true", r"\g<1>false", pipe_text)
+    if not models:
+        models = {p.name[len("itq.model."):-len(".rotation.npy")]
+                  for p in itq.glob("itq.model.*.rotation.npy")}
+    if len(models) == 1:
+        suffix = models.pop()
+        match = re.fullmatch(r"b(\d+)_i\d+_r-?\d+", suffix)
+        if match and all((itq / f"itq.model.{suffix}.{part}.npy").is_file()
+                         for part in ("rotation", "mean_vec")):
+            pipe_text = pipe_text.replace("itq.model.b256_i100_r0.", f"itq.model.{suffix}.")
+            return re.sub(r"(:lsh_bit_length\s+)\d+", r"\g<1>" + match[1], pipe_text)
+    # Codes produced by different rotations cannot share an LSH index.
+    return re.sub(r"(:use_lsh_index\s+)true", r"\g<1>false", pipe_text)
 
 
 def _write_session_pipes(index_dir: str, port: Optional[int],
                          installed_pipe: str, primary: bool,
-                         backend: str = BACKEND_FILES) -> str:
+                         backend: str = BACKEND_FILES, host: str = "127.0.0.1") -> str:
     """Generate CWD-independent pipeline files for a session: an outer pipe
     plus a copy of the inner query_and_iqr.pipe, all with absolute index
     paths. The primary session gets the full installed pipeline (including
@@ -209,6 +287,11 @@ def _write_session_pipes(index_dir: str, port: Optional[int],
     installed_dir = os.path.dirname(installed_pipe)
     database_folder = os.path.join(index_dir, "database")
 
+    connection = None
+    if backend == BACKEND_POSTGRES:
+        quoted_host = host.replace("'", "''")
+        connection = f"postgresql:host='{quoted_host}';port={int(port)};dbname=postgres;user=postgres"
+
     # Inner pipe: absolute database folder
     inner_src = os.path.join(installed_dir, "query_and_iqr.pipe")
     with open(inner_src) as f:
@@ -216,6 +299,10 @@ def _write_session_pipes(index_dir: str, port: Optional[int],
     inner = inner.replace(
         ":database_folder                             database",
         f":database_folder                             {database_folder}")
+    if connection:
+        inner = inner.replace("  :descriptor_index_dir                        $CONFIG{global:database_folder}",
+                              "  :conn_str                                    " + connection)
+    inner = _session_hash_model(inner, Path(database_folder), backend)
     inner_path = os.path.join(session_dir, "query_and_iqr.pipe")
     with open(inner_path, "w") as f:
         f.write(inner)
@@ -225,7 +312,7 @@ def _write_session_pipes(index_dir: str, port: Optional[int],
         # Full installed pipeline, rewritten to be CWD/port independent
         with open(installed_pipe) as f:
             outer = f.read()
-        outer = _select_result_store(outer, database_folder)
+        outer = _select_result_store(outer, database_folder, connection)
         outer = outer.replace(
             ":database_folder                             database",
             f":database_folder                             {database_folder}")
@@ -247,7 +334,7 @@ def _write_session_pipes(index_dir: str, port: Optional[int],
             f.write(SECONDARY_OUTER_PIPE.format(
                 inner_pipe=inner_path,
                 database_folder=database_folder,
-                descriptor_query=_descriptor_query_lines(database_folder),
+                descriptor_query=_descriptor_query_lines(database_folder, connection),
             ))
     return outer_path
 
@@ -259,7 +346,7 @@ class QuerySession:
     """Wraps one index directory's embedded query pipeline."""
 
     def __init__(self, index_dir: str, primary: bool,
-                 pipeline_file: str, avoid_ports: List[int],
+                 pipeline_file: str,
                  backend: str = BACKEND_FILES):
         # Import lazily so --help etc. work without a full VIAME environment.
         from viame.adapters import adapter_data_set, embedded_pipeline
@@ -280,29 +367,36 @@ class QuerySession:
         self.last_results: Dict[int, Any] = {}
         self._bundle_vectors: Dict[str, Optional[Tuple[Dict[str, int], Any]]] = {}
 
-        if not os.path.isdir(
+        if backend == BACKEND_FILES and not os.path.isdir(
                 os.path.join(self.index_dir, "database", "ITQ")):
             raise ValueError(
                 f"{index_dir} does not contain a built search index "
                 "(missing database/ITQ)")
 
-        # File bundles are read directly by the pipeline processes; there
-        # is no server to start.
-        self.port: Optional[int] = None
+        self._postgres = PostgresInstance(self.index_dir) if backend == BACKEND_POSTGRES else None
+        self.port = None
+        try:
+            if self._postgres:
+                self.port = self._postgres.open()
+            pipe_path = _write_session_pipes(
+                self.index_dir, self.port, pipeline_file, primary, backend,
+                self._postgres.host if self._postgres else "127.0.0.1")
+            pipe_dir = os.path.dirname(pipe_path)
 
-        pipe_path = _write_session_pipes(
-            self.index_dir, self.port, pipeline_file, primary, backend)
-        pipe_dir = os.path.dirname(pipe_path)
+            _log(f"Building query pipeline for {self.index_dir} "
+                 f"({'primary' if primary else 'secondary'})")
+            self._pipeline = embedded_pipeline.EmbeddedPipeline()
+            # def_dir anchors `relativepath` config entries (e.g. the inner
+            # query_and_iqr.pipe) to the pipe file rather than the CWD.
+            self._pipeline.build_pipeline(pipe_path, pipe_dir)
+            self._pipeline.start()
+            self._input_ports = set(self._pipeline.input_port_names())
+            _log(f"Index opened: {self.index_dir}")
 
-        _log(f"Building query pipeline for {self.index_dir} "
-             f"({'primary' if primary else 'secondary'})")
-        self._pipeline = embedded_pipeline.EmbeddedPipeline()
-        # def_dir anchors `relativepath` config entries (e.g. the inner
-        # query_and_iqr.pipe) to the pipe file rather than the CWD.
-        self._pipeline.build_pipeline(pipe_path, pipe_dir)
-        self._pipeline.start()
-        self._input_ports = set(self._pipeline.input_port_names())
-        _log(f"Index opened: {self.index_dir}")
+        except Exception:
+            if self._postgres:
+                self._postgres.close()
+            raise
 
     # -------------------------------------------------------------- helpers
     def _send(self, **populated: Any) -> None:
@@ -434,6 +528,11 @@ class QuerySession:
         vector = _descriptor_vector(td)
         if vector is not None:
             return vector
+        if self._postgres:
+            from viame.descriptors.index_descriptors import PostgresDescriptorSource
+            source = PostgresDescriptorSource(host=self._postgres.host, port=self.port)
+            _, vectors = source.get_descriptors(uids=[_uid_str(td.uid)])
+            return vectors[0] if len(vectors) else None
         bundle = self._bundle(qr.stream_id)
         if bundle is None:
             return None
@@ -457,6 +556,8 @@ class QuerySession:
             self._pipeline.stop()
         except Exception:
             pass
+        if self._postgres:
+            self._postgres.close()
         _log(f"Index closed: {self.index_dir}")
 
 
@@ -602,10 +703,9 @@ class QueryService:
         try:
             for i, index_dir in enumerate(index_dirs):
                 session_backend = normalize_backend(backend, index_dir)
-                avoid_ports = [s.port for s in self._sessions if s.port]
                 self._sessions.append(QuerySession(
                     index_dir, primary=(i == 0),
-                    pipeline_file=pipeline_file, avoid_ports=avoid_ports,
+                    pipeline_file=pipeline_file,
                     backend=session_backend))
                 opened.append(os.path.abspath(index_dir))
                 backends.append(session_backend)
@@ -803,8 +903,10 @@ class QueryService:
 
         open_session = next(
             (s for s in self._sessions if s.index_dir == index_dir), None)
-        normalize_backend(
+        selected = normalize_backend(
             backend or (open_session.backend if open_session else None), index_dir)
+        if selected == BACKEND_POSTGRES:
+            raise ValueError("Existing PostgreSQL indexes are opened for reading")
 
         removed = remove_stream_files(index_dir, streams)
         closed = False

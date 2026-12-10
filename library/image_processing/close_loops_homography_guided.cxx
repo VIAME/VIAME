@@ -113,11 +113,6 @@ public:
   /// Buffer storing past homographies for checkpoint frames
   checkpoint_buffert buffer;
 
-  /// Reference frame homography computer
-  viame::algo::compute_ref_homography_sptr ref_computer;
-
-  /// The feature matching algorithm to use
-  viame::algo::match_features_sptr matcher;
 };
 
 // ----------------------------------------------------------------------------
@@ -163,7 +158,7 @@ close_loops_homography_guided
   auto const height = image->height();
 
   // Compute new homographies for this frame (current_to_ref)
-  f2f_homography_sptr homog = d->ref_computer->estimate(
+  f2f_homography_sptr homog = c_ref_computer->estimate(
     frame_number,
     input );
 
@@ -246,7 +241,7 @@ close_loops_homography_guided
     const frame_id_t prior_frame = best_frame_to_test->fid;
 
     // Perform matching operation
-    match_set_sptr mset = d->matcher->match(
+    match_set_sptr mset = c_feature_matcher->match(
       input->frame_features( frame_number ),
       input->frame_descriptors( frame_number ),
       input->frame_features( prior_frame ),

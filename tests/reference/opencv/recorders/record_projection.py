@@ -14,7 +14,7 @@ this can be re-run at any time:
 
 The rigs are the ones VIAME actually meets: a near-parallel pair with no
 distortion (the golden measurement scene), the camtrawl rig shipped in
-`examples/size_measurement`, a strongly distorted wide-angle pair, and a
+`examples/stereo_measurement`, a strongly distorted wide-angle pair, and a
 vertical rig, which is the branch `stereo_rectify` takes when the baseline
 runs down the image rather than across it.
 """

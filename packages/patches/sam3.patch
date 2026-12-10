@@ -1,0 +1,50 @@
+diff --git a/sam3/train/masks_ops.py b/sam3/train/masks_ops.py
+index eefc17b..06299a5 100644
+--- a/sam3/train/masks_ops.py
++++ b/sam3/train/masks_ops.py
+@@ -110,7 +110,7 @@ def compute_boundary(seg):
+ 
+ def dilation(mask, kernel_size):
+     """
+-    Implements the dilation operation. If the input is on cpu, we call the cv2 version.
++    Implements the dilation operation. CPU masks use a rectangular max filter.
+     Otherwise, we implement it using a convolution
+ 
+     The kernel is assumed to be a square kernel
+@@ -132,11 +132,10 @@ def dilation(mask, kernel_size):
+         return result.view_as(mask) > 0
+ 
+     all_masks = mask.view(-1, mask.size(-2), mask.size(-1)).numpy().astype(np.uint8)
+-    kernel = np.ones((kernel_size, kernel_size), dtype=np.uint8)
++    from viame.image_kernels import dilate
+ 
+-    import cv2
+-
+-    processed = [torch.from_numpy(cv2.dilate(m, kernel)) for m in all_masks]
++    processed = [torch.from_numpy(dilate(m, "rect", kernel_size, kernel_size))
++                 for m in all_masks]
+     return torch.stack(processed).view_as(mask).to(mask)
+ 
+ 
+diff --git a/sam3/train/transforms/point_sampling.py b/sam3/train/transforms/point_sampling.py
+index 3841724..c38067c 100644
+--- a/sam3/train/transforms/point_sampling.py
++++ b/sam3/train/transforms/point_sampling.py
+@@ -2,7 +2,7 @@
+ 
+ # pyre-unsafe
+ 
+-import cv2
++from scipy.ndimage import distance_transform_edt
+ import numpy as np
+ import torch
+ from PIL import Image as PILImage
+@@ -79,7 +79,7 @@ def center_positive_sample(mask, n_points):
+     points = []
+     for _ in range(n_points):
+         assert np.max(mask) > 0, "Can't sample positive points from an empty mask."
+-        dist = cv2.distanceTransform(padded_mask, cv2.DIST_L2, 0)
++        dist = distance_transform_edt(padded_mask).astype(np.float32)
+         point = np.unravel_index(dist.argmax(), dist.shape)
+         # Mark selected point as background so next point avoids it
+         padded_mask[point[0], point[1]] = 0

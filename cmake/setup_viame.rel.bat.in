@@ -2,6 +2,7 @@
 REM This script sets up all paths required for standard VIAME Usage
 
 SET VIAME_INSTALL=%~dp0
+@SETUP_POSTGRESQL_PLUGIN_BAT@
 
 @SETUP_PYTHON_BAT_PATH@
 SET PATH=%VIAME_INSTALL%\bin;%VIAME_INSTALL%\Scripts;%PATH%

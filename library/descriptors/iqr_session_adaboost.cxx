@@ -44,16 +44,12 @@ python_is_up()
 }
 
 // ----------------------------------------------------------------------------
-/// `viame.descriptors.iqr_adaboost`, imported once.
-///
-/// Held rather than imported per call: importing scikit-learn is seconds,
-/// and `predict_score` is called once per item in the working index, which
-/// runs to tens of thousands.
-py::module_&
+/// Python caches the module in sys.modules. Release the local reference
+/// while the calling thread holds the GIL, including in embedded sessions.
+py::module_
 backend()
 {
-  static py::module_ module = py::module_::import( "viame.descriptors.iqr_adaboost" );
-  return module;
+  return py::module_::import( "viame.descriptors.iqr_adaboost" );
 }
 
 #endif

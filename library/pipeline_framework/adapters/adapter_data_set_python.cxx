@@ -100,6 +100,9 @@ if( py::isinstance< PYTYPE >( obj ) )         \
   ADS_ADD_OBJECT(
     std::vector< unsigned char >,
     std::shared_ptr< std::vector< unsigned char > > )
+  ADS_ADD_OBJECT( viame::descriptor_request, viame::descriptor_request_sptr )
+  ADS_ADD_OBJECT( viame::database_query, viame::database_query_sptr )
+  ADS_ADD_OBJECT( viame::iqr_feedback, viame::iqr_feedback_sptr )
   ADS_ADD_OBJECT( viame::bounding_box_d, viame::bounding_box_d )
   ADS_ADD_OBJECT( viame::timestamp, viame::timestamp )
   ADS_ADD_OBJECT( viame::geo_polygon, viame::geo_polygon )
@@ -358,6 +361,8 @@ PYBIND11_MODULE( adapter_data_set, m )
       &ka::adapter_data_set::add_value< std::shared_ptr< viame::
         object_track_set > >,
       py::arg( "port" ), py::arg( "val" ).none( false ) )
+    .def( "add_nullptr", &viame::pipeline::python::add_nullptr,
+          py::arg( "port" ), py::arg( "type_name" ) )
     // Next shared ptrs to native C++ types
     .def(
       "_add_double_vector",

@@ -9,6 +9,7 @@ discovered that matches neither is reported as an uncovered skip.
 """
 
 import re
+import shutil
 
 import pytest
 
@@ -130,10 +131,6 @@ RULES = (
     (r"^tracker_(community_fish|default_fish|em_tuna|fish\.sfd|generic_proposals"
      r"|grouper_moon|motion|mouss_deep7|seamap_)", dict(check=MIN_2)),
     (r"^tracker_(sea_lion|penguin_aerial)", dict(env="env_seal", check=MIN_1)),
-    # Registration-based suppression needs consecutive frames to align; the
-    # fixture set has a single seal image and these deadlock without a second.
-    (r"^tracker_sea_lion_(suppressor|tracker)_",
-     dict(skip="needs a multi-frame seal sequence")),
     # These take the category default; the rule marks them covered rather than
     # letting them fall through to an uncovered skip.
     (r"^filter_(debayer|enhance|normalize|split)", {}),
@@ -141,6 +138,12 @@ RULES = (
     (r"^transcode_", {}),
     (r"^utility_add_head_tail_keypoints", dict(check=HEAD_TAIL)),
     (r"^utility_add_segmentations", dict(check=POLYGON)),
+    (r"^utility_text_query_(default|sam3_(tracking|no_tracking))",
+     dict(params={"track_refiner:refiner:sam3:text_query": "fish"}, check=MIN_1)),
+    (r"^utility_track_selections_sam[23]", dict(env="env_fish_sequence_with_detections", check=MIN_1)),
+    (r"^stereo_(track_and_)?measure_gfit_groups_v3_viame_(sing|dual)",
+     dict(env="env_stereo_fish", params=CALIBRATION_PARAMS | {"measurer:min_track_states": "1"},
+          check=STEREO_MIN_2)),
     (r"^stereo_measure_current_annots", dict(params=CALIBRATION_PARAMS, check=STEREO_MIN_2)),
 )
 
@@ -153,6 +156,67 @@ def _target(width: int, height: int) -> dict:
 def _check_calibrated(env_dir: Path):
     check_csv(env_dir, expected_detections=CHECKERBOARD_CORNERS, is_stereo=True)
     assert (env_dir / "calibration_matrices.json").is_file()
+
+
+def _check_mono_calibrated(env_dir: Path):
+    check_csv(env_dir, expected_detections=CHECKERBOARD_CORNERS)
+    assert (env_dir / "calibration.json").is_file()
+
+
+def _stitch_checkerboards(env_dir: Path):
+    from PIL import Image
+    frames = []
+    for left in sorted((env_dir / "images").glob("L_*.jpg")):
+        right = left.with_name("R_" + left.name[2:])
+        with Image.open(left) as a, Image.open(right) as b:
+            stitched = Image.new("RGB", (a.width + b.width, a.height))
+            stitched.paste(a, (0, 0))
+            stitched.paste(b, (a.width, 0))
+            frame = left.with_name("pair_" + left.stem[2:] + ".png")
+            stitched.save(frame)
+        frames.append(frame.relative_to(env_dir))
+    (env_dir / "image-manifest.txt").write_text("".join(f"{frame}\n" for frame in frames))
+
+
+def _require_ollama(env_dir: Path):
+    import json
+    from urllib.error import URLError
+    from urllib.request import urlopen
+    from viame.segmentation.interactive_vlm import ollama_url
+
+    try:
+        with urlopen(ollama_url() + "/api/tags", timeout=3) as response:
+            models = json.load(response)["models"]
+    except URLError:
+        pytest.skip("Ollama service unavailable")
+    if not any(model["name"] == "qwen3-vl:8b" for model in models):
+        pytest.skip("Ollama service lacks qwen3-vl:8b")
+
+
+def _make_seal_survey(env_dir: Path):
+    from PIL import Image
+    # A controlled camera pan across the labelled seal photograph.
+    source = env_dir / "images" / "seal_1.jpg"
+    with Image.open(source) as image:
+        for i in range(3):
+            frame = image.crop((i * 8, 0, image.width - 16 + i * 8, image.height))
+            frame.save(source.with_name(f"seal_seq_{i:04d}.jpg"))
+    source.unlink()
+    _write_flight_log(env_dir)
+
+
+def _write_flight_log(env_dir: Path):
+    # Synthetic single-camera flight positions, keyed by the sequence frame numbers.
+    survey = env_dir / "20240708_survey"
+    shutil.copytree(env_dir / "images", survey)
+    images = sorted(survey.glob("*.jpg"))
+    (env_dir / "image-manifest.txt").write_text(
+        "".join(f"{survey.name}/{frame.name}\n" for frame in images))
+    rows = ["frame_count,lat,lat_ns,lon,lon_ew,elevation_m,roll,pitch,yaw"]
+    for frame in images:
+        index = int(frame.stem.rsplit("_", 1)[1])
+        rows.append(f"{index},6000.0000,N,{15000 + index * 0.0002:.4f},W,120,0,0,90")
+    (env_dir / "flight.csv").write_text("\n".join(rows) + "\n")
 
 
 def _check_homographies(env_dir: Path):
@@ -175,6 +239,53 @@ def _check_depth_maps(env_dir: Path):
 # Pipelines needing config, fixtures or assertions of their own. A list value
 # expands into several cases over the same pipeline.
 OVERRIDES = {
+    **{f"tracker_sea_lion_{method}_fusion_{classes}_class": Case(
+        env="env_seal", setup=_make_seal_survey,
+        params={"stabilizer:flight_log": "flight.csv", "stabilizer:site_folder": "20240708_survey"},
+        check=MIN_1)
+       for method in ("tracker", "suppressor") for classes in ("two", "seven")},
+    "detector_svm_over_generic_proposals": Case(
+        env="env_fish", check=MIN_1,
+        params={"svm_refiner:refiner:svm:model_dir":
+                "$ENV{VIAME_INSTALL}/configs/pipelines/models/sea_lion_v3_bg_classifiers"}),
+    "utility_text_query_ollama_vlm_no_tracking": Case(
+        env="env_fish", setup=_require_ollama,
+        params={"track_refiner:refiner:ollama_vlm:text_query": "fish"}, check=MIN_1),
+    "utility_text_query_ollama_vlm_tracking": Case(
+        env="env_fish_sequence", setup=_require_ollama,
+        params={"detector:detector:ollama_vlm:text_query": "fish"}, check=MIN_1),
+    "utility_calibrate_stitched_stereo_pair": Case(
+        env="env_stereo_checkerboards", setup=_stitch_checkerboards,
+        params={"detector_writer1:file_name": "output/detector_output1.csv",
+                "detector_writer2:file_name": "output/detector_output2.csv"},
+        check=_check_calibrated),
+    "detector_sam3_animals": Case(env="env_fish", check=MIN_1),
+    "tracker_sam3_animals": Case(env="env_fish_sequence", check=MIN_2),
+    "tracker_sam3_fish_detector": Case(env="env_fish_sequence", check=MIN_2),
+    "tracker_fish_via_registration_only": Case(env="env_fish_sequence", check=MIN_2),
+    "utility_suppress_water_detections": Case(env="env_fish_with_detections", check=MIN_1),
+    "utility_text_query_sam3_gridded": Case(
+        params={"det_writer:file_name": "output/detector_output.csv"}, check=MIN_1),
+    "utility_calibrate_single_camera": Case(
+        env="env_checkerboard_sequence", check=_check_mono_calibrated),
+    "detector_gmm_motion": Case(env="env_fish_sequence", check=MIN_1),
+    "detector_gfit_groups_v3": Case(env="env_fish", check=MIN_1),
+    "detector_gfit_species_v3": Case(env="env_fish", check=MIN_1),
+    "tracker_gfit_groups_v3": Case(env="env_fish_sequence", check=MIN_2),
+    "tracker_gfit_species_v3": Case(env="env_fish_sequence", check=MIN_2),
+    "utility_link_detections_gfit_v3": Case(
+        env="env_fish_sequence_with_detections", check=MIN_2),
+    "filter_default": Case(env="env_fish_with_detections", check=frames()),
+    "filter_register_frames": Case(
+        env="env_fish_sequence", setup=_write_flight_log,
+        params={"stabilizer:flight_log": "flight.csv", "stabilizer:site_folder": "20240708_survey"},
+        check=frames()),
+    "detector_sam3_fish": Case(
+        env="env_fish", check=csv(expected_detections=1, comparison_detection="min", all_types="polygon")),
+    "tracker_sam3_fish": Case(
+        env="env_fish_sequence", check=csv(expected_detections=2, comparison_detection="min", all_types="polygon")),
+    "utility_link_detections_default": Case(
+        env="env_fish_sequence_with_detections", check=MIN_2),
     "detector_simple_hough": [
         Case(id="detector_simple_hough_empty", env="env_single_empty", check=csv(expected_detections=0)),
         Case(id="detector_simple_hough_circles", env="env_circles_3", check=csv(expected_detections=3)),

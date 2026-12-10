@@ -1,0 +1,7 @@
+configs/pipelines/train_reclassifier_sleap_head_tail.conf
+examples/object_detector_training/train_sleap_head_tail.sh
+lib/python3.10/site-packages/viame/classifiers/sleap/__init__.py
+lib/python3.10/site-packages/viame/classifiers/sleap/sleap_common.py
+lib/python3.10/site-packages/viame/classifiers/sleap/sleap_launcher.py
+lib/python3.10/site-packages/viame/classifiers/sleap/sleap_refiner.py
+lib/python3.10/site-packages/viame/classifiers/sleap/sleap_trainer.py

@@ -36,7 +36,7 @@ CALIBRATIONS = {
     "tests_data_yml":       "tests/data/intrinsics.yml",
     "ifremer_dir":          "configs/add-ons/ifremer/models",
     "ifremer_npz":          "configs/add-ons/ifremer/models/calibration.npz",
-    "size_measurement_npz": "examples/size_measurement/calibration_matrices.npz",
+    "size_measurement_npz": "examples/stereo_measurement/calibration_matrices.npz",
     "stereo_fish_json":
         "tests/pipelines/pipelines_test_data/labels/stereo/fish/"
         "calibration_matrices.json",

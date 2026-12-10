@@ -31,7 +31,7 @@ from viame.algo import ComputeStereoDepthMap
 from viame.types import Image, ImageContainer
 
 from viame.utilities.utils import (
-    str2bool, image_container_to_uint8_hwc, read_stereo_calibration,
+    str2bool, image_container_to_uint8_hwc, read_stereo_calibration, vital_config_update,
 )
 from viame import image_kernels
 

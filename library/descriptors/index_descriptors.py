@@ -431,6 +431,85 @@ class DescriptorSource:
         raise NotImplementedError
 
 
+class PostgresDescriptorSource(DescriptorSource):
+    """Read main's PostgreSQL vector table or legacy pickled NumPy descriptors."""
+
+    def __init__(self, host="localhost", port=5432, dbname="postgres", user="postgres",
+                 password=None, table_name="DESCRIPTOR", uuid_col="UID", element_col="VECTOR_DATA"):
+        try:
+            import psycopg2
+            from psycopg2 import sql
+        except ImportError as exc:
+            raise ImportError("PostgreSQL index hashing requires psycopg2") from exc
+        self._connect = psycopg2.connect
+        self._sql = sql
+        self._params = dict(host=host, port=port, dbname=dbname, user=user, password=password)
+        self._table = sql.Identifier(*table_name.lower().split("."))
+        self._uid = sql.Identifier(uuid_col.lower())
+        self._element = sql.Identifier(element_col.lower())
+
+    def _rows(self, query, params=()):
+        from contextlib import closing
+        with closing(self._connect(**self._params)) as connection:
+            connection.set_session(readonly=True)
+            with connection.cursor() as cursor:
+                cursor.execute(query, params)
+                return cursor.fetchall()
+
+    def list_streams(self):
+        return self._rows(self._sql.SQL(
+            "SELECT video_name, count(*) FROM {} GROUP BY video_name ORDER BY video_name").format(self._table))
+
+    def get_descriptors(self, max_count=None, uids=None, random_sample=False):
+        sql = self._sql.SQL
+        query = sql("SELECT {}, {} FROM {}").format(self._uid, self._element, self._table)
+        params = []
+        if uids is not None:
+            query += sql(" WHERE {} = ANY(%s)").format(self._uid)
+            params.append(list(uids))
+        if random_sample:
+            query += sql(" ORDER BY random()")
+        if max_count is not None:
+            query += sql(" LIMIT %s")
+            params.append(max_count)
+        ids, vectors = [], []
+        for uid, element in self._rows(query, params):
+            if isinstance(element, (memoryview, bytes)):
+                import io
+                element = _NumericDescriptorUnpickler(io.BytesIO(element)).load()
+            elif isinstance(element, str):
+                element = element.strip().strip("{}").split(",")
+            vector = np.asarray(element)
+            if vector.ndim != 1 or vector.size == 0:
+                raise ValueError(f"Invalid descriptor vector for {uid}")
+            vectors.append(vector.astype(np.float64))
+            ids.append(uid)
+        return ids, np.asarray(vectors)
+
+    def get_all_uids(self):
+        query = self._sql.SQL("SELECT {} FROM {}").format(self._uid, self._table)
+        return [uid for uid, in self._rows(query)]
+
+    def __len__(self):
+        return self._rows(self._sql.SQL("SELECT count(*) FROM {}").format(self._table))[0][0]
+
+
+class _NumericDescriptorUnpickler(pickle.Unpickler):
+    """Decode historical NumPy vectors without loading arbitrary Python globals."""
+
+    def find_class(self, module, name):
+        allowed = {
+            "numpy": {"dtype", "ndarray"},
+            "numpy.core.multiarray": {"_reconstruct", "scalar"},
+            "numpy._core.multiarray": {"_reconstruct", "scalar"},
+            "numpy.core.numeric": {"_frombuffer"},
+            "numpy._core.numeric": {"_frombuffer"},
+        }
+        if name in allowed.get(module, ()):
+            return super().find_class(module, name)
+        raise pickle.UnpicklingError(f"Unexpected descriptor type {module}.{name}")
+
+
 class CSVDescriptorSource(DescriptorSource):
     """Load descriptors from CSV file."""
 
@@ -1379,9 +1458,33 @@ def load_config(config_path):
             result['random_seed'] = itq.get('random_seed', 0)
             result['normalize'] = itq.get('normalize')
 
-    # The descriptor source a config named was always a
-    # `PostgresDescriptorIndex`; that backend is gone, so a config carries
-    # only the ITQ parameters now.
+    # Descriptor source
+    if 'descriptor_index' in config:
+        di = config['descriptor_index']
+        if di.get('type') == 'PostgresDescriptorIndex':
+            pg = di.get('PostgresDescriptorIndex', {})
+            result['source_type'] = 'postgres'
+            result['db_host'] = pg.get('db_host', 'localhost')
+            result['db_port'] = pg.get('db_port', 5432)
+            result['db_name'] = pg.get('db_name', 'postgres')
+            result['db_user'] = pg.get('db_user', 'postgres')
+            result['db_pass'] = pg.get('db_pass')
+            result['table_name'] = pg.get('table_name', 'DESCRIPTOR')
+            result['uuid_col'] = pg.get('uuid_col', 'UID')
+            result['element_col'] = pg.get('element_col', 'VECTOR_DATA')
+    elif 'plugins' in config and 'descriptor_index' in config['plugins']:
+        di = config['plugins']['descriptor_index']
+        if di.get('type') == 'PostgresDescriptorIndex':
+            pg = di.get('PostgresDescriptorIndex', {})
+            result['source_type'] = 'postgres'
+            result['db_host'] = pg.get('db_host', 'localhost')
+            result['db_port'] = pg.get('db_port', 5432)
+            result['db_name'] = pg.get('db_name', 'postgres')
+            result['db_user'] = pg.get('db_user', 'postgres')
+            result['db_pass'] = pg.get('db_pass')
+            result['table_name'] = pg.get('table_name', 'DESCRIPTOR')
+            result['uuid_col'] = pg.get('uuid_col', 'UID')
+            result['element_col'] = pg.get('element_col', 'VECTOR_DATA')
 
     # Max descriptors for training
     result['max_descriptors'] = config.get('max_descriptors', 100000)

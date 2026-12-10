@@ -57,6 +57,7 @@ def main():
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--record", help="write the manifest here")
     group.add_argument("--check", help="compare against this manifest")
+    parser.add_argument("--extra", action="append", default=[], help="additional expected paths for this build option")
     args = parser.parse_args()
 
     found = installed(args.log, args.prefix)
@@ -65,16 +66,22 @@ def main():
         print("no install lines in {}: did the install run?".format(args.log))
         return 1
 
+    extra = set()
+    for manifest in args.extra:
+        with open(manifest) as handle:
+            extra.update(line.strip() for line in handle if line.strip())
+
     if args.record:
         with open(args.record, "w") as handle:
-            for path in sorted(found):
+            for path in sorted(found - extra):
                 handle.write(path + "\n")
-        print("recorded {} paths".format(len(found)))
+        print("recorded {} paths".format(len(found - extra)))
         return 0
 
     with open(args.check) as handle:
         expected = {line.strip() for line in handle if line.strip()}
 
+    expected.update(extra)
     missing = sorted(expected - found)
     added = sorted(found - expected)
 

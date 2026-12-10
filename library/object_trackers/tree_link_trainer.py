@@ -26,7 +26,7 @@ import os
 import numpy as np
 import scipy.optimize
 
-from kwiver.vital.algo import TrainTracker
+from viame.algo import TrainTracker
 
 from viame.object_trackers.tree_link_tracker import (
     FEATURE_NAMES, TreeEnsemble, _iou, pair_features, track_desc,
@@ -265,8 +265,8 @@ class TreeLinkTrainer(TrainTracker):
 
     def _clips(self):
         """[(detections, truth)] per clip, both keyed by frame id."""
-        from viame.core.tracker_param_search import _groundtruth_by_frame
-        from viame.core.training_data import (
+        from viame.object_trackers.tracker_param_search import _groundtruth_by_frame
+        from viame.object_trackers.training_data import (
             build_sequence_maps, load_computed_detections, read_sequence_manifest,
         )
 
@@ -324,7 +324,7 @@ class TreeLinkTrainer(TrainTracker):
 
     def _search_gates(self, clips, pairs, gates):
         """Gates picked by tracking each half of the clips with a scorer fitted on the other."""
-        from viame.core.tracker_param_search import search_parameters
+        from viame.object_trackers.tracker_param_search import search_parameters
 
         halves = self._halves(len(clips))
         if min(len(h) for h in halves) < 2:
@@ -432,7 +432,7 @@ class TreeLinkTrainer(TrainTracker):
 
 
 def __vital_algorithm_register__():
-    from viame.core.vital_registration import register_vital_algorithm
+    from viame.utilities.vital_registration import register_vital_algorithm
 
     register_vital_algorithm(
         TreeLinkTrainer,

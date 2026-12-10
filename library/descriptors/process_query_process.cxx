@@ -12,6 +12,7 @@
 #define _USE_MATH_DEFINES
 #endif
 
+#include "read_database_vectors.h"
 #include "process_query_process.h"
 #include "iqr_session_svm.h"
 
@@ -84,13 +85,8 @@ create_config_trait( descriptor_uids_postfix, std::string, "_uids.txt",
 create_config_trait( descriptor_index_file, std::string, "",
   "Path to a single CSV file (uid,val1,...,valN per line) holding the "
   "searchable descriptor index; used when descriptor_index_dir is not set" );
-// Kept, declared and refused. The PostgreSQL backend is gone, and a
-// configuration that still names it should say so rather than quietly read
-// a different index; the key stays so that every pipeline and every
-// registry consumer that knows about it keeps working.
 create_config_trait( conn_str, std::string, "",
-  "Removed: the PostgreSQL backend is gone. Setting this is an error; use "
-  "descriptor_index_dir, which is what `viame index` writes." );
+  "Optional PostgreSQL connection string for an existing VIAME descriptor database." );
 create_config_trait( pos_seed_neighbors, unsigned, "500",
   "Number of nearest neighbors to retrieve for each positive example" );
 create_config_trait( query_return_size, unsigned, "500",
@@ -245,9 +241,9 @@ public:
   {
     if( !m_conn_str.empty() )
     {
-      throw std::runtime_error(
-        "conn_str is set, and the PostgreSQL backend was removed; use "
-        "descriptor_index_dir, which is what `viame index` writes" );
+      read_database_vectors( m_conn_str, m_descriptor_index );
+      m_index_loaded = true;
+      return;
     }
 
     if( !m_descriptor_index_dir.empty() )
@@ -506,15 +502,20 @@ process_query_process
   viame::string_vector_sptr pos_uids =
     grab_from_port_using_trait( positive_exemplar_uids );
   viame::descriptor_set_sptr neg_desc_set =
-    grab_from_port_using_trait( negative_descriptor_set );
+    has_input_port_edge_using_trait( negative_descriptor_set )
+    ? grab_from_port_using_trait( negative_descriptor_set ) : std::make_shared< viame::simple_descriptor_set >();
   viame::string_vector_sptr neg_uids =
-    grab_from_port_using_trait( negative_exemplar_uids );
+    has_input_port_edge_using_trait( negative_exemplar_uids )
+    ? grab_from_port_using_trait( negative_exemplar_uids ) : std::make_shared< viame::string_vector >();
   viame::string_vector_sptr iqr_pos_uids =
-    grab_from_port_using_trait( iqr_positive_uids );
+    has_input_port_edge_using_trait( iqr_positive_uids )
+    ? grab_from_port_using_trait( iqr_positive_uids ) : std::make_shared< viame::string_vector >();
   viame::string_vector_sptr iqr_neg_uids =
-    grab_from_port_using_trait( iqr_negative_uids );
+    has_input_port_edge_using_trait( iqr_negative_uids )
+    ? grab_from_port_using_trait( iqr_negative_uids ) : std::make_shared< viame::string_vector >();
   viame::uchar_vector_sptr iqr_model =
-    grab_from_port_using_trait( iqr_query_model );
+    has_input_port_edge_using_trait( iqr_query_model )
+    ? grab_from_port_using_trait( iqr_query_model ) : nullptr;
 
   // Reset IQR session if no feedback (new query)
   if( iqr_pos_uids->empty() && iqr_neg_uids->empty() )

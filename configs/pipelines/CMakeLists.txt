@@ -178,7 +178,14 @@ endif()
 # The VIEW-only pipeline configs stood here, and went with VIVIA in P1.
 
 if( VIAME_ENABLE_SVM )
+  if( VIAME_ENABLE_POSTGRESQL )
+    install( FILES database_apply_svm_models.pipe DESTINATION configs/pipelines )
+  else()
+    install( FILES database_apply_svm_models_file.pipe DESTINATION configs/pipelines
+             RENAME database_apply_svm_models.pipe )
+  endif()
   set( CORE_PIPELINE_FILES ${CORE_PIPELINE_FILES}
+    database_apply_svm_models_file.pipe
     query_and_iqr.pipe
     query_and_iqr_adaboost.pipe
     train_frame_classifier_libsvm_svm.conf

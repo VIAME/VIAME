@@ -1,0 +1,232 @@
+diff --git a/pytorchvideo/data/domsev.py b/pytorchvideo/data/domsev.py
+index 74f0749..ba35777 100644
+--- a/pytorchvideo/data/domsev.py
++++ b/pytorchvideo/data/domsev.py
+@@ -8,10 +8,9 @@ from dataclasses import dataclass
+ from enum import Enum
+ from typing import Any, Callable, Dict, List, Optional, Tuple
+ 
+-import numpy as np
+ import torch
+ from iopath.common.file_io import g_pathmgr
+-from PIL import Image
++from PIL import Image, ImageOps
+ from pytorchvideo.data.dataset_manifest_utils import (
+     ImageDataset,
+     ImageFrameInfo,
+@@ -23,14 +22,6 @@ from pytorchvideo.data.utils import DataclassFieldCaster, load_dataclass_dict_fr
+ from pytorchvideo.data.video import Video
+ 
+ 
+-try:
+-    import cv2
+-except ImportError:
+-    _HAS_CV2 = False
+-else:
+-    _HAS_CV2 = True
+-
+-
+ USER_ENVIRONMENT_MAP = {
+     0: "none",
+     1: "indoor",
+@@ -505,28 +496,13 @@ def _load_image_from_path(image_path: str, num_retries: int = 10) -> Image:
+         (channel, height, width). The frames are of type np.uint8 and
+         in the range [0 - 255]. Raises an exception if unable to load images.
+     """
+-    if not _HAS_CV2:
+-        raise ImportError(
+-            "opencv2 is required to use FrameVideo. Please "
+-            "install with 'pip install opencv-python'"
+-        )
+-
+-    img_arr = None
+-
+-    for i in range(num_retries):
+-        with g_pathmgr.open(image_path, "rb") as f:
+-            img_str = np.frombuffer(f.read(), np.uint8)
+-            img_bgr = cv2.imdecode(img_str, flags=cv2.IMREAD_COLOR)
+-            img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
+-        if img_rgb is not None:
+-            img_arr = img_rgb
+-            break
+-        else:
+-            logging.warning(f"Reading attempt {i}/{num_retries} failed.")
++    for attempt in range(num_retries):
++        try:
++            with g_pathmgr.open(image_path, "rb") as stream, Image.open(stream) as image:
++                return ImageOps.exif_transpose(image).convert("RGB")
++        except OSError:
++            if attempt + 1 == num_retries:
++                raise
++            logging.warning(f"Reading attempt {attempt + 1}/{num_retries} failed.")
+             time.sleep(1e-6)
+-
+-    if img_arr is None:
+-        raise Exception("Failed to load image from {}".format(image_path))
+-
+-    pil_image = Image.fromarray(img_arr)
+-    return pil_image
++    raise ValueError("num_retries must be positive")
+diff --git a/pytorchvideo/data/frame_video.py b/pytorchvideo/data/frame_video.py
+index d3aacf2..fb0f6f7 100644
+--- a/pytorchvideo/data/frame_video.py
++++ b/pytorchvideo/data/frame_video.py
+@@ -19,12 +19,7 @@ from .utils import thwc_to_cthw
+ from .video import Video
+ 
+ 
+-try:
+-    import cv2
+-except ImportError:
+-    _HAS_CV2 = False
+-else:
+-    _HAS_CV2 = True
++from PIL import Image, ImageOps
+ 
+ 
+ logger = logging.getLogger(__name__)
+@@ -56,12 +51,6 @@ class FrameVideo(Video):
+             multithreaded_io (bool):  controls whether parllelizable io operations are
+                 performed across multiple threads.
+         """
+-        if not _HAS_CV2:
+-            raise ImportError(
+-                "opencv2 is required to use FrameVideo. Please "
+-                "install with 'pip install opencv-python'"
+-            )
+-
+         self._duration = duration
+         self._fps = fps
+         self._multithreaded_io = multithreaded_io
+@@ -239,15 +228,12 @@ def _load_images_with_retries(
+ 
+     def fetch_image(image_index: int, image_path: str) -> None:
+         for i in range(num_retries):
+-            with g_pathmgr.open(image_path, "rb") as f:
+-                img_str = np.frombuffer(f.read(), np.uint8)
+-                img_bgr = cv2.imdecode(img_str, flags=cv2.IMREAD_COLOR)
+-                img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
+-            if img_rgb is not None:
+-                imgs[image_index] = img_rgb
++            try:
++                with g_pathmgr.open(image_path, "rb") as stream, Image.open(stream) as image:
++                    imgs[image_index] = np.array(ImageOps.exif_transpose(image).convert("RGB"))
+                 return
+-            else:
+-                logging.warning(f"Reading attempt {i}/{num_retries} failed.")
++            except OSError:
++                logging.warning(f"Reading attempt {i + 1}/{num_retries} failed.")
+                 time.sleep(1e-6)
+ 
+     optional_threaded_foreach(fetch_image, enumerate(image_paths), multithreaded)
+diff --git a/pytorchvideo/neural_engine/detection_hook.py b/pytorchvideo/neural_engine/detection_hook.py
+index 2d7e5ca..639dddd 100644
+--- a/pytorchvideo/neural_engine/detection_hook.py
++++ b/pytorchvideo/neural_engine/detection_hook.py
+@@ -3,7 +3,8 @@
+ from collections import OrderedDict
+ from typing import Callable
+ 
+-import cv2
++import numpy as np
++from PIL import Image, ImageOps
+ import torch
+ from hook import HookBase
+ 
+@@ -83,7 +84,12 @@ class PeopleKeypointDetectionHook(HookBase):
+ 
+ def image_load_executor(image_path):
+     # Returns an numpy array of shape (H,W,C) and dtype (uint8)
+-    return cv2.imread(image_path)
++    try:
++        with Image.open(image_path) as image:
++            rgb = np.asarray(ImageOps.exif_transpose(image).convert("RGB"))
++            return rgb[..., ::-1].copy()
++    except OSError:
++        return None
+ 
+ 
+ class ImageLoadHook(HookBase):
+diff --git a/pytorchvideo/transforms/augmentations.py b/pytorchvideo/transforms/augmentations.py
+index a2b4a6c..520cd63 100644
+--- a/pytorchvideo/transforms/augmentations.py
++++ b/pytorchvideo/transforms/augmentations.py
+@@ -6,7 +6,7 @@ from typing import Any, Callable, Dict, Optional, Tuple
+ 
+ import torch
+ import torchvision
+-import torchvision.transforms.functional_tensor as F_t
++from torchvision.transforms import _functional_tensor as F_t
+ from torchvision.transforms.functional import InterpolationMode
+ 
+ 
+diff --git a/pytorchvideo/transforms/functional.py b/pytorchvideo/transforms/functional.py
+index 59a58d9..8ded505 100644
+--- a/pytorchvideo/transforms/functional.py
++++ b/pytorchvideo/transforms/functional.py
+@@ -8,14 +8,6 @@ import numpy as np
+ import torch
+ 
+ 
+-try:
+-    import cv2
+-except ImportError:
+-    _HAS_CV2 = False
+-else:
+-    _HAS_CV2 = True
+-
+-
+ def uniform_temporal_subsample(
+     x: torch.Tensor, num_samples: int, temporal_dim: int = -3
+ ) -> torch.Tensor:
+@@ -54,39 +46,17 @@ def _interpolate_opencv(
+         interpolation: model to perform interpolation, options include `nearest`,
+             `linear`, `bilinear`, `bicubic`.
+     """
+-    if not _HAS_CV2:
+-        raise ImportError(
+-            "opencv is required to use opencv transforms. Please "
+-            "install with 'pip install opencv-python'."
+-        )
+-
+-    _opencv_pytorch_interpolation_map = {
+-        "nearest": cv2.INTER_NEAREST,
+-        "linear": cv2.INTER_LINEAR,
+-        "bilinear": cv2.INTER_LINEAR,
+-        "bicubic": cv2.INTER_CUBIC,
+-    }
+-    assert interpolation in _opencv_pytorch_interpolation_map
+-    new_h, new_w = size
+-    img_array_list = [
+-        img_tensor.squeeze(0).numpy()
+-        for img_tensor in x.permute(1, 2, 3, 0).split(1, dim=0)
+-    ]
+-    resized_img_array_list = [
+-        cv2.resize(
+-            img_array,
+-            (new_w, new_h),  # The input order for OpenCV is w, h.
+-            interpolation=_opencv_pytorch_interpolation_map[interpolation],
+-        )
+-        for img_array in img_array_list
+-    ]
+-    img_array = np.concatenate(
+-        [np.expand_dims(img_array, axis=0) for img_array in resized_img_array_list],
+-        axis=0,
+-    )
+-    img_tensor = torch.from_numpy(np.ascontiguousarray(img_array))
+-    img_tensor = img_tensor.permute(3, 0, 1, 2)
+-    return img_tensor
++    from viame.utilities.imageops import resize
++
++    mode = "bilinear" if interpolation == "linear" else interpolation
++    if mode not in ("nearest", "bilinear", "bicubic"):
++        raise ValueError(f"Unsupported interpolation: {interpolation}")
++    height, width = size
++    frames = []
++    for frame in x.permute(1, 2, 3, 0):
++        resized = resize(frame.numpy(), width, height, mode)
++        frames.append(resized.reshape(height, width, x.shape[0]))
++    return torch.from_numpy(np.stack(frames)).permute(3, 0, 1, 2)
+ 
+ 
+ def short_side_scale(

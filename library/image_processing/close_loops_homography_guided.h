@@ -13,7 +13,10 @@
 #include <viame/core_types/feature_track_set.h>
 #include <viame/core_types/image_container.h>
 
+#include <viame/algorithm_framework/algo/algorithm.txx>
 #include <viame/algorithm_framework/algo/close_loops.h>
+#include <viame/algorithm_framework/algo/compute_ref_homography.h>
+#include <viame/algorithm_framework/algo/match_features.h>
 
 namespace viame {
 
@@ -32,6 +35,12 @@ public:
     "homography_guided",
     "Estimate a sequence of ground plane homographies to identify "
     "frames to match for loop closure.",
+    PARAM(
+      ref_computer, viame::algo::compute_ref_homography_sptr,
+      "Compute frame to reference homographies." ),
+    PARAM(
+      feature_matcher, viame::algo::match_features_sptr,
+      "Match features to a previous checkpoint." ),
     PARAM_DEFAULT(
       enabled, bool,
       "Is long term loop closure enabled?",

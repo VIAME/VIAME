@@ -267,7 +267,7 @@ class ImageDataset:
         return (0.0, 0.0, float(w), float(h)), (0.0, 0.0, float(S), float(S))
 
     def __getitem__(self, idx):
-        import cv2
+        from viame import image_kernels
         import torch
         from PIL import Image
         from sam3.train.data.sam3_image_dataset import (
@@ -323,7 +323,7 @@ class ImageDataset:
                     pts = np.array(p, dtype=np.float64).reshape(-1, 2)
                     pts = np.stack([[tx(x) for x in pts[:, 0]],
                                     [ty(y) for y in pts[:, 1]]], 1)
-                    cv2.fillPoly(m, [np.round(pts).astype(np.int32)], 1)
+                    image_kernels.fill_polygon(m, np.round(pts).astype(np.int32), 1)
                 seg = torch.from_numpy(m).bool()
             box = torch.tensor([(cx1 + cx2) / 2 / S, (cy1 + cy2) / 2 / S,
                                 (cx2 - cx1) / S, (cy2 - cy1) / S],

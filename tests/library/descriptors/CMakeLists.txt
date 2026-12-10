@@ -44,4 +44,18 @@ if( VIAME_ENABLE_PYTHON )
   viame_add_test( NAME "unit:descriptors:query_service_layout"
     TARGET "${CMAKE_CURRENT_SOURCE_DIR}/test_query_service_layout.py"
     LABELS UNIT TIMEOUT 120 SOURCE_SETUP )
+  if( VIAME_ENABLE_SVM )
+    viame_add_test( NAME "unit:descriptors:index_svm_pipeline"
+      TARGET "${CMAKE_CURRENT_SOURCE_DIR}/test_index_svm_pipeline.py"
+      LABELS UNIT TIMEOUT 120 SOURCE_SETUP )
+    if( VIAME_ENABLE_POSTGRESQL AND UNIX )
+      add_executable( test-postgresql-lookup postgresql_lookup.cxx )
+      viame_target_link_libraries( test-postgresql-lookup PRIVATE kwiver::vital_algo kwiver::vital_vpm )
+      viame_add_test( NAME "unit:descriptors:postgresql_readers"
+        TARGET "${CMAKE_CURRENT_SOURCE_DIR}/test_postgresql_readers.py"
+        LABELS UNIT TIMEOUT 180 SOURCE_SETUP )
+      set_tests_properties( "unit:descriptors:postgresql_readers" PROPERTIES
+        ENVIRONMENT "VIAME_TEST_POSTGRES_LOOKUP=$<TARGET_FILE:test-postgresql-lookup>" )
+    endif()
+  endif()
 endif()

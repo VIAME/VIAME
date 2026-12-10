@@ -659,9 +659,17 @@ close_loops_appearance_indexed
 ::stitch(
   viame::frame_id_t frame_number,
   viame::feature_track_set_sptr input,
-  [[maybe_unused]] viame::image_container_sptr image,
-  [[maybe_unused]] viame::image_container_sptr mask ) const
+  viame::image_container_sptr image,
+  viame::image_container_sptr mask ) const
 {
+  if( !c_method.empty() )
+  {
+    for( auto const& method : c_method )
+    {
+      input = method->stitch( frame_number, input, image, mask );
+    }
+    return input;
+  }
   return d_->detect( input, frame_number );
 }
 
@@ -670,6 +678,18 @@ bool
 close_loops_appearance_indexed
 ::check_configuration( viame::config_block_sptr config ) const
 {
+  if( config->has_value( "method_1:type" ) )
+  {
+    for( size_t i = 1; ; ++i )
+    {
+      auto const key = "method_" + std::to_string( i );
+      if( !config->has_value( key + ":type" ) ) { return true; }
+      if( !check_nested_algo_configuration< algo::close_loops >( key, config ) )
+      {
+        return false;
+      }
+    }
+  }
   bool config_valid = true;
 
   config_valid =

@@ -218,8 +218,7 @@ on, it's best to just leave the default enable and disable flags which will buil
 
 | Flag                         | Description                                                                    |
 |------------------------------|--------------------------------------------------------------------------------|
-| VIAME_ENABLE_OPENCV          | Builds OpenCV and basic OpenCV processes (video readers, simple GUIs)          |
-| VIAME_ENABLE_VXL             | Builds VXL and basic VXL processes (video readers, image filters)              |
+| VIAME_ENABLE_IMAGE_PROCESSING | Builds the image filters, registration, stereo calibration and measurement features |
 | VIAME_ENABLE_PYTHON          | Turns on support for using python processes (multiple algorithms)              |
 | VIAME_ENABLE_PYTORCH         | Installs all pytorch processes (detectors, trackers, classifiers)              |
 
@@ -236,9 +235,7 @@ And a number of flags which control which system utilities and optimizations are
 | VIAME_ENABLE_CUDA            | Enables CUDA (GPU) optimizations across all packages                           |
 | VIAME_ENABLE_CUDNN           | Enables CUDNN (GPU) optimizations across all processes                         |
 | VIAME_ENABLE_DIVE            | Enables DIVE GUI (annotation and training on multiple sequences)               |
-| VIAME_ENABLE_VIVIA           | Builds VIVIA GUIs (VIEW and SEARCH for annotation and video search)            |
 | VIAME_ENABLE_DOCS            | Builds Doxygen class-level documentation (puts in install tree)                |
-| VIAME_BUILD_DEPENDENCIES     | Build VIAME as a super-build, building all dependencies (default)              |
 | VIAME_INSTALL_EXAMPLES       | Installs examples for the above modules into install/examples tree             |
 | VIAME_DOWNLOAD_MODELS        | Downloads pre-trained models for use with the examples and interfaces          |
 
@@ -254,10 +251,7 @@ And lastly, a number of flags which build algorithms or interfaces with more spe
 |------------------------------|--------------------------------------------------------------------------------|
 | VIAME_ENABLE_PYTORCH-*       | Builds a number of PyTorch plugins with different functions                    |
 | VIAME_ENABLE_ONNX            | Builds support for ONNX methods (detectors/stereo)                             |
-| VIAME_ENABLE_TENSORRT        | Builds support for TensorRT methods (detectors/stereo)                         |
-| VIAME_ENABLE_TENSORFLOW      | Builds TensorFlow object detector plugin                                       |
 | VIAME_ENABLE_DARKNET         | Builds deprecated Darknet (YOLO) object detector plugin                        |
-| VIAME_ENABLE_MATLAB          | Turns on support for and installs all matlab processes                         |
 
 </center>
 
@@ -307,6 +301,29 @@ a recursive module update is required:
 
 	git submodule update --init --recursive
 
+
+Existing PostgreSQL indexes
+---------------------------
+
+File-backed indexing is the default. Configure with `-DVIAME_ENABLE_POSTGRESQL=ON`
+to read an existing VIAME PostgreSQL database. The optional module needs CppDB,
+its PostgreSQL driver and libpq. Source the installed setup script to load it.
+
+File-backed SVM classification uses `database_apply_svm_models_file.pipe`.
+In PostgreSQL-enabled builds, main's `database_apply_svm_models.pipe` accepts
+`reader:reader:db:conn_str`, `reader:reader:db:video_name`, `descriptors:conn_str`
+and `descriptors:video_name`. The legacy `db` readers and the
+`object_track_descriptors_db` and `fetch_descriptors_db` processes are available.
+The SVM and AdaBoost query processes accept their original `conn_str` option.
+DIVE search recognizes existing indexes with a `database/SQL` cluster. The
+service uses a running instance or starts the index's cluster on loopback
+with the matching PostgreSQL server tools. It closes the server it started.
+Descriptor layouts for SQL results also use the optional Python client below.
+
+With the optional Python package `psycopg2`, use `viame index list --backend postgres`
+or `viame index status --backend postgres` to inspect a running database.
+`viame index hash --backend postgres` reads its vectors. Connection settings
+can come from the usual PostgreSQL environment and password file.
 
 License, Citations, and Acknowledgements
 ----------------------------------------

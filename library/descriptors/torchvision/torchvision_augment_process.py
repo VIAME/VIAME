@@ -35,7 +35,7 @@ def to_vital(raw_data):
     vital_descriptors = []
     for item in raw_data:
         new_desc=new_descriptor(item.size)
-        new_desc[:]=item
+        new_desc[:] = np.asarray(item).reshape(-1)
         vital_descriptors.append(new_desc)
     return DescriptorSet(vital_descriptors)
 
@@ -139,6 +139,7 @@ class DataAugmentation(ViameProcess):
         # self.declare_input_port_using_trait('framestamp', optional)
         self.declare_input_port_using_trait('image', required)
         self.declare_input_port_using_trait('detected_object_set', required)
+        self.declare_input_port_using_trait('descriptor_set', optional)
 
         #  output port ( port-name,flags)
         self.declare_output_port_using_trait('new_positive_descriptors', optional)
@@ -203,6 +204,9 @@ class DataAugmentation(ViameProcess):
             # Grab image container from port using traits
             in_img_c = self.grab_input_using_trait('image')
             dos_ptr = self.grab_input_using_trait('detected_object_set')
+            if self.has_input_port_edge_using_trait('descriptor_set'):
+                # Input descriptors are the query's originals. The output holds only augmentations.
+                self.grab_input_using_trait('descriptor_set')
 
             # Declare outputs
             new_positive_descriptors = []
@@ -228,18 +232,14 @@ class DataAugmentation(ViameProcess):
             print('%%%aug app feature eclapsed time: {}'.format(app_f_end - app_f_begin))
 
             # Get negative descriptors via distance function
-            neg_per_pos = int( self._negative_sample_count / len( new_positive_descriptors ) )
-
-            if neg_per_pos <= 0:
-                neg_per_pos = 1
-
-            if self._use_hist:
+            if self._use_hist and new_positive_descriptors:
+                neg_per_pos = max(1, self._negative_sample_count // len(new_positive_descriptors))
                 for nd in new_positive_descriptors:
                     # Do distance func in database
                     output, indxs = self._hist_tree.query( np.reshape( nd, np.size( nd ) ),
                                                             k=neg_per_pos )
                     # Make new negative entries
-                    for ind in indxs:
+                    for ind in np.atleast_1d(indxs):
                         new_negative_descriptors.append( self._hist_data[ ind ] )
                         new_negative_ids.append( self._get_uid("db_neg") )
 

@@ -17,8 +17,8 @@ or image list ("stream"), a set of files sharing its basename:
   <name>_hashes.npy        N x bits uint8 ITQ hash codes of each row
   ITQ/itq.model.*.npy      the one ITQ model shared by every stream
 
-That file-backed layout is the only one. The embedded PostgreSQL backend
-upstream keeps as an option was removed here.
+This command creates file-backed indexes. Builds with VIAME_ENABLE_POSTGRESQL
+can also read existing databases through the db pipeline implementations.
 
 Commands:
   add      Run the ingest pipeline on videos or images and refresh the hashes
@@ -234,7 +234,22 @@ def cmd_remove(args):
     return 1 if missing else 0
 
 
+def _postgres_source(args, **columns):
+    return index_descriptors.PostgresDescriptorSource(
+        host=args.db_host or os.environ.get("PGHOST", "localhost"),
+        port=args.db_port or os.environ.get("PGPORT", 5432),
+        dbname=args.db_name or os.environ.get("PGDATABASE", "postgres"),
+        user=args.db_user or os.environ.get("PGUSER", "postgres"), password=args.db_pass, **columns)
+
+
 def cmd_list(args):
+    if args.backend == "postgres":
+        rows = _postgres_source(args).list_streams()
+        if rows:
+            print_table(rows, ("stream", "descriptors"))
+        else:
+            print("No streams indexed")
+        return 0
     database_dir = os.path.abspath(args.database)
     streams = file_streams(database_dir)
     if not streams:
@@ -258,6 +273,16 @@ def cmd_list(args):
 
 
 def cmd_status(args):
+    if args.backend == "postgres":
+        counts = dict(_postgres_source(args).list_streams())
+        if args.stream:
+            if args.stream not in counts:
+                raise SystemExit("No such stream: %s" % args.stream)
+            info = {"name": args.stream, "count": counts[args.stream], "backend": "postgres"}
+        else:
+            info = {"streams": len(counts), "descriptors": sum(counts.values()), "backend": "postgres"}
+        print(json.dumps(info, indent=2))
+        return 0
     database_dir = os.path.abspath(args.database)
     if args.stream:
         manifest = index_descriptors.read_bundle_manifest(database_dir, args.stream)
@@ -304,16 +329,27 @@ def cmd_hash(args):
         normalize = config.get("normalize", normalize)
         max_train = config.get("max_descriptors", max_train)
         uuids_list_filepath = config.get("uuids_list_filepath") or uuids_list_filepath
-        raise SystemExit(
-            "A config file only ever named a PostgreSQL source, and that "
-            "backend is gone; give the descriptor file with -d instead")
+        if config.get("source_type") != "postgres":
+            raise SystemExit("Config does not specify a valid descriptor source")
+        source = index_descriptors.PostgresDescriptorSource(
+            host=config.get("db_host", "localhost"),
+            port=config.get("db_port", 5432),
+            dbname=config.get("db_name", "postgres"),
+            user=config.get("db_user", "postgres"),
+            password=config.get("db_pass"),
+            table_name=config.get("table_name", "descriptor_index"),
+            uuid_col=config.get("uuid_col", "uid"),
+            element_col=config.get("element_col", "element"))
     elif args.descriptor_file:
         if args.kwiver_csv:
             source = index_descriptors.KwiverCsvDescriptorSource(args.descriptor_file)
         else:
             source = index_descriptors.CSVDescriptorSource(args.descriptor_file)
+    elif args.backend == "postgres" or any((args.db_host, args.db_port, args.db_name, args.db_user, args.db_pass)):
+        source = _postgres_source(args, table_name=args.table_name,
+                                  uuid_col=args.uuid_col, element_col=args.element_col)
     else:
-        raise SystemExit("Give the descriptor file to hash with -d")
+        raise SystemExit("Give the descriptor file to hash with -f or select --backend postgres")
 
     train_uids = None
     if uuids_list_filepath and os.path.isfile(uuids_list_filepath):
@@ -355,6 +391,14 @@ def cmd_hash(args):
 # ---------------------------------------------------------------------------
 # Argument parsing
 # ---------------------------------------------------------------------------
+def add_postgres_connection(parser):
+    parser.add_argument("--db-host")
+    parser.add_argument("--db-port", type=int)
+    parser.add_argument("--db-name")
+    parser.add_argument("--db-user")
+    parser.add_argument("--db-pass", default=None)
+
+
 def add_common(parser):
     parser.add_argument("--database", "-o", dest="database", default="database",
                         help="Index folder (default: database)")
@@ -429,10 +473,14 @@ def build_parser():
     p.set_defaults(func=cmd_build)
 
     p = sub.add_parser("list", help="List indexed streams")
+    p.add_argument("--backend", choices=("files", "postgres"), default="files")
+    add_postgres_connection(p)
     add_common(p)
     p.set_defaults(func=cmd_list)
 
     p = sub.add_parser("status", help="Show the index, or one stream, in detail")
+    p.add_argument("--backend", choices=("files", "postgres"), default="files")
+    add_postgres_connection(p)
     add_common(p)
     p.add_argument("stream", nargs="?", default="", help="Stream basename")
     p.set_defaults(func=cmd_status)
@@ -449,6 +497,11 @@ def build_parser():
                    help="Read --descriptor-file as a kwiver track-descriptor CSV")
     p.add_argument("--output-dir", "-o", dest="output_dir", default="database/ITQ",
                    help="Where the model and hash files go")
+    p.add_argument("--backend", choices=("files", "postgres"), default="files")
+    add_postgres_connection(p)
+    p.add_argument("--table-name", default="DESCRIPTOR")
+    p.add_argument("--uuid-col", default="UID")
+    p.add_argument("--element-col", default="VECTOR_DATA")
     p.add_argument("--bit-length", "-b", dest="bit_length", type=int, default=256)
     p.add_argument("--itq-iterations", "-i", dest="itq_iterations", type=int, default=100)
     p.add_argument("--random-seed", "-r", dest="random_seed", type=int, default=0)

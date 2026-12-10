@@ -11,6 +11,7 @@
  */
 
 #include "viame_classifiers_svm_plugin_export.h"
+#include <viame/algorithm_framework/plugin/register_algorithm.h>
 #include <viame/algorithm_framework/plugin/registry.h>
 
 #include <viame/algorithm_framework/algo/refine_detections.h>
@@ -39,6 +40,10 @@ register_factories( kv::registry& vpm )
   auto fact = vpm.add_factory< kv::algo::refine_detections, refine_detections_svm >(
     refine_detections_svm::plugin_name() );
   fact->add_attribute( kvpf::PLUGIN_MODULE_NAME, module_name );
+
+  // The frame and sea-lion classifiers select this implementation as "svm".
+  register_alias< kv::algo::refine_detections, refine_detections_svm >(
+    vpm, module_name, "svm" );
 
   fact = vpm.add_factory< kv::algo::train_detector, train_detector_svm >(
     train_detector_svm::plugin_name() );

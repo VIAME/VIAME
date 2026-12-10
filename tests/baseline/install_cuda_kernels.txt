@@ -1,0 +1,8 @@
+include/viame/image_kernels/cuda.h
+include/viame/image_kernels/viame_image_kernels_cuda_export.h
+lib/cmake/viame/viame-cuda-targets-release.cmake
+lib/cmake/viame/viame-cuda-targets.cmake
+lib/libviame_image_kernels_cuda.so
+lib/libviame_image_kernels_cuda.so.1
+lib/libviame_image_kernels_cuda.so.1.0
+lib/python3.10/site-packages/viame/image_kernels/_cuda.so

@@ -34,7 +34,7 @@ if (VIAME_ENABLE_PYTHON)
   # Discovery imports cases.py outside pytest, so it misses the path
   # insertion tests/conftest.py performs
   set( _pipeline_site_packages
-    "${VIAME_BUILD_INSTALL_PREFIX}/lib/python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}/site-packages" )
+    "${VIAME_BUILD_INSTALL_PREFIX}/lib/python${VIAME_TEST_PYTHON_VERSION}/site-packages" )
   string( JOIN "${VIAME_TEST_PYPATH_SEP}" PIPELINE_DISCOVERY_PYTHONPATH
     "${VIAME_BUILD_INSTALL_PREFIX}/python"
     "${_pipeline_site_packages}"

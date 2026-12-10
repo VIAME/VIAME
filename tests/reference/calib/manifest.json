@@ -27,7 +27,7 @@
         "size_measurement_npz": {
           "file": "calibration/size_measurement_npz.json",
           "sha256": "78b24595a8901084",
-          "source": "examples/size_measurement/calibration_matrices.npz"
+          "source": "examples/stereo_measurement/calibration_matrices.npz"
         },
         "stereo_fish_json": {
           "file": "calibration/stereo_fish_json.json",

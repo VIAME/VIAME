@@ -67,14 +67,13 @@ public:
 
   virtual ~read_object_track_set_viame_csv();
 
-  void open( std::string const& filename ) override;
-
   bool check_configuration( viame::config_block_sptr config ) const override;
 
   bool read_set( viame::object_track_set_sptr& set ) override;
 
 private:
   void initialize() override;
+  void new_stream() override;
 
   class priv;
   KWIVER_UNIQUE_PTR( priv, d );

@@ -46,7 +46,6 @@ public:
     , m_logger( viame::get_logger( "read_object_track_set_viame_csv" ) )
     , m_first( true )
     , m_current_idx( 0 )
-    , m_last_idx( 1 )
   {}
 
   ~priv() {}
@@ -60,7 +59,6 @@ public:
   // Internal counters
   bool m_first;
   frame_id_t m_current_idx;
-  frame_id_t m_last_idx;
 
   // Helper function - read all states
   void read_all();
@@ -100,9 +98,9 @@ read_object_track_set_viame_csv
 // -------------------------------------------------------------------------------
 void
 read_object_track_set_viame_csv
-::open( std::string const& filename )
+::new_stream()
 {
-  viame::algo::read_object_track_set::open( filename );
+  d->m_current_idx = c_frame_id_adjustment;
 
   d->m_first = true;
 
@@ -164,6 +162,13 @@ read_object_track_set_viame_csv
       new viame::object_track_set( trks ) );
 
     return true;
+  }
+
+  if( d->m_tracks_by_frame_id.empty() ||
+      d->m_current_idx > d->m_tracks_by_frame_id.rbegin()->first )
+  {
+    set.reset();
+    return false;
   }
 
   // Return detection set at current index if there is one
@@ -420,7 +425,6 @@ read_object_track_set_viame_csv::priv
     if( !m_parent->c_batch_load )
     {
       m_tracks_by_frame_id[ frame_id ].push_back( trk );
-      m_last_idx = std::max( m_last_idx, frame_id );
     }
   }
 

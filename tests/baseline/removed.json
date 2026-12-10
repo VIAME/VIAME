@@ -259,20 +259,6 @@
     "reason": "No shipped pipeline or config selects it, and nothing in VIAME's own code names it. arrows/core is split across the functional libraries in P5-T04 and only what is used comes across."
   },
   {
-    "interface": "read_track_descriptor_set",
-    "kind": "algorithm",
-    "name": "csv",
-    "phase": "P5-T04",
-    "reason": "No shipped pipeline or config selects it, and nothing in VIAME's own code names it. arrows/core is split across the functional libraries in P5-T04 and only what is used comes across."
-  },
-  {
-    "interface": "write_track_descriptor_set",
-    "kind": "algorithm",
-    "name": "csv",
-    "phase": "P5-T04",
-    "reason": "No shipped pipeline or config selects it, and nothing in VIAME's own code names it. arrows/core is split across the functional libraries in P5-T04 and only what is used comes across."
-  },
-  {
     "interface": "metadata_filter",
     "kind": "algorithm",
     "name": "derive_metadata",
@@ -956,49 +942,49 @@
     "kind": "process",
     "name": "ingest_descriptors_db",
     "phase": "P7 (user decision)",
-    "reason": "The PostgreSQL backend is removed: upstream 0cdefae0f made the search index per-video files with PostgreSQL as one optional backend, and this branch keeps only the files. Nothing is lost that the file index does not do -- `viame index` writes it and `process_query` reads it."
+    "reason": "New indexes use per-video files. The optional PostgreSQL module reads existing databases."
   },
   {
     "interface": "",
     "kind": "process",
     "name": "fetch_descriptors_db",
     "phase": "P7 (user decision)",
-    "reason": "The PostgreSQL backend is removed: upstream 0cdefae0f made the search index per-video files with PostgreSQL as one optional backend, and this branch keeps only the files. Nothing is lost that the file index does not do -- `viame index` writes it and `process_query` reads it."
+    "reason": "Provided by the optional VIAME_ENABLE_POSTGRESQL module for existing databases. File-only builds omit this entry."
   },
   {
     "interface": "",
     "kind": "process",
     "name": "object_track_descriptors_db",
     "phase": "P7 (user decision)",
-    "reason": "The PostgreSQL backend is removed: upstream 0cdefae0f made the search index per-video files with PostgreSQL as one optional backend, and this branch keeps only the files. Nothing is lost that the file index does not do -- `viame index` writes it and `process_query` reads it."
+    "reason": "Provided by the optional VIAME_ENABLE_POSTGRESQL module for existing databases. File-only builds omit this entry."
   },
   {
     "interface": "query_track_descriptor_set",
     "kind": "algorithm",
     "name": "db",
     "phase": "P7 (user decision)",
-    "reason": "The PostgreSQL backend is removed: upstream 0cdefae0f made the search index per-video files with PostgreSQL as one optional backend, and this branch keeps only the files. Nothing is lost that the file index does not do -- `viame index` writes it and `process_query` reads it."
+    "reason": "Provided by the optional VIAME_ENABLE_POSTGRESQL module for existing databases. File-only builds omit this entry."
   },
   {
     "interface": "read_object_track_set",
     "kind": "algorithm",
     "name": "db",
     "phase": "P7 (user decision)",
-    "reason": "The PostgreSQL backend is removed: upstream 0cdefae0f made the search index per-video files with PostgreSQL as one optional backend, and this branch keeps only the files. Nothing is lost that the file index does not do -- `viame index` writes it and `process_query` reads it."
+    "reason": "Provided by the optional VIAME_ENABLE_POSTGRESQL module for existing databases. File-only builds omit this entry."
   },
   {
     "interface": "write_object_track_set",
     "kind": "algorithm",
     "name": "db",
     "phase": "P7 (user decision)",
-    "reason": "The PostgreSQL backend is removed: upstream 0cdefae0f made the search index per-video files with PostgreSQL as one optional backend, and this branch keeps only the files. Nothing is lost that the file index does not do -- `viame index` writes it and `process_query` reads it."
+    "reason": "New indexes use per-video files. The optional PostgreSQL module reads existing databases."
   },
   {
     "interface": "write_track_descriptor_set",
     "kind": "algorithm",
     "name": "db",
     "phase": "P7 (user decision)",
-    "reason": "The PostgreSQL backend is removed: upstream 0cdefae0f made the search index per-video files with PostgreSQL as one optional backend, and this branch keeps only the files. Nothing is lost that the file index does not do -- `viame index` writes it and `process_query` reads it."
+    "reason": "New indexes use per-video files. The optional PostgreSQL module reads existing databases."
   },
   {
     "interface": "",
@@ -1083,13 +1069,6 @@
     "name": "format_images_srm",
     "phase": "upstream",
     "reason": "removed upstream in de7d0779f, merged into lite. Nothing had used KWA since search indexes stopped writing it: the index pipelines feed frames straight to the detector and descriptor. The KWA archive pipelines went with it, and kw_archive_writer itself was already gone under open decision 3."
-  },
-  {
-    "interface": "",
-    "kind": "process",
-    "name": "pytorch_augmentation",
-    "phase": "P2-T08",
-    "reason": "Named by configs/pipelines/query_augment_image.pipe and its .cpu variant, and resolved to no registered process before phase 2 began and since. Recorded as lite-library-layout.md section 4 asks, so the name is a decision rather than a gap."
   },
   {
     "interface": "",

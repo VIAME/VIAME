@@ -46,7 +46,7 @@ from viame import image_kernels
 # Thresholding is tried at several block sizes: a board photographed with a
 # gradient across it has no single one that works, which is the whole reason
 # `cv::findChessboardCorners` sweeps them too.
-BLOCK_SIZES = (0, 11, 21, 31, 41)
+BLOCK_SIZES = (0, 11, 21, 31, 41, 61, 81)
 
 # How far above the local mean a pixel has to be to count as light.
 THRESHOLD_OFFSET = 5.0
@@ -306,6 +306,55 @@ def _grid(corners, columns, rows):
     return None
 
 
+def _recover_grid(gray, corners, columns, rows):
+    """Recover unlinked squares only when the image confirms every crossing."""
+    if len(corners) < max(6, 0.70 * rows * columns):
+        return None
+
+    from viame.utilities.geometry import _dlt
+
+    lattice = np.asarray(list(corners), dtype=float)
+    lattice = (lattice - lattice.min(axis=0)) / 2
+    down, across = lattice.max(axis=0).astype(int) + 1
+    if sorted((down, across)) != sorted((rows, columns)):
+        return None
+
+    try:
+        homography = _dlt(lattice, np.asarray(list(corners.values())))
+    except np.linalg.LinAlgError:
+        return None
+
+    def project(rc):
+        xyw = rc @ homography[:, :2].T + homography[:, 2]
+        return xyw[..., :2] / xyw[..., 2:]
+
+    rc = np.indices((down, across)).transpose(1, 2, 0)
+    # Sample the four squares surrounding each predicted corner. Even under
+    # uneven illumination, opposite squares must agree on which pair is light.
+    diagonals = np.array([[-1, -1], [-1, 1], [1, 1], [1, -1]])
+    offsets = np.array([0.18, 0.3, 0.42])[:, None, None] * diagonals
+    samples = project(rc[..., None, None, :] + offsets)
+    if not np.isfinite(samples).all():
+        return None
+    x, y = np.moveaxis(np.rint(samples).astype(int), -1, 0)
+    if (x.min() < 0 or y.min() < 0 or
+            x.max() >= gray.shape[1] or y.max() >= gray.shape[0]):
+        return None
+    values = gray[y, x].astype(float)
+    even, odd = values[..., ::2], values[..., 1::2]
+    # Shadows or a glossy spot can spoil one set of samples. Each corner
+    # must show alternating squares at one distance and share the board's phase.
+    light = (even.min(axis=-1) - odd.max(axis=-1)).max(axis=-1)
+    dark = (odd.min(axis=-1) - even.max(axis=-1)).max(axis=-1)
+    parity = rc.sum(axis=-1) % 2 == 0
+    if not (np.all(np.where(parity, light, dark) > THRESHOLD_OFFSET) or
+            np.all(np.where(parity, dark, light) > THRESHOLD_OFFSET)):
+        return None
+    grid = project(rc)
+    grid[tuple(lattice.astype(int).T)] = list(corners.values())
+    return grid
+
+
 def _is_maximal(corners, row_values, column_values, top, left, down, across):
     """Whether the block is the whole board rather than part of a bigger one.
 
@@ -489,6 +538,7 @@ def find_chessboard_corners(gray, columns, rows, refine=True):
     pixels = float(gray.shape[0] * gray.shape[1])
     area_range = (MIN_AREA_FRACTION * pixels, MAX_AREA_FRACTION * pixels)
 
+    candidates = []
     for block in BLOCK_SIZES:
         light = _binarise(gray, block)
 
@@ -513,6 +563,8 @@ def find_chessboard_corners(gray, columns, rows, refine=True):
             grid = _grid(corners, columns, rows)
 
             if grid is None:
+                if len(corners) >= max(6, 0.70 * rows * columns):
+                    candidates.append((corners, traced))
                 continue
 
             ordered = _orient(grid, columns, rows)
@@ -531,6 +583,19 @@ def find_chessboard_corners(gray, columns, rows, refine=True):
                 ordered = image_kernels.corner_subpix(
                     gray, ordered, 5, 5, 30, 0.001)
 
+            return True, ordered
+
+    for corners, traced in sorted(candidates, key=lambda item: len(item[0]), reverse=True):
+        grid = _recover_grid(gray, corners, columns, rows)
+        if grid is None:
+            continue
+        spacing = float(np.median(np.linalg.norm(np.diff(grid, axis=1), axis=2)))
+        if _continues_beyond(grid, traced, spacing):
+            continue
+        ordered = _orient(grid, columns, rows)
+        if ordered is not None:
+            if refine:
+                ordered = image_kernels.corner_subpix(gray, ordered, 5, 5, 30, 0.001)
             return True, ordered
 
     return False, None

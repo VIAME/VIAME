@@ -205,7 +205,13 @@ corner_subpix( viame::image_of< T > const& image,
       }
     }
 
-    corner = current;
+    // A fit that walked beyond its original search window has converged
+    // on another feature. Keep the seed in that case, as cornerSubPix does.
+    if( std::abs( current.first - corner.first ) <= half_width &&
+        std::abs( current.second - corner.second ) <= half_height )
+    {
+      corner = current;
+    }
   }
 }
 

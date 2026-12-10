@@ -2,15 +2,15 @@
 #       This script sets up all paths required for standard VIAME Usage       #
 ###############################################################################
 
-# Nothing here names a plugin directory: every built-in plugin is linked in.
-# `VIAME_PLUGIN_PATH` and `VIAME_PYTHON_PLUGINS` load add-ons and are unset
-# unless you set them.
+# VIAME_PLUGIN_PATH names individual compiled add-ons, including the optional
+# PostgreSQL reader. VIAME_PYTHON_PLUGINS selects Python add-ons.
 @SETUP_READLINK_CMD@
 
 @SETUP_PYTHON_LOCATION@
 
 # Setup VIAME install path
 export VIAME_INSTALL=$this_dir
+@SETUP_POSTGRESQL_PLUGIN@
 
 # Core python locations
 export PYTHONPATH=$this_dir/lib/@VIAME_PYTHON_STRING@/site-packages:$PYTHONPATH

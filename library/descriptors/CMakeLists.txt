@@ -26,6 +26,8 @@ set( plugin_headers
 set( plugin_sources
   average_track_descriptors.cxx
   handle_descriptor_request_core.cxx
+  read_track_descriptor_set_csv.cxx
+  write_track_descriptor_set_csv.cxx
   query_track_descriptor_set_csv.cxx
   )
 
@@ -221,4 +223,8 @@ if( VIAME_ENABLE_PYTHON )
   viame_add_python_package( descriptors/torchvision
     DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/torchvision
     CONDITION VIAME_ENABLE_PYTORCH VIAME_ENABLE_PYTORCH-VISION )
+endif()
+
+if( VIAME_ENABLE_POSTGRESQL )
+  add_subdirectory( postgresql )
 endif()

@@ -920,6 +920,21 @@ def test_fill_polygon_writes_in_place():
     assert canvas.max() == 255
 
 
+def test_fill_polygon_matches_reference_at_clipped_edges():
+    # Rasterized with fillPoly from the main build (OpenCV 4.9, LINE_8).
+    canvas = np.zeros((6, 6), dtype=np.uint8)
+    vertices = np.array([[-2, 1], [6, 2], [2, 6], [1, 3], [4, -1]])
+    fill_polygon(canvas, vertices, 1)
+    np.testing.assert_array_equal(canvas, [
+        [0, 1, 1, 1, 1, 0],
+        [1, 1, 1, 1, 0, 0],
+        [0, 0, 1, 1, 1, 1],
+        [0, 1, 1, 1, 1, 1],
+        [0, 1, 1, 1, 1, 0],
+        [0, 0, 1, 1, 0, 0],
+    ])
+
+
 def test_fill_polygon_ignores_a_degenerate_polygon():
     canvas = np.zeros((20, 30), dtype=np.uint8)
     fill_polygon(canvas, np.array([[2.0, 2.0], [20.0, 3.0]]), 255)
@@ -1832,6 +1847,13 @@ def test_corner_subpix_recovers_a_displaced_corner():
     after = np.linalg.norm(refined - truth, axis=1).mean()
     assert before > 1.0
     assert after < 0.01
+
+
+def test_corner_subpix_rejects_a_fit_outside_the_initial_window():
+    rng = np.random.RandomState(199)
+    image = rng.randint(0, 256, (32, 32)).astype(np.uint8)
+    seed = np.array([[7.0, 6.0]])
+    np.testing.assert_array_equal(corner_subpix(image, seed, 3, 3, 40, 0.001), seed)
 
 
 def test_corner_subpix_leaves_a_settled_corner_alone():

@@ -22,6 +22,7 @@ import importlib.util
 import os
 import sys
 import sysconfig
+from types import SimpleNamespace
 
 import pytest
 
@@ -130,7 +131,7 @@ def test_windows_finds_the_dll_beside_the_interpreter(tmp_path, monkeypatch):
     dll = touch(prefix / WIN_DLL)
     touch(prefix / "libs" / WIN_IMPORT_LIB)
     finder = load_finder()
-    monkeypatch.setattr(os, "name", "nt")
+    monkeypatch.setattr(finder, "os", SimpleNamespace(name="nt", path=os.path, sep=os.sep))
     monkeypatch.setattr(sys, "prefix", str(prefix))
     monkeypatch.setattr(sys, "base_prefix", str(prefix))
     fake_config(monkeypatch, finder, {
@@ -147,7 +148,7 @@ def test_windows_never_returns_the_import_library(tmp_path, monkeypatch):
     prefix = tmp_path / "python"
     touch(prefix / "libs" / WIN_IMPORT_LIB)
     finder = load_finder()
-    monkeypatch.setattr(os, "name", "nt")
+    monkeypatch.setattr(finder, "os", SimpleNamespace(name="nt", path=os.path, sep=os.sep))
     monkeypatch.setattr(sys, "prefix", str(prefix))
     monkeypatch.setattr(sys, "base_prefix", str(prefix))
     fake_config(monkeypatch, finder, {
