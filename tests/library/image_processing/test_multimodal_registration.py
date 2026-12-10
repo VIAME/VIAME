@@ -22,10 +22,7 @@ def test_normalization_does_not_wrap_bright_pixels_or_divide_by_zero():
     assert registration.normalize_thermal(None) is None
 
 
-def test_failed_registration_emits_every_output(monkeypatch):
-    from viame.types import ImageContainer
-    outputs = {}
-
+def _step_stub(outputs, image):
     class Step:
         _good_match_percent = 0.5
         _ratio_test = 0.8
@@ -33,8 +30,11 @@ def test_failed_registration_emits_every_output(monkeypatch):
         _min_matches = 4
         _min_inliers = 4
 
+        _push_empty_outputs = \
+            registration.register_frames_process._push_empty_outputs
+
         def grab_input_using_trait(self, name):
-            return ImageContainer.fromarray(np.ones((8, 8, 3), dtype=np.uint8))
+            return image
 
         def push_to_port_using_trait(self, name, value):
             outputs[name] = value
@@ -45,8 +45,28 @@ def test_failed_registration_emits_every_output(monkeypatch):
         def _base_step(self):
             pass
 
-    monkeypatch.setattr(registration, 'compute_transform', lambda *a, **k: (False, None, None))
-    registration.register_frames_process._step(Step())
+    return Step()
+
+
+def _assert_every_output_empty(outputs):
     assert set(outputs) == {'warped_optical_image', 'warped_thermal_image',
                             'optical_to_thermal_homog', 'thermal_to_optical_homog'}
-    assert outputs['thermal_to_optical_homog'].type() == registration.datum.DatumType.empty
+    assert all(value.type() == registration.datum.DatumType.empty
+               for value in outputs.values())
+
+
+def test_failed_registration_emits_every_output(monkeypatch):
+    from viame.types import ImageContainer
+    outputs = {}
+    image = ImageContainer.fromarray(np.ones((8, 8, 3), dtype=np.uint8))
+    monkeypatch.setattr(registration, 'compute_transform', lambda *a, **k: (False, None, None))
+    registration.register_frames_process._step(_step_stub(outputs, image))
+    _assert_every_output_empty(outputs)
+
+
+def test_unmatched_frame_emits_every_output():
+    # An upstream aligner sends no image for a frame with no counterpart in
+    # the other modality; the frame is skipped, not registered.
+    outputs = {}
+    registration.register_frames_process._step(_step_stub(outputs, None))
+    _assert_every_output_empty(outputs)

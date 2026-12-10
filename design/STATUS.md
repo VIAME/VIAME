@@ -5,6 +5,38 @@ Update after every task (see AGENT_GUIDE.md). Status values: `todo`,
 hash in the Commit column and anything that deviated from the task text in
 Notes.
 
+## December 10 merge from main
+
+`origin/main` at `f22d96013` (72 commits since `200072d26`) merged in
+`fc4794387`. DEIMv2 training is `library/object_detectors/deimv2` behind
+`VIAME_ENABLE_PYTORCH-DEIMV2` (off), built as a fork; its `engine` package
+imports no cv2. `timed_image_filter` lives in `image_processing` and drives
+lite's `average_frames` in the RF-DETR motion pipes. The SVM trainer's new
+compute-from-training-data path spawns `viame run` through
+`viame::run_command`, moved from the script applet into `viame_util`.
+`index_generic.svm.pipe`, its default for detector mode, does not exist on
+main either. The onnxruntime C++ libraries for mmdeploy come from NuGet
+(checksum checked, `SONAME` file recreated); `viame_fetch_archive` gained
+`LAYOUT`.
+
+Not taken from main: the superbuild files, the fletch and kwiver bumps
+(kwiver's two commits are the loop-closer fix already ported and Windows
+`pipeline_util` bindings), `tools/database.py`, the per-module python
+`__sprokit_register__` hooks, and `stabilize_many_images`' inlier
+recomputation -- lite's `estimate_matches` returns the inliers, so the
+stabilizer now calls that. Over a synthetic pan the 2-camera registration
+pipe recovered the (-30, -20) camera offset and 4.00 px per frame. The SVM
+example and project scripts stay on the file-backed index with main's
+model and index arguments and the `ingest_list` stream name.
+`siammask_tracker.py` had lost its imports in an earlier move; restored.
+
+Baselines: `align_cameras` lost `max_frames` and `min_texture_score` with
+main's prefilter; `timed_image_filter` and the SVM trainer's four new keys
+are added to `registry.json`. 29 `pipes.json` entries follow main's
+TreeLink default tracker, `svm_refiner` and `timed_image_filter`.
+`baseline:fork_cv2` was failing before the merge; RF-DETR 1.13 adds five
+lazy cv2 imports in `rfdetr/_multiview` to it.
+
 ## November 19 merge verification
 
 The local CUDA 12.6 build at `87bd9cbd98fb` uses the existing Python 3.10

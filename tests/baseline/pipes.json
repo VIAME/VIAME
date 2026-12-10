@@ -114,7 +114,7 @@
         "type": "track_objects",
         "algos": {
           "track_objects:type": {
-            "impl": "bytetrack",
+            "impl": "tree_link",
             "resolved": true
           }
         }
@@ -222,6 +222,15 @@
           }
         }
       },
+      "detector_nms": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
+            "resolved": true
+          }
+        }
+      },
       "detector_output": {
         "type": "merge_detection_sets",
         "algos": {
@@ -277,7 +286,7 @@
         }
       },
       "motion_filter1": {
-        "type": "image_filter",
+        "type": "timed_image_filter",
         "algos": {
           "filter:type": {
             "impl": "vxl_average",
@@ -290,7 +299,7 @@
         }
       },
       "motion_filter2": {
-        "type": "image_filter",
+        "type": "timed_image_filter",
         "algos": {
           "filter:type": {
             "impl": "vxl_average",
@@ -299,6 +308,15 @@
           "filter:vxl_average:type": {
             "impl": "window",
             "resolved": false
+          }
+        }
+      },
+      "motion_nms": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
+            "resolved": true
           }
         }
       }
@@ -1569,6 +1587,10 @@
     "status": "ok",
     "message": "",
     "processes": {
+      "descriptors": {
+        "type": "object_track_descriptors_db",
+        "algos": {}
+      },
       "detector_writer": {
         "type": "detected_object_output",
         "algos": {
@@ -1589,13 +1611,18 @@
       },
       "reader": {
         "type": "read_object_track",
-        "algos": {}
+        "algos": {
+          "reader:type": {
+            "impl": "db",
+            "resolved": true
+          }
+        }
       },
       "svm_refiner": {
         "type": "refine_detections",
         "algos": {
           "refiner:type": {
-            "impl": "svm",
+            "impl": "svm_refiner",
             "resolved": true
           }
         }
@@ -1646,7 +1673,7 @@
         "type": "refine_detections",
         "algos": {
           "refiner:type": {
-            "impl": "svm",
+            "impl": "svm_refiner",
             "resolved": true
           }
         }
@@ -2019,6 +2046,15 @@
           }
         }
       },
+      "detector_nms": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
+            "resolved": true
+          }
+        }
+      },
       "detector_output": {
         "type": "merge_detection_sets",
         "algos": {
@@ -2104,7 +2140,7 @@
         }
       },
       "motion_filter1": {
-        "type": "image_filter",
+        "type": "timed_image_filter",
         "algos": {
           "filter:type": {
             "impl": "vxl_average",
@@ -2117,7 +2153,7 @@
         }
       },
       "motion_filter2": {
-        "type": "image_filter",
+        "type": "timed_image_filter",
         "algos": {
           "filter:type": {
             "impl": "vxl_average",
@@ -2126,6 +2162,15 @@
           "filter:vxl_average:type": {
             "impl": "window",
             "resolved": false
+          }
+        }
+      },
+      "motion_nms": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
+            "resolved": true
           }
         }
       },
@@ -2917,7 +2962,7 @@
         "type": "refine_detections",
         "algos": {
           "refiner:type": {
-            "impl": "svm",
+            "impl": "svm_refiner",
             "resolved": true
           }
         }
@@ -3499,7 +3544,7 @@
         "type": "refine_detections",
         "algos": {
           "refiner:type": {
-            "impl": "svm",
+            "impl": "svm_refiner",
             "resolved": true
           }
         }
@@ -3634,6 +3679,15 @@
           }
         }
       },
+      "detector_nms": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
+            "resolved": true
+          }
+        }
+      },
       "detector_output": {
         "type": "merge_detection_sets",
         "algos": {
@@ -3693,7 +3747,7 @@
         }
       },
       "motion_filter1": {
-        "type": "image_filter",
+        "type": "timed_image_filter",
         "algos": {
           "filter:type": {
             "impl": "vxl_average",
@@ -3706,7 +3760,7 @@
         }
       },
       "motion_filter2": {
-        "type": "image_filter",
+        "type": "timed_image_filter",
         "algos": {
           "filter:type": {
             "impl": "vxl_average",
@@ -3718,6 +3772,15 @@
           }
         }
       },
+      "motion_nms": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
+            "resolved": true
+          }
+        }
+      },
       "out_adapt": {
         "type": "output_adapter",
         "algos": {}
@@ -3726,7 +3789,7 @@
         "type": "track_objects",
         "algos": {
           "track_objects:type": {
-            "impl": "bytetrack",
+            "impl": "tree_link",
             "resolved": true
           }
         }
@@ -3781,7 +3844,7 @@
         "type": "track_objects",
         "algos": {
           "track_objects:type": {
-            "impl": "bytetrack",
+            "impl": "tree_link",
             "resolved": true
           }
         }
@@ -3849,7 +3912,7 @@
         "type": "refine_detections",
         "algos": {
           "refiner:type": {
-            "impl": "svm",
+            "impl": "svm_refiner",
             "resolved": true
           }
         }
@@ -3930,7 +3993,7 @@
         "type": "refine_detections",
         "algos": {
           "refiner:type": {
-            "impl": "svm",
+            "impl": "svm_refiner",
             "resolved": true
           }
         }
@@ -3939,7 +4002,7 @@
         "type": "track_objects",
         "algos": {
           "track_objects:type": {
-            "impl": "bytetrack",
+            "impl": "tree_link",
             "resolved": true
           }
         }
@@ -5200,7 +5263,7 @@
         "type": "refine_detections",
         "algos": {
           "refiner:type": {
-            "impl": "svm",
+            "impl": "svm_refiner",
             "resolved": true
           }
         }
@@ -5287,6 +5350,15 @@
         "type": "merge_detection_sets",
         "algos": {}
       },
+      "detector_nms": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
+            "resolved": true
+          }
+        }
+      },
       "detector_output": {
         "type": "merge_detection_sets",
         "algos": {
@@ -5372,7 +5444,7 @@
         }
       },
       "motion_filter1": {
-        "type": "image_filter",
+        "type": "timed_image_filter",
         "algos": {
           "filter:type": {
             "impl": "vxl_average",
@@ -5385,7 +5457,7 @@
         }
       },
       "motion_filter2": {
-        "type": "image_filter",
+        "type": "timed_image_filter",
         "algos": {
           "filter:type": {
             "impl": "vxl_average",
@@ -5394,6 +5466,15 @@
           "filter:vxl_average:type": {
             "impl": "window",
             "resolved": false
+          }
+        }
+      },
+      "motion_nms": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
+            "resolved": true
           }
         }
       },
@@ -6251,7 +6332,7 @@
         "type": "track_objects",
         "algos": {
           "track_objects:type": {
-            "impl": "bytetrack",
+            "impl": "tree_link",
             "resolved": true
           }
         }
@@ -9908,6 +9989,15 @@
           }
         }
       },
+      "detector_nms": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
+            "resolved": true
+          }
+        }
+      },
       "detector_output": {
         "type": "merge_detection_sets",
         "algos": {
@@ -9993,7 +10083,7 @@
         }
       },
       "motion_filter1": {
-        "type": "image_filter",
+        "type": "timed_image_filter",
         "algos": {
           "filter:type": {
             "impl": "vxl_average",
@@ -10006,7 +10096,7 @@
         }
       },
       "motion_filter2": {
-        "type": "image_filter",
+        "type": "timed_image_filter",
         "algos": {
           "filter:type": {
             "impl": "vxl_average",
@@ -10015,6 +10105,15 @@
           "filter:vxl_average:type": {
             "impl": "window",
             "resolved": false
+          }
+        }
+      },
+      "motion_nms": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
+            "resolved": true
           }
         }
       },
@@ -10031,7 +10130,7 @@
         "type": "refine_detections",
         "algos": {
           "refiner:type": {
-            "impl": "svm",
+            "impl": "svm_refiner",
             "resolved": true
           }
         }
@@ -10090,7 +10189,7 @@
         "type": "refine_detections",
         "algos": {
           "refiner:type": {
-            "impl": "svm",
+            "impl": "svm_refiner",
             "resolved": true
           }
         }
@@ -10266,7 +10365,7 @@
         "type": "refine_detections",
         "algos": {
           "refiner:type": {
-            "impl": "svm",
+            "impl": "svm_refiner",
             "resolved": true
           }
         }
@@ -10744,7 +10843,7 @@
         "type": "refine_detections",
         "algos": {
           "refiner:type": {
-            "impl": "svm",
+            "impl": "svm_refiner",
             "resolved": true
           }
         }
@@ -10786,7 +10885,7 @@
         "type": "refine_detections",
         "algos": {
           "refiner:type": {
-            "impl": "svm",
+            "impl": "svm_refiner",
             "resolved": true
           }
         }
@@ -10888,7 +10987,7 @@
         "type": "refine_detections",
         "algos": {
           "refiner:type": {
-            "impl": "svm",
+            "impl": "svm_refiner",
             "resolved": true
           }
         }
@@ -11396,7 +11495,7 @@
         "type": "track_objects",
         "algos": {
           "track_objects:type": {
-            "impl": "bytetrack",
+            "impl": "tree_link",
             "resolved": true
           }
         }
@@ -11431,6 +11530,15 @@
         "algos": {
           "filter:type": {
             "impl": "vxl_convert_image",
+            "resolved": true
+          }
+        }
+      },
+      "detector_nms": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
             "resolved": true
           }
         }
@@ -11520,7 +11628,7 @@
         }
       },
       "motion_filter1": {
-        "type": "image_filter",
+        "type": "timed_image_filter",
         "algos": {
           "filter:type": {
             "impl": "vxl_average",
@@ -11533,7 +11641,7 @@
         }
       },
       "motion_filter2": {
-        "type": "image_filter",
+        "type": "timed_image_filter",
         "algos": {
           "filter:type": {
             "impl": "vxl_average",
@@ -11542,6 +11650,15 @@
           "filter:vxl_average:type": {
             "impl": "window",
             "resolved": false
+          }
+        }
+      },
+      "motion_nms": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
+            "resolved": true
           }
         }
       },
@@ -11567,7 +11684,7 @@
         "type": "track_objects",
         "algos": {
           "track_objects:type": {
-            "impl": "bytetrack",
+            "impl": "tree_link",
             "resolved": true
           }
         }
@@ -11658,7 +11775,7 @@
         "type": "track_objects",
         "algos": {
           "track_objects:type": {
-            "impl": "bytetrack",
+            "impl": "tree_link",
             "resolved": true
           }
         }
@@ -11693,6 +11810,15 @@
         "algos": {
           "filter:type": {
             "impl": "vxl_convert_image",
+            "resolved": true
+          }
+        }
+      },
+      "detector_nms": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
             "resolved": true
           }
         }
@@ -11773,7 +11899,7 @@
         }
       },
       "motion_filter1": {
-        "type": "image_filter",
+        "type": "timed_image_filter",
         "algos": {
           "filter:type": {
             "impl": "vxl_average",
@@ -11786,7 +11912,7 @@
         }
       },
       "motion_filter2": {
-        "type": "image_filter",
+        "type": "timed_image_filter",
         "algos": {
           "filter:type": {
             "impl": "vxl_average",
@@ -11795,6 +11921,15 @@
           "filter:vxl_average:type": {
             "impl": "window",
             "resolved": false
+          }
+        }
+      },
+      "motion_nms": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
+            "resolved": true
           }
         }
       },
@@ -11991,7 +12126,7 @@
         "type": "track_objects",
         "algos": {
           "track_objects:type": {
-            "impl": "bytetrack",
+            "impl": "tree_link",
             "resolved": true
           }
         }
@@ -14347,7 +14482,7 @@
         "type": "refine_detections",
         "algos": {
           "refiner:type": {
-            "impl": "svm",
+            "impl": "svm_refiner",
             "resolved": true
           }
         }
@@ -14374,7 +14509,7 @@
         "type": "track_objects",
         "algos": {
           "track_objects:type": {
-            "impl": "bytetrack",
+            "impl": "tree_link",
             "resolved": true
           }
         }
@@ -14508,7 +14643,7 @@
         }
       },
       "motion_filter1": {
-        "type": "image_filter",
+        "type": "timed_image_filter",
         "algos": {
           "filter:average_frames:type": {
             "impl": "window",
@@ -14521,7 +14656,7 @@
         }
       },
       "motion_filter2": {
-        "type": "image_filter",
+        "type": "timed_image_filter",
         "algos": {
           "filter:average_frames:type": {
             "impl": "window",
@@ -18072,7 +18207,7 @@
         "type": "track_objects",
         "algos": {
           "track_objects:type": {
-            "impl": "bytetrack",
+            "impl": "tree_link",
             "resolved": true
           }
         }
@@ -18895,7 +19030,7 @@
         "type": "refine_detections",
         "algos": {
           "refiner:type": {
-            "impl": "svm",
+            "impl": "svm_refiner",
             "resolved": true
           }
         }

@@ -4538,6 +4538,18 @@
             "default": "0",
             "description": "Number of uncertain samples (near decision boundary) to include as additional hard negatives. Set to 0 to disable."
           },
+          "gt_frames_only": {
+            "default": "false",
+            "description": "In full_frame_classifier mode, compute descriptors only on frames that have annotations."
+          },
+          "ingest_directory": {
+            "default": "svm_training",
+            "description": "Working folder for the training list, annotations and computed descriptors when they are computed from the training data."
+          },
+          "ingest_pipeline": {
+            "default": "",
+            "description": "Pipeline, relative to configs/pipelines, that computes descriptors and per-category label files from the training data when descriptor_index_file does not exist. Empty selects index_frame.svm[.gt_only].pipe for full_frame_classifier and index_generic.svm.pipe for detector."
+          },
           "label_extension": {
             "default": "lbl",
             "description": "File extension for label files"
@@ -4585,6 +4597,10 @@
           "minimum_positive_threshold": {
             "default": "1",
             "description": "Minimum number of positive samples required to train a category model"
+          },
+          "mode": {
+            "default": "detector",
+            "description": "What the models classify: detector (a descriptor around each annotated or proposed object) or full_frame_classifier (one descriptor per frame). Picks the default ingest_pipeline."
           },
           "nn_index_type": {
             "default": "brute_force",
@@ -5757,11 +5773,6 @@
           "description": "LoFTR coarse match confidence threshold",
           "tunable": false
         },
-        "max_frames": {
-          "default": "12",
-          "description": "Budget: the input candidates are divided into this many temporal bins and the best-scoring candidate per bin is kept",
-          "tunable": false
-        },
         "min_inlier_ratio": {
           "default": "0.15",
           "description": "Per-frame gate: minimum inlier ratio",
@@ -5775,11 +5786,6 @@
         "min_matches": {
           "default": "100",
           "description": "Per-frame gate: minimum raw matches",
-          "tunable": false
-        },
-        "min_texture_score": {
-          "default": "10.0",
-          "description": "Prefilter: skip frames below this Laplacian-variance texture score",
           "tunable": false
         },
         "n_input": {
@@ -13492,6 +13498,69 @@
           "type": "kwiver:timestamp",
           "flags": [],
           "description": "Timestamp for input image."
+        }
+      },
+      "output_ports": {
+        "_heartbeat": {
+          "type": "_none",
+          "flags": [],
+          "description": "Outputs the heartbeat stamp with an empty datum."
+        },
+        "image": {
+          "type": "kwiver:image",
+          "flags": [
+            "_shared"
+          ],
+          "description": "Single frame image."
+        }
+      }
+    },
+    "timed_image_filter": {
+      "description": "Image filter with its temporal window given in seconds",
+      "config": {
+        "_name": {
+          "default": "",
+          "description": "The name of the process.",
+          "tunable": false
+        },
+        "_type": {
+          "default": "",
+          "description": "The type of the process.",
+          "tunable": false
+        },
+        "filter": {
+          "default": "",
+          "description": "Algorithm configuration subblock to select and configure desired implementation.\n\nConfiguration example:\nblock filter\n    type = impl # desired implementation\n    impl:param = value # implementation specific config item\n    # etc\nendblock",
+          "tunable": false
+        },
+        "frame_rate": {
+          "default": "5.0",
+          "description": "Frame rate assumed when neither the frame_rate port nor VIAME_PIPELINE_FRAME_RATE gives one",
+          "tunable": false
+        },
+        "window_key": {
+          "default": "window_size",
+          "description": "Filter config entry that receives the window length in frames",
+          "tunable": false
+        },
+        "window_seconds": {
+          "default": "1.0",
+          "description": "Length of the filter's temporal window in seconds",
+          "tunable": false
+        }
+      },
+      "input_ports": {
+        "frame_rate": {
+          "type": "kwiver:frame_rate",
+          "flags": [],
+          "description": "Video frame rate."
+        },
+        "image": {
+          "type": "kwiver:image",
+          "flags": [
+            "_required"
+          ],
+          "description": "Single frame image."
         }
       },
       "output_ports": {

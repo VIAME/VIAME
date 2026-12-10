@@ -138,7 +138,7 @@ def test_postgresql_index(tmp_path):
                 INSERT INTO descriptor VALUES
                     ('a','fish',ARRAY[2.0,2.0],2),('b','fish',ARRAY[-2.0,-2.0],2);
             """, check=True)
-            models = tmp_path / "category_models"
+            models = tmp_path / "trained_model"
             models.mkdir()
             (models / "fish.svm").write_text(
                 "svm_type c_svc\nkernel_type linear\nnr_class 2\ntotal_sv 2\nrho 0\n"
