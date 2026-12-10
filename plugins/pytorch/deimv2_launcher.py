@@ -14,21 +14,42 @@ import sys
 import types
 
 
+# augmentation preset -> (channels per frame, indices of its motion channels)
+LAYOUTS = {
+    "default": (3, []),
+    "motion_grey": (3, [0, 2]),
+    "motion_rgb": (4, [3]),
+}
+
+
 def log(message):
     print(f"[deimv2_launcher] {message}", flush=True)
 
 
-def import_deimv2():
+def frame_layout(params):
+    """(channels, motion channel indices) of the frames this run trains on."""
+    return LAYOUTS[params.get("augmentation") or "default"]
+
+
+def import_deimv2(channels=3):
     """Import the deimv2 package, standing in for its optional FLOPs counter."""
-    try:
-        import calflops  # noqa: F401
-    except ImportError:
+    # The counter feeds the model a three-channel frame.
+    stub_flops = channels != 3
+    if not stub_flops:
+        try:
+            import calflops  # noqa: F401
+        except ImportError:
+            stub_flops = True
+    if stub_flops:
         # Only used to print a model summary line before training starts.
         stub = types.ModuleType("calflops")
         stub.calculate_flops = lambda **kwargs: ("n/a", "n/a", None)
         sys.modules["calflops"] = stub
     import deimv2
     alias_transform_hooks()
+    register_motion_distort()
+    if channels != 3:
+        keep_fourth_band()
     return deimv2
 
 
@@ -55,6 +76,66 @@ def alias_transform_hooks():
                     setattr(cls, new, vars(cls)[old])
 
 
+def register_motion_distort():
+    """Register the photometric op for frames that carry motion channels."""
+    import random
+    import torch.nn as nn
+    import torchvision.transforms.v2 as T
+    from PIL import Image, ImageEnhance
+    from deimv2.core import register
+
+    class MotionPhotometricDistort(nn.Module):
+        """Upstream's photometric distortion, on the appearance channels only.
+
+        The motion channels share a gain, which leaves still background at zero,
+        and are blanked on some frames, as they are on the first frame of a clip."""
+
+        def __init__(self, motion, p=0.5, gain=(0.7, 1.3), blank=0.1):
+            super().__init__()
+            self.motion = list(motion)
+            self.p, self.gain, self.blank = p, gain, blank
+            self.distort = T.RandomPhotometricDistort(p=p)
+
+        def forward(self, *inputs):
+            image, *rest = inputs if len(inputs) > 1 else inputs[0]
+            bands = list(image.split())
+            appearance = [i for i in range(len(bands)) if i not in self.motion]
+            look = Image.merge("RGB" if len(appearance) == 3 else "L",
+                               [bands[i] for i in appearance])
+            for i, band in zip(appearance, self.distort(look).split()):
+                bands[i] = band
+            factor = 1.0
+            if random.random() < self.blank:
+                factor = 0.0
+            elif random.random() < self.p:
+                factor = random.uniform(*self.gain)
+            if factor != 1.0:
+                for i in self.motion:
+                    bands[i] = ImageEnhance.Brightness(bands[i]).enhance(factor)
+            return (Image.merge(image.mode, bands), *rest)
+
+    # The registry looks a class up as an attribute of its module.
+    globals()[MotionPhotometricDistort.__name__] = MotionPhotometricDistort
+    register()(MotionPhotometricDistort)
+
+
+def keep_fourth_band():
+    """Load four-channel frames whole; torchvision's COCO loader reads RGB."""
+    from PIL import Image
+    from deimv2.data.dataset.coco_dataset import CocoDetection
+
+    def load_image(self, id):
+        path = os.path.join(self.root, self.coco.loadImgs(id)[0]["file_name"])
+        bands = Image.open(path).split()
+        if len(bands) != 4:
+            raise RuntimeError(f"{path} has {len(bands)} channel(s), not 4")
+        # CMYK is PIL's four-band mode without alpha: resizing an RGBA image
+        # would weight its colour by the motion channel.
+        return Image.merge("CMYK", bands)
+
+    CocoDetection._load_image = load_image
+
+
 def variant_config_path(variant):
     import deimv2.configs
     root = list(deimv2.configs.__path__)[0]
@@ -71,12 +152,15 @@ def load_merged_yaml(path):
     return load_config(path, cfg={})
 
 
-def variant_normalization(variant_cfg):
-    """(mean, std) the variant normalises its input with, or (None, None)."""
+def variant_normalization(variant_cfg, channels=3):
+    """(mean, std) the variant normalises its input with, or (None, None).
+
+    A fourth channel takes the first's values, as RF-DETR's does."""
     ops = variant_cfg["val_dataloader"]["dataset"]["transforms"]["ops"]
     for op in ops:
         if op.get("type") == "Normalize":
-            return list(op["mean"]), list(op["std"])
+            return ([op["mean"][i % 3] for i in range(channels)],
+                    [op["std"][i % 3] for i in range(channels)])
     return None, None
 
 
@@ -86,7 +170,8 @@ def build_config(params):
 
     variant_path = variant_config_path(params["variant"])
     variant_cfg = load_merged_yaml(variant_path)
-    mean, std = variant_normalization(variant_cfg)
+    channels, motion = frame_layout(params)
+    mean, std = variant_normalization(variant_cfg, channels)
 
     size = int(params["resolution"])
     aug_epochs = int(params["max_epochs"])
@@ -99,12 +184,20 @@ def build_config(params):
 
     normalize = ([{"type": "Normalize", "mean": mean, "std": std}]
                  if mean is not None else [])
+    photometric = {"type": "RandomPhotometricDistort", "p": 0.5}
+    policy = {"epoch": [start_epoch, flat_epoch, aug_epochs]}
+    if motion:
+        photometric = {"type": "MotionPhotometricDistort", "motion": motion, "p": 0.5}
+        # The schedule switches its ops off by name.
+        ops = variant_cfg["train_dataloader"]["dataset"]["transforms"]["policy"]["ops"]
+        policy["ops"] = [photometric["type"] if op == "RandomPhotometricDistort" else op
+                         for op in ops]
     train_ops = [
         {"type": "Mosaic", "output_size": size // 2, "rotation_range": 10,
          "translation_range": [0.1, 0.1], "scaling_range": [0.5, 1.5],
          "probability": 1.0, "fill_value": 0, "use_cache": True,
          "max_cached_images": 50, "random_pop": True},
-        {"type": "RandomPhotometricDistort", "p": 0.5},
+        photometric,
         {"type": "RandomZoomOut", "fill": 0},
         {"type": "RandomIoUCrop", "p": 0.8},
         {"type": "SanitizeBoundingBoxes", "min_size": 1},
@@ -141,7 +234,7 @@ def build_config(params):
                 "ann_file": params["train_json"],
                 "transforms": {
                     "ops": train_ops,
-                    "policy": {"epoch": [start_epoch, flat_epoch, aug_epochs]},
+                    "policy": policy,
                     "mosaic_prob": float(params["mosaic_prob"]),
                 },
             },
@@ -190,21 +283,58 @@ def build_config(params):
 def seed_path(params):
     """Where the seed checkpoint is read from, in upstream's tuning format."""
     seed = params.get("seed_model") or ""
-    if seed.endswith(".safetensors"):
+    if seed and (seed.endswith(".safetensors") or frame_layout(params)[0] != 3):
         return os.path.join(params["output_dir"], "seed_model.pth")
     return seed
 
 
+def widen_weight(weight, channels):
+    """A frame-reading convolution weight with zeroed extra input channels,
+    so the seed's response to colour is unchanged when training starts."""
+    import torch
+    extra = weight.new_zeros(weight.shape[0], channels - 3, *weight.shape[2:])
+    return torch.cat([weight, extra], dim=1)
+
+
+def widen_input(model, channels):
+    """Give the convolutions that read the frame `channels` inputs, in place."""
+    import torch
+    import torch.nn as nn
+    for name, conv in list(model.named_modules()):
+        if not isinstance(conv, nn.Conv2d) or conv.in_channels != 3:
+            continue
+        wide = nn.Conv2d(channels, conv.out_channels, conv.kernel_size, conv.stride,
+                         conv.padding, conv.dilation, conv.groups, conv.bias is not None)
+        with torch.no_grad():
+            wide.weight.copy_(widen_weight(conv.weight, channels))
+            if conv.bias is not None:
+                wide.bias.copy_(conv.bias)
+        parent, _, child = name.rpartition(".")
+        setattr(model.get_submodule(parent), child, wide)
+
+
 def prepare(params):
     """Write the training YAML and convert the seed, once, before the ranks start."""
-    import_deimv2()
+    channels = frame_layout(params)[0]
+    import_deimv2(channels)
     build_config(params)
     seed = params.get("seed_model") or ""
+    if seed_path(params) == seed:
+        return
+    import torch
     if seed.endswith(".safetensors"):
         # Hugging Face releases hold the bare model weights.
-        import torch
         from safetensors.torch import load_file
-        torch.save({"model": load_file(seed)}, seed_path(params))
+        weights = load_file(seed)
+    else:
+        state = torch.load(seed, map_location="cpu", weights_only=False)
+        weights = state["ema"]["module"] if "ema" in state else state["model"]
+    if channels != 3:
+        # A seed of this layout is already wide and is left as it is.
+        weights = {key: widen_weight(value, channels)
+                   if value.ndim == 4 and value.shape[1] == 3 else value
+                   for key, value in weights.items()}
+    torch.save({"model": weights}, seed_path(params))
 
 
 def patch_reduce_dict():
@@ -223,7 +353,8 @@ def patch_reduce_dict():
 
 
 def train(params):
-    import_deimv2()
+    channels = frame_layout(params)[0]
+    import_deimv2(channels)
     from deimv2.core import YAMLConfig
     from deimv2.misc import dist_utils
     from deimv2.solver import TASKS
@@ -246,6 +377,8 @@ def train(params):
     cfg = YAMLConfig(os.path.join(params["output_dir"], "train_config.yml"), **update)
     if "HGNetv2" in cfg.yaml_cfg and (update.get("resume") or update.get("tuning")):
         cfg.yaml_cfg["HGNetv2"]["pretrained"] = False
+    if channels != 3:
+        widen_input(cfg.model, channels)
 
     solver = TASKS[cfg.yaml_cfg["task"]](cfg)
     solver.fit()
@@ -274,7 +407,8 @@ def export(params):
     import torch
     import torch.nn as nn
 
-    import_deimv2()
+    channels = frame_layout(params)[0]
+    import_deimv2(channels)
     from deimv2.core import YAMLConfig
 
     output_dir = params["output_dir"]
@@ -289,6 +423,8 @@ def export(params):
     cfg = YAMLConfig(config_path)
     if "HGNetv2" in cfg.yaml_cfg:
         cfg.yaml_cfg["HGNetv2"]["pretrained"] = False
+    if channels != 3:
+        widen_input(cfg.model, channels)
 
     cfg.model.load_state_dict(weights)
 
@@ -303,7 +439,7 @@ def export(params):
 
     size = int(params["resolution"])
     model = Deploy().eval()
-    images = torch.rand(1, 3, size, size)
+    images = torch.rand(1, channels, size, size)
     sizes = torch.tensor([[size, size]])
     with torch.no_grad():
         model(images, sizes)
@@ -322,15 +458,15 @@ def export(params):
 
     # Sidecar read by viame.onnx.onnx_predictor: how to feed and decode the graph.
     mean, std = variant_normalization(
-        load_merged_yaml(variant_config_path(params["variant"])))
+        load_merged_yaml(variant_config_path(params["variant"])), channels)
     spec = {
         "modelId": f"deimv2_{params['variant']}_{size}x{size}",
-        "input": {"shape_hw": [size, size], "channels": 3,
+        "input": {"shape_hw": [size, size], "channels": channels,
                   "dtype": "float32", "layout": "NCHW"},
         "preprocess": {
             "scale": 1.0 / 255.0,
-            "normalize_mean": mean or [0.0, 0.0, 0.0],
-            "normalize_std": std or [1.0, 1.0, 1.0],
+            "normalize_mean": mean or [0.0] * channels,
+            "normalize_std": std or [1.0] * channels,
             "channel_order": "rgb",
             "interpolation": "area",
         },

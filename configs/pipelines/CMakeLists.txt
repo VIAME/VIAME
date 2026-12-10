@@ -270,6 +270,8 @@ endif()
 if( VIAME_ENABLE_PYTORCH-DEIMV2 )
   set( CORE_PIPELINE_FILES ${CORE_PIPELINE_FILES}
     train_detector_deimv2_x_1024.conf
+    train_detector_deimv2_x_1024_mot_mim.conf
+    train_detector_deimv2_x_1024_mot_opt.conf
     train_detector_deimv2_x_1280.conf )
 endif()
 

@@ -27,6 +27,9 @@ from viame.pytorch.utilities import (
 
 VARIANTS = ('atto', 'femto', 'pico', 'n', 's', 'm', 'l', 'x')
 
+# augmentation preset -> channels of the frames it is for
+AUGMENTATIONS = {'default': 3, 'motion_grey': 3, 'motion_rgb': 4}
+
 
 class DEIMv2TrainerConfig(scfg.DataConfig):
     """
@@ -84,6 +87,12 @@ class DEIMv2TrainerConfig(scfg.DataConfig):
     multiscale_repeat = scfg.Value(3, help=(
         'Weight of the base size among the random training scales (0.75x to '
         '1.25x of resolution). 0 trains at resolution only.'))
+    augmentation = scfg.Value('default', help=(
+        'Channel layout of the frames: "default" for colour, "motion_grey" '
+        'for [ motion, grey, motion ] or "motion_rgb" for the four channels '
+        '[ R, G, B, motion ], as the matching train_aug_* pipeline writes '
+        'them. The motion presets keep brightness and colour jitter off the '
+        'motion channels, and motion_rgb trains a four-channel model.'))
 
     # Output
     score_thresh = scfg.Value(0.3, help='Default score threshold of the exported model')
@@ -176,15 +185,22 @@ class DEIMv2Trainer(TrainDetector):
         from PIL import Image
 
         cat_name_to_id = {name: idx for idx, name in enumerate(self._class_names)}
+        expected_channels = AUGMENTATIONS.get(self._augmentation_preset(), 3)
         images, annotations = [], []
         for img_idx in range(min(len(image_files), len(detection_sets))):
             img_path = os.path.abspath(str(image_files[img_idx]))
             try:
                 with Image.open(img_path) as im:
                     width, height = im.size
+                    channels = len(im.getbands())
             except Exception as exc:
                 unreadable.append((img_path, f"{type(exc).__name__}: {exc}"))
                 continue
+            if expected_channels > 3 and channels != expected_channels:
+                raise RuntimeError(
+                    f"{img_path} has {channels} channel(s) where augmentation = "
+                    f"{self._augmentation} needs {expected_channels}: set the "
+                    f"augmentation_pipeline that adds the motion channel.")
 
             image_id = len(images) + 1
             # The loader joins this onto its image folder, which is "/".
@@ -238,6 +254,9 @@ class DEIMv2Trainer(TrainDetector):
                   f"image(s) from training; full list in {report}")
         return train_json, val_json, n_train
 
+    def _augmentation_preset(self):
+        return str(self._augmentation).strip().lower() or 'default'
+
     def _resolve_gpu_count(self):
         import torch
         visible = max(torch.cuda.device_count(), 1)
@@ -253,6 +272,11 @@ class DEIMv2Trainer(TrainDetector):
         resolution = int(float(self._resolution))
         if resolution <= 0 or resolution % 32:
             raise ValueError(f"resolution must be a multiple of 32, not {resolution}")
+
+        augmentation = self._augmentation_preset()
+        if augmentation not in AUGMENTATIONS:
+            raise ValueError(f"Unknown augmentation preset: {self._augmentation}. "
+                             f"Expected one of: {', '.join(AUGMENTATIONS)}")
 
         seed_model = str(self._seed_model).strip()
         if seed_model and not os.path.isfile(seed_model):
@@ -297,6 +321,7 @@ class DEIMv2Trainer(TrainDetector):
             "mixup_prob": float(self._mixup_prob),
             "copyblend_prob": float(self._copyblend_prob),
             "multiscale_repeat": int(self._multiscale_repeat),
+            "augmentation": augmentation,
             "score_thresh": float(self._score_thresh),
             "nms_thresh": float(self._nms_thresh),
             "onnx_opset": int(self._onnx_opset),
