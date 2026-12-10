@@ -30,14 +30,14 @@ import numpy as np
 
 # Textured synthetic scenes; camera 2 sees the same scene through a known
 # homography (mild scale + shift), one frame is blank to exercise the
-# prefilter skip path.
+# matcher rejection path.
 rng = np.random.default_rng(0)
 H = np.array([[0.9, 0.02, 20.0], [-0.01, 0.88, 12.0], [0.0, 0.0, 1.0]])
 with open('cam1_images.txt', 'w') as list1, \
      open('cam2_images.txt', 'w') as list2:
     for k in range(6):
         if k == 3:
-            scene = np.zeros((512, 640), np.uint8)  # blank: prefilter skip
+            scene = np.zeros((512, 640), np.uint8)  # blank: matcher rejects
         else:
             scene = rng.integers(0, 255, (64, 80), np.uint8)
             scene = cv2.resize(scene, (640, 512),
@@ -52,8 +52,7 @@ EOF
 viame run "$PIPE" \
     -s input1:video_filename=cam1_images.txt \
     -s input2:video_filename=cam2_images.txt \
-    -s register:output_directory="$WORK_DIR" \
-    -s register:max_frames=4
+    -s register:output_directory="$WORK_DIR"
 
 python - <<'EOF'
 import json

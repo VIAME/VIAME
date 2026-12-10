@@ -193,6 +193,14 @@ class AlignCamerasProcess(KwiverProcess):
         self._finalized = False
         self._warned_bare_name = False
 
+        # Undeclared keys are otherwise ignored silently, and add-on packs
+        # built before the texture prefilter was removed still set these.
+        config = self.get_config()
+        for key in ('max_frames', 'min_texture_score'):
+            if config.has_value(key):
+                _log('"%s" is no longer supported and is ignored; every '
+                     'input frame is matched.' % key)
+
         self._base_configure()
 
     # ----------------------------------------------------------------- step
@@ -336,9 +344,13 @@ class AlignCamerasProcess(KwiverProcess):
             try:
                 result = alignment_core.register_image_pair(
                     matcher, path_a, path_b, options)
+            except alignment_core.UnreadableImageError as e:
+                _log('frame %d/%d: %s' % (k + 1, total, e))
+                self._warn_if_bare_names([path_a, path_b])
+                result = {
+                    'success': False, 'code': 'unreadable', 'error': str(e)}
             except Exception as e:
                 _log('frame %d/%d: matcher error: %s' % (k + 1, total, e))
-                self._warn_if_bare_names([path_a, path_b])
                 result = {'success': False, 'code': 'error', 'error': str(e)}
             observation = {
                 'imageLeft': os.path.basename(path_a),

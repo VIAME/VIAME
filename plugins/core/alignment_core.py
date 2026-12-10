@@ -95,6 +95,10 @@ def _resolve_device(device: Optional[str]) -> str:
     return device
 
 
+class UnreadableImageError(ValueError):
+    pass
+
+
 def _load_gray_norm(
     path: str,
     lower_percentile: float = DEFAULT_OPTIONS["lower_percentile"],
@@ -110,7 +114,7 @@ def _load_gray_norm(
     """
     img = cv2.imread(path, cv2.IMREAD_UNCHANGED | cv2.IMREAD_ANYDEPTH)
     if img is None:
-        raise ValueError(f"Could not read image: {path}")
+        raise UnreadableImageError(f"Could not read image: {path}")
     h, w = img.shape[:2]
     if img.ndim == 3:
         # Color inputs are standard 8-bit imagery (BGR from cv2).
