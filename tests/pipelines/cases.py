@@ -247,7 +247,7 @@ OVERRIDES = {
        for method in ("tracker", "suppressor") for classes in ("two", "seven")},
     "detector_svm_over_generic_proposals": Case(
         env="env_fish", check=MIN_1,
-        params={"svm_refiner:refiner:svm:model_dir":
+        params={"svm_refiner:refiner:svm_refiner:model_dir":
                 "$ENV{VIAME_INSTALL}/configs/pipelines/models/sea_lion_v3_bg_classifiers"}),
     "utility_text_query_ollama_vlm_no_tracking": Case(
         env="env_fish", setup=_require_ollama,
