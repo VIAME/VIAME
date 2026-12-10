@@ -111,6 +111,14 @@ class InteractiveService:
         self._build_lock = threading.Lock()  # guards lazy construction
         self._send_lock = threading.Lock()   # serializes stdout writes
 
+        # Reserve the real stdout for JSON responses and point sys.stdout at
+        # stderr for the life of the process. Model libraries print() while
+        # they load, and some load lazily inside a request (SAM3 on the first
+        # text query), so wrapping individual calls in suppress_stdout() is
+        # not enough to keep their output out of the protocol stream.
+        self._out = sys.stdout
+        sys.stdout = sys.stderr
+
     # ------------------------------------------------------------------ IO
     def _log(self, message: str) -> None:
         """Log to stderr (stdout is reserved for JSON responses)."""
@@ -121,7 +129,7 @@ class InteractiveService:
         background disparity worker and deferred-transfer threads also call this
         (via its injected send callback), so writes must be serialized."""
         with self._send_lock:
-            print(json.dumps(response), flush=True)
+            print(json.dumps(response), file=self._out, flush=True)
 
     def _send_error(self, request_id: Optional[str], error: str) -> None:
         self._send({"id": request_id, "success": False, "error": error})
