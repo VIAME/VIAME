@@ -965,6 +965,43 @@ run_critical_tests() {
   return $test_result
 }
 
+# Check that a CPU-only install carries no CUDA: no CUDA/CUDNN/TensorRT
+# runtime library in it, and no ELF file in it that links one.
+# Returns 0 when clean, 1 (listing every offender) otherwise.
+# Arguments:
+#   $1 = install directory (default: install)
+verify_no_cuda_in_install() {
+  local install_dir="${1:-install}"
+  local cuda_libs='^lib(cuda|cudart|cublas|cublasLt|cudnn|cufft|cufile|curand|cusparse|cusolver|cusolverMg|cupti|nccl|nvrtc|nvJitLink|nvToolsExt|nvjpeg|nvinfer|nvonnxparser)([._-]|$)'
+  local found=0 f name needed
+
+  echo "Checking $install_dir for CUDA libraries..."
+
+  while IFS= read -r -d '' f; do
+    name=$(basename "$f")
+    if [[ "$name" =~ $cuda_libs ]]; then
+      echo "  CUDA library packaged: ${f#$install_dir/}"
+      found=1
+      continue
+    fi
+    [ -L "$f" ] && continue
+    case "$name" in *.so|*.so.*|*.cpython-*) ;; *) [ -x "$f" ] || continue ;; esac
+    needed=$(readelf -d "$f" 2>/dev/null | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | grep -E "$cuda_libs" | tr '\n' ' ')
+    if [ -n "$needed" ]; then
+      echo "  ${f#$install_dir/} links CUDA: $needed"
+      found=1
+    fi
+  done < <(find "$install_dir" \( -type f -o -type l \) -print0)
+
+  if [ "$found" -ne 0 ]; then
+    echo "============================================================"
+    echo "CUDA found in a CPU-only install"
+    echo "============================================================"
+    return 1
+  fi
+  echo "No CUDA libraries found"
+}
+
 # Rename a tarball to VIAME-BROKEN on critical test failure.
 # Arguments:
 #   $1 = original tarball path
@@ -1127,7 +1164,9 @@ summarize_build_failure() {
 # Run full build and library setup
 # Performs multi-threaded build and copies required runtime libraries
 # Arguments:
-#   $1 = CUDA base directory (default: /usr/local/cuda)
+#   $1 = CUDA base directory (default: /usr/local/cuda), or "none" for a
+#        CPU-only build: the CUDA and CUDNN copies are then skipped even when
+#        the build machine has a CUDA toolkit installed
 #   $2 = CUDNN base directory (auto-detected based on OS)
 #   $3 = System lib base directory (auto-detected based on OS)
 run_build_and_setup_libraries() {
@@ -1148,15 +1187,19 @@ run_build_and_setup_libraries() {
   # Fix libsvm symlink issue
   fix_libsvm_symlink install
 
-  # Copy CUDA libraries if available
-  copy_cuda_libraries "$CUDA_BASE" install/lib
+  if [ "$CUDA_BASE" = "none" ]; then
+    echo "CPU-only build: not packaging CUDA or CUDNN libraries"
+  else
+    # Copy CUDA libraries if available
+    copy_cuda_libraries "$CUDA_BASE" install/lib
 
-  # Create PyTorch CUDA symlinks
-  create_pytorch_cuda_symlinks install/lib
+    # Create PyTorch CUDA symlinks
+    create_pytorch_cuda_symlinks install/lib
 
-  # Copy CUDNN libraries and create symlinks
-  if [ -d "$CUDA_BASE" ]; then
-    copy_cudnn_libraries "$CUDNN_BASE" install/lib
+    # Copy CUDNN libraries and create symlinks
+    if [ -d "$CUDA_BASE" ]; then
+      copy_cudnn_libraries "$CUDNN_BASE" install/lib
+    fi
   fi
 
   # Copy system runtime libraries
