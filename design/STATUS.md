@@ -14,8 +14,8 @@ imports no cv2. `timed_image_filter` lives in `image_processing` and drives
 lite's `average_frames` in the RF-DETR motion pipes. The SVM trainer's new
 compute-from-training-data path spawns `viame run` through
 `viame::run_command`, moved from the script applet into `viame_util`.
-`index_generic.svm.pipe`, its default for detector mode, does not exist on
-main either. The onnxruntime C++ libraries for mmdeploy come from NuGet
+Its detector-mode default, `index_generic.svm.pipe`, ships with the generic
+add-on; the SVM training examples pass in all three modes. The onnxruntime C++ libraries for mmdeploy come from NuGet
 (checksum checked, `SONAME` file recreated); `viame_fetch_archive` gained
 `LAYOUT`.
 
@@ -34,8 +34,15 @@ Baselines: `align_cameras` lost `max_frames` and `min_texture_score` with
 main's prefilter; `timed_image_filter` and the SVM trainer's four new keys
 are added to `registry.json`. 29 `pipes.json` entries follow main's
 TreeLink default tracker, `svm_refiner` and `timed_image_filter`.
-`baseline:fork_cv2` was failing before the merge; RF-DETR 1.13 adds five
-lazy cv2 imports in `rfdetr/_multiview` to it.
+`baseline:fork_cv2` was failing before the merge; RF-DETR 1.13 added five
+lazy cv2 imports in `rfdetr/_multiview`. `packages/patches/rf-detr.patch`
+ports them to `viame.utilities.calibration` (new `rodrigues`,
+`rotation_vector` and a Newton `undistort_points`), `viame.utilities.geometry`
+and `viame.video_io.frames`, and moves the multiview tests off cv2;
+`viame_vendor_fork` now applies it to `viame.rfdetr`. Against OpenCV 5.0:
+projection within 6e-13 px, undistortion 1e-15, PnP and the essential pose
+more accurate under noise and outliers. `_prediction/streams.py` still
+imports cv2 for live streams.
 
 ## November 19 merge verification
 

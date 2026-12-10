@@ -236,6 +236,82 @@ def project_points(points, rotation, translation, intrinsics, distortion):
         intrinsics[1, 1] * distorted_y + intrinsics[1, 2]])
 
 
+def rodrigues(vector):
+    """The rotation matrix of an axis-angle vector: `cv2.Rodrigues( rvec )`."""
+    return _rodrigues(vector)
+
+
+def rotation_vector(matrix):
+    """The axis-angle vector of a rotation matrix: `cv2.Rodrigues( R )`."""
+    return _inverse_rodrigues(matrix)
+
+
+def _distort_normalised(x, y, distortion):
+    """Brown-Conrady distortion of normalised coordinates, and its Jacobian."""
+    k1, k2, p1, p2, k3 = distortion
+    r2 = x * x + y * y
+    radial = 1.0 + k1 * r2 + k2 * r2 * r2 + k3 * r2 * r2 * r2
+    slope = k1 + 2.0 * k2 * r2 + 3.0 * k3 * r2 * r2
+
+    u = x * radial + 2.0 * p1 * x * y + p2 * (r2 + 2.0 * x * x)
+    v = y * radial + p1 * (r2 + 2.0 * y * y) + 2.0 * p2 * x * y
+
+    du_dx = radial + 2.0 * x * x * slope + 2.0 * p1 * y + 6.0 * p2 * x
+    du_dy = 2.0 * x * y * slope + 2.0 * p1 * x + 2.0 * p2 * y
+    dv_dy = radial + 2.0 * y * y * slope + 6.0 * p1 * y + 2.0 * p2 * x
+    return u, v, du_dx, du_dy, du_dy, dv_dy
+
+
+def undistort_points(pixels, intrinsics, distortion=None, iterations=100,
+                     tolerance=1e-12):
+    """Distorted pixels to undistorted normalised coordinates.
+
+    `cv2.undistortPoints( pixels, K, d )` with no rectification or new camera
+    matrix -- the inverse of `project_points` up to the division by depth.
+
+    OpenCV inverts the distortion by fixed-point iteration, which stalls short
+    of the answer once the distortion is strong near the edge of the image.
+    This takes Newton steps on the same model from the same start, so it
+    converges where that does and keeps converging where it does not.
+    `tolerance` is the largest step, in normalised units, that ends the
+    iteration.
+
+    Accepts any shape ending in 2 and returns the same shape.
+    """
+    pixels = np.asarray(pixels, dtype=np.float64)
+    shape = pixels.shape
+    flat = pixels.reshape(-1, 2)
+    intrinsics = np.asarray(intrinsics, dtype=np.float64).reshape(3, 3)
+
+    if distortion is None:
+        distortion = np.zeros(DISTORTION_TERMS)
+    distortion = np.asarray(distortion, dtype=np.float64).reshape(-1)
+    distortion = np.pad(distortion[:DISTORTION_TERMS],
+                        (0, max(0, DISTORTION_TERMS - len(distortion))))
+
+    if abs(intrinsics[0, 1]) > 0:
+        raise ValueError("intrinsic skew is not supported")
+
+    target_x = (flat[:, 0] - intrinsics[0, 2]) / intrinsics[0, 0]
+    target_y = (flat[:, 1] - intrinsics[1, 2]) / intrinsics[1, 1]
+    x, y = target_x.copy(), target_y.copy()
+
+    for _ in range(int(iterations)):
+        u, v, a, b, c, d = _distort_normalised(x, y, distortion)
+        ru, rv = u - target_x, v - target_y
+        determinant = a * d - b * c
+        safe = np.abs(determinant) > 1e-15
+        determinant = np.where(safe, determinant, 1.0)
+        step_x = np.where(safe, (d * ru - b * rv) / determinant, 0.0)
+        step_y = np.where(safe, (a * rv - c * ru) / determinant, 0.0)
+        x -= step_x
+        y -= step_y
+        if not np.any(np.abs(step_x) + np.abs(step_y) > tolerance):
+            break
+
+    return np.column_stack([x, y]).reshape(shape)
+
+
 def _seed_intrinsics(image_size):
     """A usable starting point when the closed form will not produce one."""
     width, height = image_size

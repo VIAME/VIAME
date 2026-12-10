@@ -340,3 +340,47 @@ def test_a_non_planar_target_needs_a_seed():
         object_points, image_points, (WIDTH, HEIGHT),
         flags=("use_intrinsic_guess",), intrinsics=_intrinsics(640.0, 640.0))
     assert abs(k[0, 0] - 700.0) / 700.0 < 0.02
+
+
+# ---------------------------------------------------------------------------
+# Rodrigues and undistortion, which rf-detr's multi-view code calls in place
+# of `cv2.Rodrigues` and `cv2.undistortPoints`
+# ---------------------------------------------------------------------------
+
+def test_rodrigues_round_trips_a_rotation():
+    vector = np.array([0.3, -0.2, 0.1])
+    matrix = calibration.rodrigues(vector)
+    np.testing.assert_allclose(matrix @ matrix.T, np.eye(3), atol=1e-12)
+    np.testing.assert_allclose(calibration.rotation_vector(matrix), vector,
+                               atol=1e-12)
+
+
+def test_undistort_points_inverts_the_projection():
+    intrinsics = np.array([[1400.0, 0.0, 960.0], [0.0, 1400.0, 540.0],
+                           [0.0, 0.0, 1.0]])
+    distortion = np.array([-0.2, 0.05, 0.001, -0.001, 0.0])
+    normalised = np.stack(np.meshgrid(np.linspace(-0.68, 0.68, 9),
+                                      np.linspace(-0.38, 0.38, 7)),
+                          -1).reshape(-1, 2)
+    rays = np.column_stack([normalised, np.ones(len(normalised))])
+    pixels = calibration.project_points(rays, np.zeros(3), np.zeros(3),
+                                        intrinsics, distortion)
+
+    recovered = calibration.undistort_points(pixels.reshape(7, 9, 2),
+                                             intrinsics, distortion)
+
+    assert recovered.shape == (7, 9, 2)
+    np.testing.assert_allclose(recovered.reshape(-1, 2), normalised,
+                               atol=1e-12)
+
+
+def test_undistort_points_converges_where_fixed_point_iteration_stalls():
+    # k1 = 2 at a normalised radius of 1: the distorted radius is 3, and the
+    # fixed-point update x <- 3 / (1 + 2 x^2) oscillates instead of settling.
+    intrinsics = np.eye(3)
+    distortion = np.array([2.0, 0.0, 0.0, 0.0, 0.0])
+
+    recovered = calibration.undistort_points(np.array([[3.0, 0.0]]),
+                                             intrinsics, distortion)
+
+    np.testing.assert_allclose(recovered, [[1.0, 0.0]], atol=1e-12)

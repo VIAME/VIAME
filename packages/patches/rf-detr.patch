@@ -1,0 +1,575 @@
+diff --git a/src/rfdetr/_multiview/common.py b/src/rfdetr/_multiview/common.py
+index 6635504a..68a486d4 100644
+--- a/src/rfdetr/_multiview/common.py
++++ b/src/rfdetr/_multiview/common.py
+@@ -28,7 +28,7 @@ from numpy.typing import NDArray
+ from scipy.spatial.transform import Rotation
+ 
+ __doctest_requires__ = {
+-    ("Camera.project", "Camera.undistort"): ["cv2"],
++    ("Camera.project", "Camera.undistort"): ["viame"],
+     "draw_covariance_ellipses": ["matplotlib"],
+     "kind_legend": ["matplotlib"],
+ }
+@@ -119,20 +119,19 @@ class Camera:
+             >>> camera.project(np.array([1.0, 2.0, 0.0]))
+             array([10., 20.])
+         """
+-        import cv2
++        from viame.utilities.calibration import project_points, rotation_vector
+ 
+         output_shape = points.shape[:-1] + (2,)
+         if points.size == 0:
+             return np.empty(output_shape, dtype=np.float64)
+ 
+-        rotation_vector = cv2.Rodrigues(self.rotation)[0]
+-        projected = cv2.projectPoints(
++        projected = project_points(
+             np.ascontiguousarray(points, dtype=np.float64).reshape(-1, 3),
+-            rotation_vector,
++            rotation_vector(self.rotation),
+             self.translation,
+             self.intrinsics,
+             self.distortion,
+-        )[0]
++        )
+         return np.asarray(projected, dtype=np.float64).reshape(output_shape)
+ 
+     def undistort(self, pixels: NDArray[np.float64]) -> NDArray[np.float64]:
+@@ -155,22 +154,17 @@ class Camera:
+             >>> bool(np.allclose(camera.undistort(camera.project(point)), point[:, :2] / 10.0))
+             True
+         """
+-        import cv2
++        from viame.utilities.calibration import project_points, undistort_points
+ 
+         if pixels.size == 0:
+             return np.empty(pixels.shape, dtype=np.float64)
+ 
+-        points = np.ascontiguousarray(pixels, dtype=np.float64).reshape(-1, 1, 2)
+-        criteria = (cv2.TERM_CRITERIA_COUNT | cv2.TERM_CRITERIA_EPS, 100, 1e-12)
+-        opencv: Any = cv2  # the stubs of OpenCV 4 and 5 each lack one of the two calls below
+-        if hasattr(opencv, "undistortPointsIter"):  # OpenCV 4 takes the stopping criteria in a separate function
+-            normalized = opencv.undistortPointsIter(points, self.intrinsics, self.distortion, None, None, criteria)
+-        else:  # OpenCV 5 removed it and gave undistortPoints a criteria argument
+-            normalized = opencv.undistortPoints(points, self.intrinsics, self.distortion, criteria=criteria)
+-        # OpenCV reports its last iterate even when the inverse did not converge.
+-        rays = np.column_stack((normalized.reshape(-1, 2), np.ones(len(points))))
++        points = np.ascontiguousarray(pixels, dtype=np.float64).reshape(-1, 2)
++        normalized = undistort_points(points, self.intrinsics, self.distortion, iterations=100, tolerance=1e-12)
++        # The inverse reports its last iterate even when it did not converge.
++        rays = np.column_stack((normalized, np.ones(len(points))))
+         origin = np.zeros(3)
+-        projected = cv2.projectPoints(rays, origin, origin, self.intrinsics, self.distortion)[0]
++        projected = project_points(rays, origin, origin, self.intrinsics, self.distortion)
+         if not np.allclose(projected, points, rtol=0.0, atol=1e-6):
+             raise ValueError("Camera undistortion did not converge to within 1e-6 pixels.")
+         return np.asarray(normalized, dtype=np.float64).reshape(pixels.shape)
+diff --git a/src/rfdetr/_multiview/panoptic.py b/src/rfdetr/_multiview/panoptic.py
+index cf56828b..fd6ae7ae 100644
+--- a/src/rfdetr/_multiview/panoptic.py
++++ b/src/rfdetr/_multiview/panoptic.py
+@@ -34,7 +34,7 @@ from rfdetr._multiview.common import Camera, rescale_covariance
+ from rfdetr._multiview.pnp import MIN_POINTS, Problem
+ from rfdetr._multiview.selfcal import Observations
+ 
+-__doctest_requires__ = {"read_frames": ["cv2"]}
++__doctest_requires__ = {"read_frames": ["viame", "av"]}
+ 
+ #: HD cameras (panel, node) of VoxelPose's Panoptic protocol.
+ CAMERAS: tuple[tuple[int, int], ...] = ((0, 12), (0, 6), (0, 23), (0, 13), (0, 3))
+@@ -213,25 +213,41 @@ def read_frames(video: str | Path, wanted: list[int]) -> Generator[tuple[int, ND
+         ...
+         ValueError: cannot open ...panoptic.py
+     """
+-    import cv2
++    from viame.video_io.frames import read_frames as decode_frames
+ 
+-    capture = cv2.VideoCapture(str(video))
++    requested = sorted(set(wanted))
++    frames = decode_frames(str(video))
+     try:
+-        if not capture.isOpened():
+-            raise ValueError(f"cannot open {video}")
+-        index = 0
+-        for requested in sorted(set(wanted)):
+-            while index <= requested:
+-                # Container frame counts can be wrong. Stop only when the decoder reports the end.
+-                if not capture.grab():
+-                    raise ValueError(f"{video} ends at frame {index}, before frame {requested}")
+-                index += 1
+-            found, image = capture.retrieve()
+-            if not found or image is None:
+-                raise ValueError(f"cannot decode frame {requested} of {video}")
+-            yield requested, np.ascontiguousarray(image[..., ::-1], dtype=np.uint8)
++        # Decoding the first frame is what opens the container, so a missing video is reported even with nothing to read.
++        first = next(frames, None)
++    except Exception as error:
++        frames.close()
++        raise ValueError(f"cannot open {video}") from error
++    try:
++        if not requested:
++            return
++        if first is None:
++            raise ValueError(f"{video} ends at frame 0, before frame {requested[0]}")
++        pending = iter(requested)
++        target = next(pending)
++        count = 0
++        # Container frame counts can be wrong. Stop only when the decoder reports the end.
++        for image, _ in _chain_first(first, frames):
++            count += 1
++            if count - 1 == target:
++                yield target, np.ascontiguousarray(image, dtype=np.uint8)
++                target = next(pending, None)
++                if target is None:
++                    return
++        raise ValueError(f"{video} ends at frame {count}, before frame {target}")
+     finally:
+-        capture.release()
++        frames.close()
++
++
++def _chain_first(first: Any, rest: Iterator[Any]) -> Iterator[Any]:
++    """Yield an already-decoded first item, then the remainder of its generator."""
++    yield first
++    yield from rest
+ 
+ 
+ def predict_people(
+diff --git a/src/rfdetr/_multiview/pnp.py b/src/rfdetr/_multiview/pnp.py
+index 9adef8dd..cfbda8b3 100644
+--- a/src/rfdetr/_multiview/pnp.py
++++ b/src/rfdetr/_multiview/pnp.py
+@@ -35,7 +35,7 @@ from rfdetr._multiview.common import (
+     student_t_weight,
+ )
+ 
+-__doctest_requires__ = {("ransac", "fit_nu", "pose_ladder"): ["cv2"]}
++__doctest_requires__ = {("ransac", "fit_nu", "pose_ladder"): ["viame"]}
+ 
+ #: Fewest keypoints of a problem (EPnP needs four; two more keep near-degenerate sets out).
+ MIN_POINTS: int = 6
+@@ -209,28 +209,24 @@ def ransac(
+         >>> bool(np.abs(translation - camera.translation).max() < 1e-3)
+         True
+     """
+-    import cv2
++    from viame.utilities.calibration import rodrigues, solve_pnp, solve_pnp_ransac
+ 
+-    cv2.setRNGSeed(seed)
+-    found, rotation_vector, translation, inliers = cv2.solvePnPRansac(
++    # The consensus fit is already refined over the inliers by Levenberg-Marquardt.
++    rotation_vector, translation, inliers = solve_pnp_ransac(
+         points,
+         pixels,
+         camera.intrinsics,
+         camera.distortion,
+-        iterationsCount=200,
+-        reprojectionError=RANSAC_PX,
+-        flags=cv2.SOLVEPNP_EPNP,
++        threshold=RANSAC_PX,
++        confidence=0.99,
++        max_iterations=200,
++        seed=seed,
+     )
+-    if found and inliers is not None and len(inliers) >= 4:
+-        rows = inliers[:, 0]
+-        rotation_vector, translation = cv2.solvePnPRefineLM(
+-            points[rows], pixels[rows], camera.intrinsics, camera.distortion, rotation_vector, translation
+-        )
+-    else:
+-        _, rotation_vector, translation = cv2.solvePnP(
+-            points, pixels, camera.intrinsics, camera.distortion, flags=cv2.SOLVEPNP_EPNP
+-        )
+-    return np.asarray(cv2.Rodrigues(rotation_vector)[0], dtype=np.float64), np.asarray(
++    if rotation_vector is None or inliers is None or inliers.sum() < 4:
++        rotation_vector, translation = solve_pnp(points, pixels, camera.intrinsics, camera.distortion)
++    if rotation_vector is None:
++        raise ValueError("PnP found no pose for the correspondences")
++    return np.asarray(rodrigues(rotation_vector), dtype=np.float64), np.asarray(
+         translation, dtype=np.float64
+     ).reshape(3)
+ 
+diff --git a/src/rfdetr/_multiview/selfcal.py b/src/rfdetr/_multiview/selfcal.py
+index 79c91263..158380b0 100644
+--- a/src/rfdetr/_multiview/selfcal.py
++++ b/src/rfdetr/_multiview/selfcal.py
+@@ -36,7 +36,7 @@ from rfdetr._multiview.common import (
+     student_t_weight,
+ )
+ 
+-__doctest_requires__ = {("essential_pose", "incremental_init", "undistort_views"): ["cv2"]}
++__doctest_requires__ = {("essential_pose", "incremental_init", "undistort_views"): ["viame"]}
+ 
+ #: Fewest correspondences of views 0 and 1 in a problem, the least the five-point solver needs with margin.
+ MIN_PAIR_POINTS: int = 8
+@@ -285,21 +285,20 @@ def essential_pose(
+         >>> bool(np.allclose(translation, [1., 0., 0.], atol=1e-5) and inliers.all())
+         True
+     """
+-    import cv2
++    from viame.utilities.geometry import find_essential, find_essential_five_point, recover_pose
+ 
+     first_array, second_array = (
+         np.ascontiguousarray(first_points, np.float64),
+         np.ascontiguousarray(second_points, np.float64),
+     )
+-    cv2.setRNGSeed(seed)
+-    essential, mask = cv2.findEssentialMat(
+-        first_array, second_array, np.eye(3), method=cv2.RANSAC, prob=0.999, threshold=float(threshold)
+-    )
++    essential, mask = find_essential(first_array, second_array, threshold=float(threshold), confidence=0.999, seed=seed)
+     if essential is None or mask is None or mask.sum() < 5:
+-        essential, mask = cv2.findEssentialMat(first_array, second_array, np.eye(3), method=cv2.LMEDS, prob=0.999)
+-    if essential is None or essential.shape[0] < 3:
+-        raise ValueError("OpenCV found no essential matrix for the correspondences")
+-    _, rotation, translation, mask = cv2.recoverPose(essential[:3], first_array, second_array, np.eye(3), mask=mask)
++        essential, mask = find_essential_five_point(
++            first_array, second_array, threshold=float(threshold), confidence=0.999, seed=seed
++        )
++    if essential is None or mask is None:
++        raise ValueError("found no essential matrix for the correspondences")
++    rotation, translation, mask, _ = recover_pose(essential, first_array, second_array, mask=mask)
+     return (
+         np.asarray(rotation, np.float64),
+         np.asarray(translation, np.float64).reshape(3) / np.linalg.norm(translation),
+diff --git a/tests/multiview/test_common.py b/tests/multiview/test_common.py
+index 263290bd..19fed31d 100644
+--- a/tests/multiview/test_common.py
++++ b/tests/multiview/test_common.py
+@@ -40,7 +40,10 @@ from rfdetr._multiview.common import (
+     student_t_weight,
+ )
+ from rfdetr.utilities.imports import _IS_MATPLOTLIB_INSTALLED
+-from tests._markers import _requires_opencv
++from importlib.util import find_spec
++
++#: The geometry and video decoding come from VIAME in this fork, not OpenCV.
++_requires_viame = pytest.mark.skipif(find_spec("viame") is None, reason="needs the viame package")
+ 
+ _requires_matplotlib = pytest.mark.skipif(not _IS_MATPLOTLIB_INSTALLED, reason="matplotlib is not installed")
+ 
+@@ -50,7 +53,7 @@ _CovarianceInputs = tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]
+ class TestCamera:
+     """Projection, undistortion and pose of the camera model."""
+ 
+-    @_requires_opencv
++    @_requires_viame
+     def test_undistort_inverts_project(self, camera: Camera, scene: tuple[np.ndarray, np.ndarray]) -> None:
+         """Undistorting projected pixels gives back the normalized camera coordinates of the same 3D points."""
+         points, pixels = scene
+@@ -61,16 +64,14 @@ class TestCamera:
+         """The camera centre, mapped into the camera frame, lands on the origin."""
+         np.testing.assert_allclose(camera.rotation @ camera.centre + camera.translation, 0.0, atol=1e-9)
+ 
+-    @_requires_opencv
++    @_requires_viame
+     def test_undistort_rejects_an_inaccurate_inverse(
+         self, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+     ) -> None:
+-        """Strong monotonic distortion must not silently return OpenCV's unconverged iterate."""
+-        import cv2
++        """Strong monotonic distortion must not silently return an unconverged iterate."""
++        from viame.utilities import calibration
+ 
+-        monkeypatch.setattr(
+-            cv2, "undistortPointsIter", mocker.Mock(return_value=np.array([[[2.82, 0.0]]])), raising=False
+-        )
++        monkeypatch.setattr(calibration, "undistort_points", mocker.Mock(return_value=np.array([[2.82, 0.0]])))
+         camera = Camera(np.eye(3), np.array([2.0, 0.0, 0.0, 0.0, 0.0]), np.eye(3), np.zeros(3))
+         pixel = camera.project(np.array([1.0, 0.0, 1.0]))
+         with pytest.raises(ValueError, match="undistortion did not converge"):
+@@ -83,7 +84,7 @@ class TestCamera:
+         with pytest.raises(ValueError, match="skew"):
+             replace(camera, intrinsics=intrinsics)
+ 
+-    @_requires_opencv
++    @_requires_viame
+     def test_project_and_undistort_preserve_empty_shapes(self, camera: Camera) -> None:
+         """An empty batch preserves the leading dimensions and returns float64 coordinates."""
+         pixels = camera.project(np.empty((2, 0, 3), dtype=np.float32))
+@@ -93,7 +94,7 @@ class TestCamera:
+         assert normalized.shape == (2, 0, 2)
+         assert normalized.dtype == np.float64
+ 
+-    @_requires_opencv
++    @_requires_viame
+     def test_project_and_undistort_preserve_batch_shape(
+         self, camera: Camera, scene: tuple[np.ndarray, np.ndarray]
+     ) -> None:
+@@ -105,21 +106,21 @@ class TestCamera:
+         )
+ 
+ 
+-@_requires_opencv
++@_requires_viame
+ class TestDistortion:
+     """The derivative of the lens distortion map."""
+ 
+     def test_jacobian_matches_finite_differences(self, camera: Camera) -> None:
+         """The analytic Jacobian of the distortion agrees with a numeric derivative taken by small steps."""
+-        import cv2
++        from viame.utilities.calibration import project_points
+ 
+         normalized = np.array([[0.1, -0.2], [0.3, 0.25]])
+         step = 1e-6
+-        # Perturb each normalized coordinate at unit depth so OpenCV applies only lens distortion.
++        # Perturb each normalized coordinate at unit depth so the projection applies only lens distortion.
+         directions = np.eye(2)[:, None, :]
+         samples = normalized + step * np.stack([directions, -directions])
+         points = np.column_stack([samples.reshape(-1, 2), np.ones(samples.size // 2)])
+-        projected = cv2.projectPoints(points, np.zeros(3), np.zeros(3), np.eye(3), camera.distortion)[0]
++        projected = project_points(points, np.zeros(3), np.zeros(3), np.eye(3), camera.distortion)
+         forward, backward = projected.reshape(samples.shape)
+         numeric = (forward - backward).transpose(1, 2, 0) / (2 * step)
+         np.testing.assert_allclose(distort_jacobian(normalized, camera.distortion), numeric, atol=1e-6)
+diff --git a/tests/multiview/test_panoptic.py b/tests/multiview/test_panoptic.py
+index 7274c3e5..fc9f8dda 100644
+--- a/tests/multiview/test_panoptic.py
++++ b/tests/multiview/test_panoptic.py
+@@ -22,7 +22,10 @@ from scipy.spatial.transform import Rotation
+ 
+ from rfdetr._multiview import panoptic
+ from rfdetr._multiview.common import Camera
+-from tests._markers import _requires_opencv
++from importlib.util import find_spec
++
++#: The geometry and video decoding come from VIAME in this fork, not OpenCV.
++_requires_viame = pytest.mark.skipif(find_spec("viame") is None, reason="needs the viame package")
+ 
+ _Scene = tuple[list[dict[str, NDArray[Any]]], dict[str, NDArray[Any]]]
+ _Rig = tuple[list[Camera], list[dict[str, NDArray[Any]]], list[dict[str, NDArray[Any]]]]
+@@ -120,7 +123,7 @@ class TestLoadFrames:
+         assert [int(frame["frame"]) for frame in panoptic.load_frames(pose_dir, interval=2)] == [1, 3]
+ 
+ 
+-@_requires_opencv
++@_requires_viame
+ class TestGtBoxes:
+     """Boxes drawn around the projected ground-truth joints."""
+ 
+@@ -158,26 +161,29 @@ class TestMatchBoxes:
+         assert panoptic.match_boxes(np.zeros((0, 4)), np.array([[0.0, 0, 1, 1]])) == []
+ 
+ 
+-@_requires_opencv
++@_requires_viame
+ class TestVideo:
+     """Reading frames from a video and running a model over them."""
+ 
+     @pytest.fixture
+     def video(self, tmp_path: Path) -> Path:
+-        """A 6-frame MJPG video whose frame ``i`` is a flat image of intensity ``40 * i``.
++        """A 6-frame lossless video whose frame ``i`` is a flat image of intensity ``40 * i``.
+ 
+         Examples:
+             A pytest fixture, injected by name, so the example is skipped.
+ 
+             >>> video  # doctest: +SKIP
+         """
+-        import cv2
++        import av
+ 
+         path = tmp_path / "clip.avi"
+-        writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), 10, (32, 24))
+-        for index in range(6):
+-            writer.write(np.full((24, 32, 3), 40 * index, np.uint8))
+-        writer.release()
++        with av.open(str(path), "w") as container:
++            stream = container.add_stream("ffv1", rate=10)
++            stream.width, stream.height, stream.pix_fmt = 32, 24, "yuv444p"
++            for index in range(6):
++                frame = av.VideoFrame.from_ndarray(np.full((24, 32, 3), 40 * index, np.uint8), format="rgb24")
++                container.mux(stream.encode(frame))
++            container.mux(stream.encode())
+         return path
+ 
+     def test_reads_only_the_wanted_frames_in_order(self, video: Path) -> None:
+@@ -208,29 +214,29 @@ class TestVideo:
+         wanted: list[int],
+         finish: Callable[[Iterator[tuple[int, NDArray[np.uint8]]]], object],
+     ) -> None:
+-        """The capture closes without extra reads on completion or when the caller closes the iterator."""
+-        import cv2
+-
+-        capture = mocker.Mock(spec=cv2.VideoCapture)
+-        capture.isOpened.return_value = True
+-        capture.get.return_value = 0
+-        capture.grab.return_value = True
+-        capture.read.return_value = capture.retrieve.return_value = (
+-            True,
+-            np.array([[[1, 2, 3], [4, 5, 6]]], dtype=np.uint8),
+-        )
+-        open_video = mocker.patch.object(cv2, "VideoCapture", autospec=True, return_value=capture)
++        """The decoder closes without extra reads on completion or when the caller closes the iterator."""
++        from viame.video_io import frames as video_frames
++
++        decoded: list[int] = []
++        closed: list[bool] = []
++
++        def decoder(path: str) -> Iterator[tuple[NDArray[np.uint8], int]]:
++            try:
++                for number in range(100):
++                    decoded.append(number)
++                    yield np.array([[[1, 2, 3], [4, 5, 6]]], dtype=np.uint8), number
++            finally:
++                closed.append(True)
++
++        open_video = mocker.patch.object(video_frames, "read_frames", autospec=True, side_effect=decoder)
+         frames = panoptic.read_frames("clip.avi", wanted)
+         index, rgb = next(frames)
+         finish(frames)
+         open_video.assert_called_once_with("clip.avi")
+-        assert capture.grab.call_count == 5
+-        capture.retrieve.assert_called_once_with()
+-        capture.read.assert_not_called()
+-        capture.get.assert_not_called()
+-        capture.release.assert_called_once_with()
++        assert decoded == [0, 1, 2, 3, 4]
++        assert closed == [True]
+         assert index == 4 and rgb.dtype == np.uint8 and rgb.flags.c_contiguous
+-        np.testing.assert_array_equal(rgb, [[[3, 2, 1], [6, 5, 4]]])
++        np.testing.assert_array_equal(rgb, [[[1, 2, 3], [4, 5, 6]]])
+ 
+     def test_predict_people_stacks_detections_of_every_wanted_frame(self, video: Path, mocker: MockerFixture) -> None:
+         """Detections from every wanted frame are stacked into one set of arrays, and the model gets the threshold."""
+@@ -283,7 +289,7 @@ class TestPredictPeopleErrors:
+         reader.close.assert_called_once_with()
+ 
+ 
+-@_requires_opencv
++@_requires_viame
+ class TestBuildProblems:
+     """Turning detections and ground truth into pose problems."""
+ 
+@@ -367,7 +373,7 @@ class TestBuildProblems:
+             panoptic.build_problems(frames, camera, det, window=1, min_points=100)
+ 
+ 
+-@_requires_opencv
++@_requires_viame
+ class TestBuildObservations:
+     """Stacking the joints that several views see of the same person."""
+ 
+diff --git a/tests/multiview/test_pnp.py b/tests/multiview/test_pnp.py
+index 2068113c..ea91a96e 100644
+--- a/tests/multiview/test_pnp.py
++++ b/tests/multiview/test_pnp.py
+@@ -25,7 +25,10 @@ from rfdetr._multiview.pnp import (
+     robust,
+     solve,
+ )
+-from tests._markers import _requires_opencv
++from importlib.util import find_spec
++
++#: The geometry and video decoding come from VIAME in this fork, not OpenCV.
++_requires_viame = pytest.mark.skipif(find_spec("viame") is None, reason="needs the viame package")
+ 
+ _Scene = tuple[np.ndarray, np.ndarray]
+ _Pose = tuple[np.ndarray, np.ndarray]
+@@ -57,7 +60,7 @@ class TestPoseErrors:
+         assert pose_errors(camera.rotation[None], moved[None], camera)[1][0] == pytest.approx(30.0)
+ 
+ 
+-@_requires_opencv
++@_requires_viame
+ class TestSolve:
+     """The weighted least-squares pose solver."""
+ 
+@@ -129,7 +132,7 @@ class TestSolve:
+         np.testing.assert_array_equal(translation, start_translation)
+ 
+ 
+-@_requires_opencv
++@_requires_viame
+ class TestRobust:
+     """The Student-t reweighting on top of the solver."""
+ 
+@@ -188,7 +191,7 @@ class TestPrecision:
+         np.testing.assert_allclose(actual_second, np.concatenate([plain_first, plain_second[1:]]))
+ 
+ 
+-@_requires_opencv
++@_requires_viame
+ class TestRansac:
+     """The OpenCV RANSAC baseline."""
+ 
+@@ -199,7 +202,7 @@ class TestRansac:
+         assert pose_errors(rotation[None], translation[None], camera)[1][0] < 1.0
+ 
+ 
+-@_requires_opencv
++@_requires_viame
+ class TestLadder:
+     """Running every weighting row on the same problems."""
+ 
+diff --git a/tests/multiview/test_selfcal.py b/tests/multiview/test_selfcal.py
+index 6a7534d7..6254447e 100644
+--- a/tests/multiview/test_selfcal.py
++++ b/tests/multiview/test_selfcal.py
+@@ -31,7 +31,10 @@ from rfdetr._multiview.selfcal import (
+     view_precisions,
+     window_rows,
+ )
+-from tests._markers import _requires_opencv
++from importlib.util import find_spec
++
++#: The geometry and video decoding come from VIAME in this fork, not OpenCV.
++_requires_viame = pytest.mark.skipif(find_spec("viame") is None, reason="needs the viame package")
+ 
+ __doctest_requires__ = {"_observations": ["cv2"]}
+ 
+@@ -168,7 +171,7 @@ class TestSimilarityAlign:
+         assert np.linalg.det(alignment) == pytest.approx(1.0)
+ 
+ 
+-@_requires_opencv
++@_requires_viame
+ class TestTriangulate:
+     """Finding 3D points from their images in several cameras."""
+ 
+@@ -205,7 +208,7 @@ class TestTriangulate:
+         np.testing.assert_allclose(distance, 0.0, atol=1e-12)
+ 
+ 
+-@_requires_opencv
++@_requires_viame
+ class TestViewPrecisions:
+     """Turning model uncertainty into a precision for every view of every point."""
+ 
+@@ -228,7 +231,7 @@ class TestViewPrecisions:
+         assert np.linalg.eigvalsh(precision).min() > 0
+ 
+ 
+-@_requires_opencv
++@_requires_viame
+ class TestBundleAdjust:
+     """Refining the cameras and the 3D points together."""
+ 
+@@ -345,7 +348,7 @@ class TestRigErrors:
+             rig_errors(*_gauge_frame(cameras[:2], points), cameras[:2], points)
+ 
+ 
+-@_requires_opencv
++@_requires_viame
+ class TestWindowRows:
+     """Grouping correspondences into problems of consecutive frames."""
+ 
+@@ -376,7 +379,7 @@ class TestWindowRows:
+         assert [np.unique(obs.frame[group]).tolist() for group in groups] == [[0], [24, 36]]
+ 
+ 
+-@_requires_opencv
++@_requires_viame
+ class TestIncrementalInit:
+     """The common starting reconstruction of every row of the ladder."""
+ 
+@@ -408,7 +411,7 @@ class TestIncrementalInit:
+         np.testing.assert_array_equal(ransac.call_args.args[1][:, 0], np.arange(7))
+ 
+ 
+-@_requires_opencv
++@_requires_viame
+ class TestRigLadder:
+     """Running every weighting row on the same rig problems."""
+ 
