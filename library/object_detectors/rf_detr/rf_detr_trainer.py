@@ -462,8 +462,15 @@ class RFDETRTrainerConfig(scfg.DataConfig):
     ema_decay = scfg.Value(0.993, help='EMA decay rate')
 
     # Early stopping
-    early_stopping = scfg.Value(False, help='Enable early stopping')
-    early_stopping_patience = scfg.Value(10, help='Early stopping patience')
+    early_stopping = scfg.Value(False, help=(
+        'Stop training once the validation metric (best_model_metric, mAP by '
+        'default) has not improved for early_stopping_patience evaluated '
+        'epochs. The best checkpoint so far is the one exported.'))
+    early_stopping_patience = scfg.Value(10, help=(
+        'Evaluated epochs without improvement before early stopping ends the run'))
+    early_stopping_min_delta = scfg.Value(0.001, help=(
+        'Smallest gain in the validation metric that counts as an improvement '
+        'and resets the early stopping patience'))
 
     # Data augmentation
     multi_scale = scfg.Value(True, help='Use multi-scale training')
@@ -1405,6 +1412,7 @@ class RFDETRTrainer(TrainDetector):
             ema_decay=ema_decay,
             early_stopping=early_stopping,
             early_stopping_patience=early_stopping_patience,
+            early_stopping_min_delta=float(self._early_stopping_min_delta),
             multi_scale=multi_scale,
             checkpoint_interval=checkpoint_interval,
             skip_best_epochs=int(self._skip_best_epochs),
@@ -1643,6 +1651,7 @@ class RFDETRTrainer(TrainDetector):
             ema_decay=float(self._ema_decay),
             early_stopping=parse_bool(self._early_stopping),
             early_stopping_patience=int(self._early_stopping_patience),
+            early_stopping_min_delta=float(self._early_stopping_min_delta),
             multi_scale=parse_bool(self._multi_scale),
             checkpoint_interval=int(self._checkpoint_interval),
             skip_best_epochs=int(self._skip_best_epochs),
