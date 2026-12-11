@@ -6,9 +6,9 @@ Text Query and VLM
 Overview
 ********
 
-This document corresponds to the `text query and
-VLM <https://github.com/VIAME/VIAME/tree/main/examples/text_based_search>`__ example
-folder within a VIAME desktop installation.
+This document corresponds to the `text query and VLM
+<https://github.com/VIAME/VIAME/tree/main/examples/text_based_search>`__ example folder
+within a VIAME desktop installation.
 
 A text query finds objects from a description in words, such as "fish" or "sea turtle",
 instead of from a trained detector or an example image. Nothing has to be annotated or
@@ -35,16 +35,41 @@ Results from any of them can be corrected in DIVE and used to train a standard d
 which will then run faster than the text query that produced them. See `detector
 training <https://viame.github.io/VIAME/sections/object_detector_training.html>`__.
 
-**Where this can be done:**
+SAM3
+====
 
-- **DIVE Desktop:** the Text Query button in the annotation viewer, text search on the
-  Query page, and the text query pipelines, described below.
-- **VIAME Web** (DIVE in a web browser): the text query pipelines from the **Run Pipeline**
-  menu.
-- **Command line:** run a text query pipeline with ``viame run``, or one of the scripts in
-  this folder.
-- **Programming APIs:** run a text query pipeline from Python through the `Python
-  interface <https://viame.github.io/VIAME/sections/python_interface.html>`__.
+`Meta's SAM3 model <https://github.com/facebookresearch/sam3>`__ finds every object
+matching a short name, such as "fish", "sea turtle" or "bird", and outlines each one
+with a mask. Rather than ingesting data into a search database and refining a search
+with feedback, you describe the objects you are looking for. The tracking pipelines use
+SAM3's own text prompts and video tracker, producing polygon masks and multi-frame
+tracks. The per-frame pipelines find boxes with Grounding DINO and outline them with
+SAM3. SAM3 needs the SAM3 add-on and a CUDA-capable GPU.
+
+Vision-Language Models
+======================
+
+A vision-language model (VLM) is a general model that takes an image and a written
+request and answers in text. VIAME asks it to locate every instance of the query in each
+frame and converts the answer into boxes. A VLM can be given longer and more specific
+descriptions than the other two methods, such as "fish partly hidden behind coral", but
+it is slower and returns boxes only. The model, Qwen3-VL 8B by default, is served by
+`Ollama <https://ollama.com>`__.
+
+- A VLM gives no confidence, so every detection is reported with a score of 1. There is
+  no threshold to tune, and results should be reviewed before use.
+- Images are reduced so their longer side is at most 1280 pixels before being sent to
+  the model. Small objects in large images may be missed.
+- Every frame is a separate request to the model. Expect seconds per frame rather than
+  frames per second.
+
+Zero-Shot Detector
+==================
+
+The zero-shot detector runs Grounding DINO, which finds objects matching a fixed list of
+class names, "foreground object" by default. It needs no add-on and no separate server,
+and downloads its model the first time it runs, but the class names are set in the
+pipeline file rather than typed in at run time.
 
 Choosing a Method
 =================
@@ -63,36 +88,63 @@ Choosing a Method
    * - No add-on is installed
      - Zero-shot detector
 
+**Where this can be done:**
+
+- **DIVE Desktop:** the Text Query button in the annotation viewer, text search on the
+  Query page, and the text query pipelines, described below.
+- **VIAME Web** (DIVE in a web browser): the text query pipelines from the **Run
+  Pipeline** menu.
+- **Command line:** run a text query pipeline with ``viame run``, or one of the scripts
+  in this folder.
+- **Programming APIs:** run a text query pipeline from Python through the `Python
+  interface <https://viame.github.io/VIAME/sections/python_interface.html>`__.
+
 ***************************
 Text Queries in the DIVE UI
 ***************************
 
 DIVE is the easiest way to run a text query. DIVE Desktop has a Text Query button and
 panel in the annotation viewer, and text search on its Query page. DIVE Desktop and DIVE
-Web can both run the text query pipelines from the pipeline menu. The `DIVE
+Web can both run the text query pipelines from the **Run Pipeline** menu. The `DIVE
 query <https://viame.github.io/VIAME/sections/dive/Query.html#text-queries>`__ page
 describes each of these in full.
 
 Before You Start
 ================
 
-- **SAM3:** install the SAM3 add-on, either from the Add-Ons page of DIVE Desktop or as
-  described on the `VIAME Add-Ons wiki
-  <https://github.com/VIAME/VIAME/wiki/Installing-Add-Ons>`__. SAM3 requires a
-  CUDA-capable GPU.
+- **SAM3:** install the SAM3 add-on, either from the **Add-Ons** tab of DIVE Desktop,
+  which downloads and installs it in one step, or as described on the `VIAME Add-Ons
+  wiki <https://github.com/VIAME/VIAME/wiki/Installing-Add-Ons>`__. On DIVE Web, an
+  administrator installs it on the server. SAM3 requires a CUDA-capable GPU.
 - **Vision-language model:** install Ollama and download a model, as described in
-  `Setting up Ollama`_. DIVE Desktop shows these steps when a model is chosen that is not
-  installed yet.
+  `Setting up Ollama`_. DIVE Desktop shows these steps when a model is chosen that is
+  not installed yet.
+
+Setting up Ollama
+=================
+
+The model is served by `Ollama <https://ollama.com>`__, which runs on the same machine
+or another one on the network.
+
+1. Install Ollama and start it.
+2. Download a model that accepts images:
+
+.. code-block:: bash
+
+   ollama pull qwen3-vl:8b
+
+VIAME looks for the server at ``localhost:11434``. To use a server elsewhere, set the
+``OLLAMA_HOST`` environment variable, as for the Ollama command itself.
 
 In the Annotation Viewer (Desktop)
 ==================================
 
 Click the Text Query button in the editing toolbar, or press Q, choose the model, type a
-description of the objects to find and press Search. The query runs on the current frame,
-or on every frame as a job when Apply to all frames is checked. The same choices are in
-the Text Query panel of the context sidebar, which with a vision-language model can also
-answer questions about the current frame or the selected track and save the answers as
-attributes.
+description of the objects to find and press Search. The query runs on the current
+frame, or on every frame as a job when Apply to all frames is checked. The same choices
+are in the Text Query panel of the context sidebar, which with a vision-language model
+can also answer questions about the current frame or the selected track and save the
+answers as attributes.
 
 .. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Text-Query-Dialog.jpg
    :width: 80%
@@ -119,27 +171,33 @@ used to start an image search for similar objects; see `video and image search
 As Pipelines (Desktop and Web)
 ==============================
 
-The text query pipelines appear in the utilities category of the pipeline menu, as
-``text query sam3 tracking``, ``text query sam3 no tracking``, ``text query sam3
-gridded``, ``text query ollama vlm tracking`` and ``text query ollama vlm no tracking``.
-Choosing one prompts for the text query, then runs it on the whole dataset as a job. The
-SAM3 pipelines are listed once the add-on is installed, on the server for DIVE Web. What
-each one needs, and how to word the query for it, is in `Writing a Text Query`_ below.
-Additionally, the interactive segmentation service can be started with the SAM3
-configuration to enable point-click and text-based segmentation directly within the
-annotation view.
+Click **Run Pipeline** in the top bar of the annotation viewer and open the
+**Utilities** category. The text query pipelines are listed there as ``text query sam3
+tracking``, ``text query sam3 no tracking``, ``text query sam3 gridded``, ``text query
+ollama vlm tracking`` and ``text query ollama vlm no tracking``. Choosing one prompts
+for the text query, then runs it on the whole dataset as a job. The SAM3 pipelines are
+listed once the SAM3 add-on is installed, on the server for DIVE Web. What each one
+needs, and how to word the query for it, is in `Writing a Text Query`_ below.
+
+Two more SAM3 pipelines take a fixed list of animal classes instead of asking for a
+query: **Detectors** → ``sam3 animals`` and **Trackers** → ``sam3 animals``. The
+zero-shot detector is **Detectors** → ``huggingface zeroshot``, which looks for its
+fixed class list. Additionally, the interactive segmentation service can be started with
+the SAM3 configuration to enable point-click and text-based segmentation directly within
+the annotation view.
 
 Writing a Text Query
-=====================
+====================
 
-These are the pipelines that take a text query, on DIVE Desktop and DIVE Web alike. All
-of them are in the **Utilities** category of the **Run Pipeline** menu, and each asks
-for the text query when chosen:
+These are the pipelines that take a text query, on DIVE Desktop and DIVE Web alike. Each
+is found by clicking **Run Pipeline** in the top bar of the annotation viewer, opening
+the **Utilities** category and choosing it by the name below. Each asks for the text
+query when chosen, then runs on the whole dataset as a job:
 
 .. list-table::
    :header-rows: 1
 
-   * - Pipeline
+   * - In DIVE: **Run Pipeline** → **Utilities** →
      - What reads the query
      - Produces
      - Needs
@@ -164,8 +222,8 @@ for the text query when chosen:
      - Boxes, one frame at a time
      - Ollama with the model downloaded
 
-On DIVE Web, the SAM3 add-on must be installed on the server that runs the jobs, and
-the VLM pipelines need an Ollama server that it can reach.
+On DIVE Web, the SAM3 add-on must be installed on the server that runs the jobs, and the
+VLM pipelines need an Ollama server that it can reach.
 
 **SAM3 pipelines.** These match short names of things, not sentences:
 
@@ -187,8 +245,9 @@ the VLM pipelines need an Ollama server that it can reach.
   annotations, or query one name at a time.
 - ``text query sam3 tracking`` and ``text query sam3 no tracking`` replace the dataset's
   annotations with their results by default. Turn off **Replace existing annotations**
-  to keep both. **Max new objects** caps the new objects per frame at 50, and the threshold settings, where a pipeline
-  offers them, trade missed objects against false ones.
+  to keep both. **Max new objects** caps the new objects per frame at 50, and the
+  threshold settings, where a pipeline offers them, trade missed objects against false
+  ones.
 
 **VLM pipelines.** These send each frame to the model with the request *Locate every
 instance of "your query" in the image*, so the query is read as written:
@@ -202,31 +261,21 @@ instance of "your query" in the image*, so the query is read as written:
 - Boxes are read in the coordinate format of Qwen-VL models. Another model can return
   boxes in the wrong place, so keep to a Qwen-VL model such as the default
   ``qwen3-vl:8b``.
-- There is no confidence score or threshold, and there are no masks. See `Things to know`_ below.
+- There is no confidence score or threshold, and there are no masks. See
+  `Vision-Language Models`_ above.
 
-*************************************
-Command Line and Pipeline Reference
-*************************************
+**********************************
+Text Queries from the Command Line
+**********************************
 
-The sections below run the same text queries from a terminal, and describe each pipeline
-and its settings. The scripts in this folder, ``run_sam3_text_query`` and
+This section runs the same text queries from a terminal, and describes each pipeline
+file and its settings. The scripts in this folder, ``run_sam3_text_query`` and
 ``run_ollama_vlm_text_query``, run one of each on the images listed in
-``input_list.txt``.
+``input_list.txt``. After each pipeline file, the category and name it has in the DIVE
+**Run Pipeline** menu are given in parentheses.
 
-SAM3 Text Queries
-=================
-
-Text-prompted detection provides an alternative approach to rapid model generation that
-uses open-vocabulary text prompts instead of image or video exemplars. Rather than
-ingesting data into a search database and refining a search with feedback, you can
-simply describe the objects you are looking for using natural language (e.g., "fish",
-"sea turtle", "bird"). Text queries are currently performed using `Meta's SAM3
-model <https://github.com/facebookresearch/sam3>`__. The tracking pipelines use SAM3's own text prompts and video tracker, producing polygon
-masks and multi-frame tracks. The per-frame pipelines find boxes with Grounding DINO and
-outline them with SAM3.
-
-Running from the Command Line
------------------------------
+Running SAM3
+============
 
 First source your VIAME installation setup script, then run a pipeline with your desired
 text query. For example, to run the tracker on a list of images:
@@ -242,7 +291,7 @@ For video files, replace the input file list with the video path as appropriate 
 pipeline being used. The ``text_query`` parameter accepts a comma-separated list of
 object categories to detect (e.g., "fish, crab, starfish").
 
-Available Pipelines
+SAM3 Pipeline Files
 -------------------
 
 All of the pipelines below require the SAM3 add-on to be installed. They also require a
@@ -250,40 +299,44 @@ CUDA-capable GPU.
 
 **Detection and Tracking Pipelines**
 
-- **detector_sam3_animals.pipe** -- Per-frame open-vocabulary detector. Uses Grounding
-  DINO with SAM3 segmentation to detect objects matching a text query in each frame
-  independently. Produces per-frame detections with polygon masks. Suitable for image
-  sets or videos where frame-to-frame tracking is not needed.
-- **tracker_sam3_animals.pipe** -- Open-vocabulary tracker with memory-attention.
-  Detects objects matching a text query on the first frame (and periodically re-detects
-  thereafter), then propagates detections across subsequent frames using
-  memory-attention tracking. Produces multi-frame tracks with polygon masks.
+- **detector_sam3_animals.pipe** (DIVE: **Detectors** → ``sam3 animals``) -- Per-frame
+  open-vocabulary detector. Uses Grounding DINO with SAM3 segmentation to detect objects
+  matching a text query in each frame independently. Produces per-frame detections with
+  polygon masks. Suitable for image sets or videos where frame-to-frame tracking is not
+  needed.
+- **tracker_sam3_animals.pipe** (DIVE: **Trackers** → ``sam3 animals``) --
+  Open-vocabulary tracker with memory-attention. Detects objects matching a text query
+  on the first frame (and periodically re-detects thereafter), then propagates
+  detections across subsequent frames using memory-attention tracking. Produces
+  multi-frame tracks with polygon masks.
 
 **Text Query Utility Pipelines**
 
 These pipelines are designed to be used as utility steps applied to existing detections
 or launched from within the DIVE annotation interface.
 
-- **utility_text_query_sam3_tracking.pipe** -- Refines or creates tracks using a text
-  query with cross-frame tracking. Applies the memory-attention tracker to propagate
-  detections across frames.
-- **utility_text_query_sam3_no_tracking.pipe** -- Per-frame text query detection using
-  Grounding DINO and SAM3 segmentation. Each frame is processed independently with no
-  cross-frame tracking. Suitable for image sets or cases where frame-to-frame
-  correspondence is not needed.
-- **utility_text_query_sam3_gridded.pipe** -- Text query detection with windowed/gridded
-  processing for large images. Splits large images into overlapping chips to improve
-  detection of small objects that might be missed at full resolution. Each frame is
-  processed independently with no cross-frame tracking.
+- **utility_text_query_sam3_tracking.pipe** (DIVE: **Utilities** → ``text query sam3
+  tracking``) -- Refines or creates tracks using a text query with cross-frame tracking.
+  Applies the memory-attention tracker to propagate detections across frames.
+- **utility_text_query_sam3_no_tracking.pipe** (DIVE: **Utilities** → ``text query sam3
+  no tracking``) -- Per-frame text query detection using Grounding DINO and SAM3
+  segmentation. Each frame is processed independently with no cross-frame tracking.
+  Suitable for image sets or cases where frame-to-frame correspondence is not needed.
+- **utility_text_query_sam3_gridded.pipe** (DIVE: **Utilities** → ``text query sam3
+  gridded``) -- Text query detection with windowed/gridded processing for large images.
+  Splits large images into overlapping chips to improve detection of small objects that
+  might be missed at full resolution. Each frame is processed independently with no
+  cross-frame tracking.
 
 **Segmentation Utility Pipelines**
 
-- **utility_add_segmentations_sam3.pipe** -- Adds automatically generated segmentation
-  masks to existing detections. Replaces any existing masks with new masks. Uses
-  windowed processing for large images.
-- **utility_track_selections_sam3.pipe** -- Tracks user-selected detections forward in
-  time using the video tracker and generates segmentation masks for each tracked frame.
-  Useful for propagating a single annotation forward through a video sequence.
+- **utility_add_segmentations_sam3.pipe** (DIVE: **Utilities** → ``add segmentations
+  sam3``) -- Adds automatically generated segmentation masks to existing detections.
+  Replaces any existing masks with new masks. Uses windowed processing for large images.
+- **utility_track_selections_sam3.pipe** (DIVE: **Utilities** → ``track selections
+  sam3``) -- Tracks user-selected detections forward in time using the video tracker and
+  generates segmentation masks for each tracked frame. Useful for propagating a single
+  annotation forward through a video sequence.
 
 **Interactive Segmentation**
 
@@ -294,39 +347,16 @@ or launched from within the DIVE annotation interface.
 **Training**
 
 - **train_detector_sam3.conf** -- Configuration for fine-tuning on custom data using
-  detection-level annotations with polygon masks. See `scene
-  segmentation <https://viame.github.io/VIAME/sections/scene_segmentation.html>`__.
+  detection-level annotations with polygon masks. See `scene segmentation
+  <https://viame.github.io/VIAME/sections/scene_segmentation.html>`__.
 
-Vision-Language Model Queries
-=============================
+Running a Vision-Language Model
+===============================
 
-A vision-language model (VLM) is a general model that takes an image and a written
-request and answers in text. VIAME asks it to locate every instance of the query in each
-frame and converts the answer into boxes. A VLM understands longer and more specific
-descriptions than the other two methods, such as "fish partly hidden behind coral", but
-it is slower and returns boxes only.
-
-Setting up Ollama
------------------
-
-The model is served by `Ollama <https://ollama.com>`__, which runs on the same machine
-or another one on the network.
-
-1. Install Ollama and start it.
-2. Download a model that accepts images:
-
-.. code-block:: bash
-
-   ollama pull qwen3-vl:8b
-
-VIAME looks for the server at ``localhost:11434``. To use a server elsewhere, set the
-``OLLAMA_HOST`` environment variable, as for the Ollama command itself.
-
-Running
--------
-
-Two pipelines are provided. Both appear in the DIVE pipeline menu and prompt for the
-query, and both can be run from the command line:
+Two pipelines are provided, the same two that appear in DIVE under **Run Pipeline** →
+**Utilities** as ``text query ollama vlm tracking`` and ``text query ollama vlm no
+tracking``. With Ollama set up as described in `Setting up Ollama`_, run one from the
+command line with:
 
 .. code-block:: bash
 
@@ -340,10 +370,12 @@ query, and both can be run from the command line:
 
    * - Pipeline
      - Behaviour
-   * - ``utility_text_query_ollama_vlm_tracking.pipe``
+   * - ``utility_text_query_ollama_vlm_tracking.pipe`` (DIVE: **Utilities** → ``text
+       query ollama vlm tracking``)
      - Detects on every frame and links the detections into tracks with the default
        tracker
-   * - ``utility_text_query_ollama_vlm_no_tracking.pipe``
+   * - ``utility_text_query_ollama_vlm_no_tracking.pipe`` (DIVE: **Utilities** → ``text
+       query ollama vlm no tracking``)
      - Detects on every frame independently, adding to or replacing the annotations in
        ``detections.csv``
 
@@ -373,22 +405,12 @@ Settings
      - In the pipeline without tracking, replaces existing annotations rather than
        adding to them
 
-Things to know
---------------
+Running the Zero-Shot Detector
+==============================
 
-- A VLM gives no confidence, so every detection is reported with a score of 1. There is
-  no threshold to tune, and results should be reviewed before use.
-- Images are reduced so their longer side is at most 1280 pixels before being sent to
-  the model. Small objects in large images may be missed.
-- Every frame is a separate request to the model. Expect seconds per frame rather than
-  frames per second.
-
-Zero-Shot Detection
-===================
-
-``detector_huggingface_zeroshot.pipe`` runs the Grounding DINO detector, which finds
-objects matching a list of class names. It is the quickest of the three to try, as it
-needs no add-on and no separate server:
+``detector_huggingface_zeroshot.pipe`` (DIVE: **Detectors** → ``huggingface zeroshot``)
+runs the Grounding DINO detector. It is the quickest of the three to try, as it needs no
+add-on and no separate server:
 
 .. code-block:: bash
 
@@ -397,8 +419,8 @@ needs no add-on and no separate server:
 
 The class names are set in the pipeline file by the ``classes`` setting, which defaults
 to ``[foreground object]``. The model is named by ``model_id`` and is downloaded the
-first time the pipeline runs. See `object
-detection <https://viame.github.io/VIAME/sections/object_detection.html>`__.
+first time the pipeline runs. See `object detection
+<https://viame.github.io/VIAME/sections/object_detection.html>`__.
 
 
 .. dive-crosslink

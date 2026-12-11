@@ -96,7 +96,7 @@ Use this for a new class with few examples, or to find rare objects in a large a
 
 A text query finds objects from a description in words, such as "fish" or "sea turtle". It needs no annotations, no index and no trained model, so it is the quickest way to get a first set of annotations on new imagery. It is best seen as a faster start to the second workflow than as a way to produce a final model.
 
-Text queries need one of two installs: the SAM3 add-on, which needs a CUDA GPU, or a vision-language model (VLM) served locally by Ollama. They can be run in the DIVE UI or from the command line. The steps below are for the DIVE UI; for the command line, see [text query and VLM](https://viame.github.io/VIAME/sections/text_query_and_vlm.html#command-line-and-pipeline-reference).
+Text queries need one of two installs: the SAM3 add-on, which needs a CUDA GPU, or a vision-language model (VLM) served locally by Ollama. They can be run in the DIVE UI or from the command line. The steps below are for the DIVE UI; for the command line, see [text query and VLM](https://viame.github.io/VIAME/sections/text_query_and_vlm.html#text-queries-from-the-command-line).
 
 1. Load up imagery in annotator
 2. Run a text query, giving a description of the objects: the Text Query button in DIVE Desktop, or a text query pipeline from the Utilities category of the pipeline menu in DIVE Desktop or DIVE Web. The SAM3 add-on provides `text query sam3 tracking`, `text query sam3 no tracking` and `text query sam3 gridded`; a local VLM is used by `text query ollama vlm tracking` and `text query ollama vlm no tracking`

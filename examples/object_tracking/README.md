@@ -41,7 +41,7 @@ Both kinds of tracker can be run from DIVE, with no command line.
 ### Automatic Trackers
 
 1.  Open or import a video or image sequence in DIVE.
-2.  Click **Run Pipeline**, open the **Trackers** category and pick a tracker, such as `generic proposals`, or `default fish fusion` from the default fish add-on. Each runs a detector and links its detections into tracks.
+2.  Click **Run Pipeline**, open the **Trackers** category and pick a tracker, such as `generic proposals`, or `default fish fusion` from the default fish add-on, installed from the **Add-Ons** tab of DIVE Desktop or as described on the [VIAME Add-Ons wiki](https://github.com/VIAME/VIAME/wiki/Installing-Add-Ons). Each runs a detector and links its detections into tracks.
 3.  The tracker runs as a job; when it finishes, the tracks become the dataset's annotations.
 
 <p align="center">
@@ -51,7 +51,7 @@ Both kinds of tracker can be run from DIVE, with no command line.
 ### Following Objects You Select
 
 1.  Draw a box around each object to follow, on the first frame it appears.
-2.  Click **Run Pipeline**, open the **Utilities** category and run a `track selections` pipeline: `track selections default mask` (SiamMask), which is included in VIAME Desktop installs, or `track selections sam3` or `track selections sam2`, which need the SAM3 or SAM2 add-on. Install add-ons from the **Add-Ons** tab on DIVE Desktop.
+2.  Click **Run Pipeline**, open the **Utilities** category and run a `track selections` pipeline: `track selections default mask` (SiamMask), which is included in VIAME Desktop installs, or `track selections sam3` or `track selections sam2`, which need the SAM3 or SAM2 add-on. Install add-ons from the **Add-Ons** tab of DIVE Desktop, or as described on the [VIAME Add-Ons wiki](https://github.com/VIAME/VIAME/wiki/Installing-Add-Ons).
 3.  Each single-frame box is followed through the frames after it. Tracks that already span several frames are left as they are.
 
 Trackers can also be trained on your own track annotations from DIVE's **Training** tab; see the [object tracker training examples](https://github.com/VIAME/VIAME/blob/main/examples/object_tracker_training).
@@ -222,7 +222,7 @@ Key properties:
 - Fast -- suitable for interactive annotation workflows
 - Uses a confidence threshold to decide when to stop tracking (target lost)
 
-The SiamMask tracker pipeline is `utility_track_selections_default_mask.pipe`:
+The SiamMask tracker pipeline is `utility_track_selections_default_mask.pipe` (DIVE: **Utilities** → `track selections default mask`):
 
 ```
 process short_term_tracker
@@ -255,7 +255,7 @@ Key properties:
 - Supports configurable output types: polygon, mask, or both
 - Includes quality filtering and polygon simplification
 
-The SAM2 tracker pipeline is `utility_track_selections_sam2.pipe`:
+The SAM2 tracker pipeline is `utility_track_selections_sam2.pipe` (DIVE: **Utilities** → `track selections sam2`):
 
 ```
 process track_refiner
@@ -290,7 +290,7 @@ Key properties:
 - Can optionally detect and add new objects automatically (`add_new_objects`)
 - Supports memory-based training for temporal consistency
 
-The SAM3 tracker pipeline is `utility_track_selections_sam3.pipe`:
+The SAM3 tracker pipeline is `utility_track_selections_sam3.pipe` (DIVE: **Utilities** → `track selections sam3`):
 
 ```
 process track_refiner
@@ -348,13 +348,13 @@ There are a number of pieces of code used in the approach, including:
 ### Automatic Multi-Target Tracking
 
 `run_generic_tracker.sh` / `.bat`  
-Runs a generic object proposal detector followed by the default automatic multi-target tracker. Uses the `tracker_generic_proposals.pipe` pipeline.
+Runs a generic object proposal detector followed by the default automatic multi-target tracker. Uses the `tracker_generic_proposals.pipe` (DIVE: **Trackers** → `generic proposals`) pipeline.
 
 `run_bytetrack_tracker.sh`  
 Runs the ByteTrack automatic multi-target tracker with generic proposals. Demonstrates how to override tracker parameters from the command line.
 
 `run_fish_via_registration_only_tracker.sh`  
-Runs the homography-stabilized IOU tracker for moving camera scenarios. Uses `tracker_fish_via_registration_only.pipe`, which builds on `common_stabilized_iou_tracker.pipe` with feature-based image stabilization. Requires the default-fish add-on.
+Runs the homography-stabilized IOU tracker for moving camera scenarios. Uses `tracker_fish_via_registration_only.pipe` (DIVE: **Trackers** → `fish via registration only`), which builds on `common_stabilized_iou_tracker.pipe` with feature-based image stabilization. Requires the default-fish add-on.
 
 ### User-Initialized Tracking
 

@@ -164,7 +164,7 @@ Text queries need one of two installs: the SAM3 add-on, which needs a CUDA GPU, 
 vision-language model (VLM) served locally by Ollama. They can be run in the DIVE UI or
 from the command line. The steps below are for the DIVE UI; for the command line, see
 `text query and VLM
-<https://viame.github.io/VIAME/sections/text_query_and_vlm.html#command-line-and-pipeline-reference>`__.
+<https://viame.github.io/VIAME/sections/text_query_and_vlm.html#text-queries-from-the-command-line>`__.
 
 1. Load up imagery in annotator
 2. Run a text query, giving a description of the objects: the Text Query button in DIVE

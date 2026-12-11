@@ -45,7 +45,7 @@ A query starts from one of:
 - Image - choose an image file, and drag a box around one object or leave the whole image as the example
 - Video - choose a dataset or video file and a frame, and optionally drag a box on it
 - Annotation - in the annotation viewer, the Image Query panel of the context sidebar searches from the selected annotation or track
-- Text - type what to find, which is searched for with the SAM3 add-on; see [text query and VLM](https://viame.github.io/VIAME/sections/text_query_and_vlm.html)
+- Text - type what to find, which is searched for with the SAM3 add-on, installed from the **Add-Ons** tab of DIVE Desktop or as described on the [VIAME Add-Ons wiki](https://github.com/VIAME/VIAME/wiki/Installing-Add-Ons); see [text query and VLM](https://viame.github.io/VIAME/sections/text_query_and_vlm.html)
 
 Results come back as a grid of cropped images, ranked by similarity. Mark results correct or incorrect and press Refine to re-rank them, repeating until the results are as wanted.
 

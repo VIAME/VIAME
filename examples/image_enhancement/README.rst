@@ -61,7 +61,7 @@ RGB images. Run via::
 
   ./enhance.sh
 
-Uses the ``filter_enhance.pipe`` pipeline. Input images are listed in
+Uses the ``filter_enhance.pipe`` (DIVE: **Filters** → ``enhance``) pipeline. Input images are listed in
 ``input_list_rgb_images.txt``.
 
 **debayer_and_enhance** -- First debayers raw Bayer-pattern sensor images (e.g. from
@@ -69,7 +69,7 @@ an AUV camera), then applies the same enhancement pipeline. Run via::
 
   ./debayer_and_enhance.sh
 
-Uses the ``filter_debayer_and_enhance.pipe`` pipeline. Input images are listed in
+Uses the ``filter_debayer_and_enhance.pipe`` (DIVE: **Filters** → ``debayer and enhance``) pipeline. Input images are listed in
 ``input_list_raw_images.txt``.
 
 **normalize_16bit** -- Normalizes 16-bit or floating-point imagery (e.g. thermal
@@ -77,7 +77,7 @@ or scientific sensors) to standard 8-bit using percentile-based stretching. Run 
 
   ./normalize_16bit.sh
 
-Uses the ``filter_normalize_16bit.pipe`` pipeline. Input images are listed in
+Uses the ``filter_normalize_16bit.pipe`` (DIVE: **Filters** → ``normalize 16bit``) pipeline. Input images are listed in
 ``input_list_16bit_images.txt``.
 
 

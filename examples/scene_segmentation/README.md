@@ -16,10 +16,10 @@ The `utility_add_segmentations` pipelines take a file of box detections and add 
 
 | Pipeline | Method |
 |----|----|
-| `utility_add_segmentations_watershed.pipe` | OpenCV watershed, no model or GPU required |
-| `utility_add_segmentations_sam2.pipe` | SAM2, from the SAM2 add-on |
-| `utility_add_segmentations_sam3.pipe` | SAM3, from the SAM3 add-on |
-| `utility_add_segmentations_default.pipe` | Installed by the SAM2 add-on, runs the SAM2 pipeline |
+| `utility_add_segmentations_watershed.pipe` (DIVE: **Utilities** → `add segmentations watershed`) | OpenCV watershed, no model or GPU required |
+| `utility_add_segmentations_sam2.pipe` (DIVE: **Utilities** → `add segmentations sam2`) | SAM2, from the SAM2 add-on |
+| `utility_add_segmentations_sam3.pipe` (DIVE: **Utilities** → `add segmentations sam3`) | SAM3, from the SAM3 add-on |
+| `utility_add_segmentations_default.pipe` (DIVE: **Utilities** → `add segmentations default`) | Installed by the SAM2 add-on, runs the SAM2 pipeline |
 
 Masks can also be drawn interactively in DIVE by clicking on an object, or produced from a text prompt. See [interactive segmentation in DIVE](https://viame.github.io/VIAME/sections/interactive_annotation.html) and [text-prompted detection and tracking](https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html).
 
@@ -97,7 +97,7 @@ Several properties can be reported for the same image by running one classifier 
 
 ### Example: HabCam substrate classification
 
-The HabCam add-on includes a working example, `detector_habcam_substrate.pipe`. It runs 22 full-frame classifiers on each seafloor image and merges their output into one `computed_detections.csv`. Each classifier answers one question about the background, including:
+The HabCam add-on includes a working example, `detector_habcam_substrate.pipe` (DIVE: **Detectors** → `habcam substrate`). It runs 22 full-frame classifiers on each seafloor image and merges their output into one `computed_detections.csv`. Each classifier answers one question about the background, including:
 
 - Sediment: gravel levels, shell levels, whole shells, boulders, sand waves
 - Beds: scallop, mussel, clam, sand dollar and sea star beds

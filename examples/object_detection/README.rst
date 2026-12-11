@@ -31,8 +31,9 @@ for details on training custom models.
 Detection pipelines can be run from the command line using the ``viame`` tool, or from
 one of the user interfaces within VIAME (e.g. DIVE, VIEW, SEAL). In the **DIVE**
 interface, pipelines are organized into menu groups based on the first word of the
-pipeline file name. Detection pipelines appear under the **Detector** menu (e.g.
-Detector -> Generic Proposals for ``detector_generic_proposals.pipe``). In the **VIEW**
+pipeline file name. Detection pipelines appear in the **Detectors** category of the
+**Run Pipeline** menu (e.g. **Detectors** → ``generic proposals`` for
+``detector_generic_proposals.pipe``). In the **VIEW**
 interface, all pipelines are available in the pipelines dropdown.
 
 VIAME detectors fall into three broad categories:
@@ -69,8 +70,8 @@ The quickest way to run a detector is from DIVE, with no command line:
 2. Click **Run Pipeline** in the top bar and open the **Detectors** category.
 3. Pick a detector. Names come from the pipeline file names, so
    ``detector_generic_proposals.pipe`` is listed as ``generic proposals``. Detectors
-   from installed add-ons, such as the default fish detectors, appear once the add-on is
-   installed (from the **Add-Ons** tab on DIVE Desktop), and models you train yourself
+   from installed add-ons, such as the default fish detectors, appear once the add-on is installed, either from the **Add-Ons** tab of DIVE Desktop or as
+   described on the `VIAME Add-Ons wiki <https://github.com/VIAME/VIAME/wiki/Installing-Add-Ons>`__, and models you train yourself
    are under **Trained**.
 4. The detector runs as a job, which you can follow on the **Jobs** tab. When it
    finishes, its detections become the dataset's annotations, ready to review, correct
