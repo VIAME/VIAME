@@ -47,6 +47,14 @@ commit for the submodule pointer. Against OpenCV 5.0: projection within
 more accurate under noise and outliers. `_prediction/streams.py` still
 imports cv2 for live streams.
 
+Followed on December 11 by main's next six commits (to `4df39d90b`): DIVE
+at `fe137c7c`, the v0.23.7 download links, the interactive service keeping
+library prints off its JSON stream, `align_cameras` warning on the removed
+prefilter keys and reporting unreadable frames (lite's read raises main's
+`UnreadableImageError`), and CPU builds that neither copy nor ship CUDA --
+`verify_no_cuda_in_install` gates lite's cpack `create_install_package`.
+Main's `fix_libsvm_symlink` call is not taken; lite has no such function.
+
 ## November 19 merge verification
 
 The local CUDA 12.6 build at `87bd9cbd98fb` uses the existing Python 3.10

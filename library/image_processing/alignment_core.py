@@ -97,6 +97,10 @@ def _resolve_device(device: Optional[str]) -> str:
     return device
 
 
+class UnreadableImageError(ValueError):
+    pass
+
+
 def _load_gray_norm(
     path: str,
     lower_percentile: float = DEFAULT_OPTIONS["lower_percentile"],
@@ -113,7 +117,7 @@ def _load_gray_norm(
     try:
         img = imageops.read_unchanged(path)
     except OSError as exc:
-        raise ValueError(f"Could not read image: {path}") from exc
+        raise UnreadableImageError(f"Could not read image: {path}") from exc
     h, w = img.shape[:2]
     if img.ndim == 3:
         # Colour inputs are standard 8-bit imagery, RGB as everything here is

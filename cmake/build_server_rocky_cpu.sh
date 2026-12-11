@@ -42,8 +42,10 @@ setup_build_environment $VIAME_INSTALL_DIR "" "3.10"
 # Configure VIAME from its preset in CMakePresets.json
 cmake -S .. -B . --preset linux-cpu
 
-# Build VIAME and setup libraries, pipe output to file
-run_build_and_setup_libraries > build_log.txt 2>&1
+# Build VIAME and setup libraries, pipe output to file. "none" keeps the
+# CUDA and CUDNN runtime out of the package: the build image may carry a CUDA
+# toolkit, and copying it added ~2.8 GB of unused libraries to the CPU tarball.
+run_build_and_setup_libraries none > build_log.txt 2>&1
 
 # Verify build success and create tarball
 if verify_build_success build_log.txt; then
@@ -54,6 +56,11 @@ if verify_build_success build_log.txt; then
     TESTS_PASSED=false
   else
     TESTS_PASSED=true
+  fi
+
+  # A CPU build must not ship or link CUDA: mark the tarball broken if it does
+  if ! verify_no_cuda_in_install "$VIAME_INSTALL_DIR"; then
+    TESTS_PASSED=false
   fi
 
   create_install_package "CPU-$VIAME_VERSION" "Linux-64Bit"
