@@ -76,18 +76,6 @@ VIAME includes trainers for three categories of tracking algorithms:
 2.  **Re-ID model trainers** -- train appearance-matching neural networks for identifying objects across frames
 3.  **Deep learning tracker trainers** -- train full tracking networks (SRNN, SiamMask)
 
-| Tracker | Min Data | GPU Req. | Training | Best For |
-|----|----|----|----|----|
-| ByteTrack | 10+ | No | Param. est. | Simple motion, sparse scenes |
-| OC-SORT | 10+ | No | Param. est. | Direction changes, moderate motion |
-| DeepSORT | 50+ | Yes | Re-ID model | Dense scenes, occlusion recovery |
-| BoT-SORT | 50+ | Yes | Re-ID model | Moving cameras, fast motion |
-| SRNN | 100+ | Yes | Full network | Complex scenarios, many interacting objects |
-| SiamMask | 50+ | Yes | Full network | User-initialized visual tracking |
-| Default | 1+ | No | Auto-selects | Unsure which tracker to use |
-
-The "Min Data" column indicates the recommended minimum number of annotated tracks.
-
 ### ByteTrack
 
 ByteTrack training estimates optimal Kalman filter parameters from groundtruth tracks. No neural network is trained -- instead, the trainer analyzes motion statistics to estimate position uncertainty weights, velocity uncertainty weights, detection thresholds, and the track buffer size.
@@ -95,7 +83,6 @@ ByteTrack training estimates optimal Kalman filter parameters from groundtruth t
 - **No GPU required** -- pure statistical parameter estimation
 - Estimates: position/velocity uncertainty, detection thresholds, track buffer
 - Outputs `bytetrack_params.json` with tuned parameters
-- Best for simple motion scenarios with sparse scenes and continuous tracks
 
 Training:
 
@@ -141,7 +128,6 @@ DeepSORT training involves training a Re-ID (re-identification) neural network t
 - Requires larger objects for good crop features (min ~2048 pixel area)
 - Crop size: 128x64 (HxW), embedding dimension: 512
 - Default: 50 epochs, batch size 32, learning rate 0.0003
-- Best for dense scenes where appearance distinguishes objects
 
 Training:
 
@@ -156,7 +142,6 @@ BoT-SORT combines Re-ID model training (like DeepSORT) with camera motion compen
 - **GPU required** -- trains a Re-ID backbone
 - Camera motion compensation for moving cameras (ROVs, drones, handheld)
 - EMA-based feature aggregation for temporal smoothness
-- Best for fast motion scenarios with camera shake
 
 Training:
 
@@ -178,7 +163,6 @@ This is the most data-intensive tracker trainer, requiring 100+ annotated tracks
 
 - **GPU required** -- multi-stage deep learning pipeline
 - Needs substantial data (100+ annotated tracks recommended)
-- Best for complex scenarios with many concurrent, interacting objects
 - Training timeout: 1 week default
 
 Training:
@@ -226,22 +210,6 @@ viame train -i training_data -c train_tracker_default.conf --threshold 0.0
 ```
 
 The measurements and the chosen regime are written to `tracking_data_statistics.json`.
-
-## Choosing a Tracker
-
-When deciding which tracker to train, consider your data characteristics:
-
-**Few tracks, simple motion (10--50 tracks):** Use **ByteTrack** or **OC-SORT**. Both are parameter-estimation only (no GPU needed) and work well with limited data. Choose OC-SORT if objects frequently change direction.
-
-**Dense scenes with occlusion (50+ tracks):** Use **DeepSORT** -- its learned Re-ID features allow recovery after occlusion by matching object appearance. Requires objects large enough for meaningful appearance crops (~2048+ pixel area).
-
-**Moving camera (drones, ROVs, handheld):** Use **BoT-SORT** -- its camera motion compensation handles the global image motion that confuses purely motion-based trackers.
-
-**Complex scenarios with many interacting objects (100+ tracks):** Use **SRNN** -- its combined appearance, interaction, and motion LSTMs model complex multi-object dynamics. Requires the most training data but handles the hardest scenarios.
-
-**User-initialized tracking (annotation assist):** Use **SiamMask** training to fine-tune the visual tracker for your specific domain.
-
-**Unsure what to use:** Run the **default** trainer -- it trains ByteTrack, or BoT-SORT with camera motion compensation when the groundtruth shows a moving camera.
 
 ## Command Line Example Scripts
 

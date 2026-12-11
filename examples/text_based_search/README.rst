@@ -123,10 +123,86 @@ The text query pipelines appear in the utilities category of the pipeline menu, 
 ``text query sam3 tracking``, ``text query sam3 no tracking``, ``text query sam3
 gridded``, ``text query ollama vlm tracking`` and ``text query ollama vlm no tracking``.
 Choosing one prompts for the text query, then runs it on the whole dataset as a job. The
-SAM3 pipelines are listed once the add-on is installed, on the server for DIVE Web.
+SAM3 pipelines are listed once the add-on is installed, on the server for DIVE Web. What
+each one needs, and how to word the query for it, is in `Writing a Text Query`_ below.
 Additionally, the interactive segmentation service can be started with the SAM3
 configuration to enable point-click and text-based segmentation directly within the
 annotation view.
+
+Writing a Text Query
+=====================
+
+These are the pipelines that take a text query, on DIVE Desktop and DIVE Web alike. All
+of them are in the **Utilities** category of the **Run Pipeline** menu, and each asks
+for the text query when chosen:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Pipeline
+     - What reads the query
+     - Produces
+     - Needs
+   * - ``text query sam3 tracking``
+     - SAM3's own text prompt, then SAM3's video tracker
+     - Masks and tracks
+     - SAM3 add-on, CUDA GPU
+   * - ``text query sam3 no tracking``
+     - Grounding DINO finds boxes on each frame, SAM3 outlines them
+     - Masks, one frame at a time
+     - SAM3 add-on, CUDA GPU
+   * - ``text query sam3 gridded``
+     - As above, on overlapping tiles of each frame, for small objects in large images
+     - Masks, one frame at a time
+     - SAM3 add-on, CUDA GPU
+   * - ``text query ollama vlm tracking``
+     - A vision-language model, Qwen3-VL 8B by default
+     - Boxes, linked into tracks by the default tracker
+     - Ollama with the model downloaded
+   * - ``text query ollama vlm no tracking``
+     - The same vision-language model
+     - Boxes, one frame at a time
+     - Ollama with the model downloaded
+
+On DIVE Web, the SAM3 add-on must be installed on the server that runs the jobs, and
+the VLM pipelines need an Ollama server that it can reach.
+
+**SAM3 pipelines.** These match short names of things, not sentences:
+
+- Write each kind of object as a noun or short noun phrase, such as ``fish``, ``sea
+  turtle`` or ``red crab``. Spaces within a name are fine, and a describing word or two
+  can narrow it down.
+- Leave out verbs, counts, positions and negatives, such as ``fish swimming left``,
+  ``two crabs`` or ``fish not near the rock``. They are not understood as instructions,
+  and usually make results worse rather than better.
+- Separate several kinds of object with commas: ``fish, crab, starfish``. Each becomes
+  its own class. ``text query sam3 tracking`` searches for each name in a separate pass,
+  so every extra name adds time.
+- ``text query sam3 tracking`` labels each object with the name that found it, as typed.
+  The other two label it with the words of the query that Grounding DINO matched, which
+  can be part of a name, such as ``turtle`` for ``sea turtle``.
+- When the dataset already has annotations, ``text query sam3 tracking`` uses them as
+  starting points and treats the whole query as one name, labelling new objects with the
+  first name in the list. To get one class per name, run a list on a dataset without
+  annotations, or query one name at a time.
+- ``text query sam3 tracking`` and ``text query sam3 no tracking`` replace the dataset's
+  annotations with their results by default. Turn off **Replace existing annotations**
+  to keep both. **Max new objects** caps the new objects per frame at 50, and the threshold settings, where a pipeline
+  offers them, trade missed objects against false ones.
+
+**VLM pipelines.** These send each frame to the model with the request *Locate every
+instance of "your query" in the image*, so the query is read as written:
+
+- A longer description can be given, with appearance, behaviour or surroundings, such as
+  ``fish partly hidden behind coral`` or ``crab on the sand``. The model's reading of it
+  is not guaranteed and is worth checking on a few frames first.
+- Commas are not treated specially. To find several kinds at once, say so in the
+  description, such as ``fish or crabs``. The model gives each box its own short label,
+  falling back to the query when it gives none.
+- Boxes are read in the coordinate format of Qwen-VL models. Another model can return
+  boxes in the wrong place, so keep to a Qwen-VL model such as the default
+  ``qwen3-vl:8b``.
+- There is no confidence score or threshold, and there are no masks. See `Things to know`_ below.
 
 *************************************
 Command Line and Pipeline Reference
@@ -145,8 +221,9 @@ uses open-vocabulary text prompts instead of image or video exemplars. Rather th
 ingesting data into a search database and refining a search with feedback, you can
 simply describe the objects you are looking for using natural language (e.g., "fish",
 "sea turtle", "bird"). Text queries are currently performed using `Meta's SAM3
-model <https://github.com/facebookresearch/sam3>`__. The model combines Grounding DINO for text-prompted detection with a SAM-based segmentation
-and tracking architecture, producing polygon masks and multi-frame tracks.
+model <https://github.com/facebookresearch/sam3>`__. The tracking pipelines use SAM3's own text prompts and video tracker, producing polygon
+masks and multi-frame tracks. The per-frame pipelines find boxes with Grounding DINO and
+outline them with SAM3.
 
 Running from the Command Line
 -----------------------------
