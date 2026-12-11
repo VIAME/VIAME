@@ -42,6 +42,17 @@ if( VIAME_ENABLE_PYTHON )
     WORKING_DIRECTORY "${VIAME_INSTALL_DIR}"
   )
 
+  # Runs the patched DEIMv2 training loop against a scripted validation mAP;
+  # needs no DEIMv2 install, model or GPU, so it is not behind the option.
+  viame_add_pytest_test(
+    NAME viame_plugins:pytorch:deimv2_early_stopping
+    TARGET "${CMAKE_CURRENT_SOURCE_DIR}/test_deimv2_early_stopping.py"
+    LABELS UNIT PYTORCH
+    TIMEOUT 120
+    SOURCE_SETUP
+    WORKING_DIRECTORY "${VIAME_INSTALL_DIR}"
+  )
+
   viame_add_pytest_test(
     NAME viame_plugins:pytorch:rfdetr_multipolygon
     TARGET "${CMAKE_CURRENT_SOURCE_DIR}/test_rfdetr_multipolygon.py"

@@ -63,6 +63,21 @@ class DEIMv2TrainerConfig(scfg.DataConfig):
         'learning rate, restarted from the best checkpoint so far.'))
     aug_start_epoch = scfg.Value(4, help=(
         'Epoch at which mosaic, mixup and copy-blend switch on.'))
+
+    # Early stopping
+    early_stopping = scfg.Value(False, help=(
+        'Shorten a run whose validation mAP has stopped improving. An '
+        'augmented-stage plateau skips ahead to the no-augmentation stage, '
+        'which restarts from the best checkpoint as the full schedule does; '
+        'a plateau there ends the run. The best checkpoint is exported.'))
+    early_stopping_aug_patience = scfg.Value(4, help=(
+        'Augmented epochs without a gain, counted from aug_start_epoch, '
+        'before skipping to the no-augmentation stage. 0 never skips.'))
+    early_stopping_no_aug_patience = scfg.Value(2, help=(
+        'No-augmentation epochs without a gain before the run ends. 0 runs '
+        'the stage out.'))
+    early_stopping_min_delta = scfg.Value(0.001, help=(
+        'Smallest gain in validation mAP (0 to 1) that counts as an improvement'))
     batch_size = scfg.Value(16, help=(
         'Total frames per step over all GPUs; must divide by gpu_count.'))
     val_batch_size = scfg.Value(16, help='Total validation frames per step')
@@ -286,6 +301,10 @@ class DEIMv2Trainer(TrainDetector):
             "max_epochs": int(self._max_epochs),
             "no_aug_epochs": int(self._no_aug_epochs),
             "aug_start_epoch": int(self._aug_start_epoch),
+            "early_stopping": parse_bool(self._early_stopping),
+            "early_stopping_aug_patience": int(self._early_stopping_aug_patience),
+            "early_stopping_no_aug_patience": int(self._early_stopping_no_aug_patience),
+            "early_stopping_min_delta": float(self._early_stopping_min_delta),
             "batch_size": batch_size,
             "val_batch_size": val_batch_size,
             "learning_rate": str(self._learning_rate).strip(),

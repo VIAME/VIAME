@@ -166,6 +166,15 @@ def build_config(params):
         },
         "DEIMCriterion": {"matcher": {
             "matcher_change_epoch": max(int(0.9 * aug_epochs), 1)}},
+        # Read by VIAME's patched DetSolver.fit (packages/patches/deimv2).
+        # Counting starts with mosaic and mixup, whose arrival dips mAP.
+        "early_stopping": {
+            "enabled": bool(params.get("early_stopping", False)),
+            "aug_patience": int(params.get("early_stopping_aug_patience", 0)),
+            "no_aug_patience": int(params.get("early_stopping_no_aug_patience", 0)),
+            "min_delta": float(params.get("early_stopping_min_delta", 0.0)),
+            "ignore_before": start_epoch,
+        },
     }
 
     # Learning rates: the variant's parameter groups, with its own values
