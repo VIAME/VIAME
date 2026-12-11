@@ -14,6 +14,13 @@ A text query finds objects from a description in words, such as "fish" or "sea t
 
 Results from any of them can be corrected in DIVE and used to train a standard detector, which will then run faster than the text query that produced them. See [detector training](https://viame.github.io/VIAME/sections/object_detector_training.html).
 
+**Where this can be done:**
+
+- **DIVE Desktop:** the Text Query button in the annotation viewer, text search on the Query page, and the text query pipelines, described below.
+- **VIAME Web** (DIVE in a web browser): the text query pipelines from the **Run Pipeline** menu.
+- **Command line:** run a text query pipeline with `viame run`, or one of the scripts in this folder.
+- **Programming APIs:** run a text query pipeline from Python through the [Python interface](https://viame.github.io/VIAME/sections/python_interface.html).
+
 ### Choosing a Method
 
 | When | Use |
@@ -23,7 +30,7 @@ Results from any of them can be corrected in DIVE and used to train a standard d
 | The target needs a longer description to tell it apart | VLM |
 | No add-on is installed | Zero-shot detector |
 
-## Text Queries in DIVE
+## Text Queries in the DIVE UI
 
 DIVE is the easiest way to run a text query. DIVE Desktop has a Text Query button and panel in the annotation viewer, and text search on its Query page. DIVE Desktop and DIVE Web can both run the text query pipelines from the pipeline menu. The [DIVE query](https://viame.github.io/VIAME/sections/dive/Query.html#text-queries) page describes each of these in full.
 

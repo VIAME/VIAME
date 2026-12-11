@@ -2,7 +2,13 @@
 
 This document corresponds to the [Image Enhancement](https://github.com/VIAME/VIAME/blob/main/examples/image_enhancement) example folder within a VIAME desktop installation. This directory stores assorted scripts for debayering, color correction, illumination normalization, and general image contrast enhancement.
 
-## Enhancing Imagery in DIVE
+**Where this can be done:**
+
+- **DIVE Desktop** and **VIAME Web** (DIVE in a web browser): run the filter pipelines from the **Run Pipeline** menu, as described next.
+- **Command line:** run a filter pipeline with `viame run`, or one of the scripts in this folder.
+- **Programming APIs:** run a filter pipeline from Python through the [Python interface](https://viame.github.io/VIAME/sections/python_interface.html).
+
+## Enhancing Imagery in the DIVE UI
 
 <p align="center">
 <a href="../../docs/manual/_static/images/DIVE-Run-Pipeline-Filters.jpg"><img src="../../docs/manual/_static/images/DIVE-Run-Pipeline-Filters.jpg" alt="The Run Pipeline menu in DIVE with the Filters category open" width="70%"></a>

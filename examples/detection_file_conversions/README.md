@@ -2,7 +2,12 @@
 
 This document corresponds to the [detection file conversions](https://github.com/VIAME/VIAME/tree/main/examples/detection_file_conversions) example folder within a VIAME desktop installation. This folder shows how to convert between textual formats representing object detections, tracks, results, etc. The formats themselves are described in [detection file formats](https://viame.github.io/VIAME/sections/detection_file_formats.html).
 
-## Converting Files in DIVE
+**Where this can be done:**
+
+- **DIVE Desktop** and **VIAME Web** (DIVE in a web browser): convert between VIAME CSV, COCO and DIVE JSON by importing and exporting, as described next.
+- **Command line:** `viame convert`, which handles every registered format and whole folders at once.
+
+## Converting Files in the DIVE UI
 
 <p align="center">
 <a href="../../docs/manual/_static/images/DIVE-Import-Menu.jpg"><img src="../../docs/manual/_static/images/DIVE-Import-Menu.jpg" alt="The Import menu in the DIVE viewer" width="48%"></a> <a href="../../docs/manual/_static/images/DIVE-Export-Menu.jpg"><img src="../../docs/manual/_static/images/DIVE-Export-Menu.jpg" alt="The Export menu in the DIVE viewer" width="48%"></a>

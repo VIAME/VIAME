@@ -9,9 +9,18 @@ correction, illumination normalization, and general image contrast enhancement.
 
 .. _Image Enhancement: https://github.com/VIAME/VIAME/blob/main/examples/image_enhancement
 
-****************************
-Enhancing Imagery in DIVE
-****************************
+**Where this can be done:**
+
+- **DIVE Desktop** and **VIAME Web** (DIVE in a web browser): run the filter pipelines from
+  the **Run Pipeline** menu, as described next.
+- **Command line:** run a filter pipeline with ``viame run``, or one of the scripts in
+  this folder.
+- **Programming APIs:** run a filter pipeline from Python through the `Python interface
+  <https://viame.github.io/VIAME/sections/python_interface.html>`__.
+
+********************************
+Enhancing Imagery in the DIVE UI
+********************************
 
 .. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Run-Pipeline-Filters.jpg
    :width: 70%

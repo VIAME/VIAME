@@ -8,7 +8,12 @@ Frame classification is useful for computing properties such as whether or not a
 
 Two methods are provided, training SVM models which is useful for cases with less training data, and deep (ResNet50) models for standard deep learning classification when lots of training samples are provided. The third option for generating full frame classifiers is using the search and rapid model generation to perform it during video search. When there are lots of full frame labels, the deep learning method generally yields the best performance.
 
-## Training a Frame Classifier in DIVE
+**Where this can be done:**
+
+- **DIVE Desktop** and **VIAME Web** (DIVE in a web browser): label frames with the utility pipelines, then train and run the classifier, as described next.
+- **Command line:** `viame train` and `viame run`, or the scripts in this folder.
+
+## Training a Frame Classifier in the DIVE UI
 
 <p align="center">
 <a href="../../docs/manual/_static/images/DIVE-Run-Pipeline-Utilities.jpg"><img src="../../docs/manual/_static/images/DIVE-Run-Pipeline-Utilities.jpg" alt="The DIVE Run Pipeline menu with the Utilities category open" width="70%"></a>

@@ -18,7 +18,13 @@ VIAME detectors fall into three broad categories:
 2.  **Classical ML detectors** -- SVM classifiers applied over proposal regions or features
 3.  **Motion / heuristic detectors** -- detect objects via motion, shape, or other cues (no training)
 
-## Detecting Objects in DIVE
+**Where this can be done:**
+
+- **DIVE Desktop** and **VIAME Web** (DIVE in a web browser): run any detector from the **Run Pipeline** menu, as described next.
+- **Command line:** run a detection pipeline with `viame run`, or one of the scripts in this folder.
+- **Programming APIs:** run a detection pipeline from Python through the [Python interface](https://viame.github.io/VIAME/sections/python_interface.html), or call a detector directly from C++ or Python as shown in [using algorithms in code](https://viame.github.io/VIAME/sections/using_algorithms_in_code.html).
+
+## Detecting Objects in the DIVE UI
 
 <p align="center">
 <a href="../../docs/manual/_static/images/DIVE-Run-Pipeline-Detector.jpg"><img src="../../docs/manual/_static/images/DIVE-Run-Pipeline-Detector.jpg" alt="The DIVE Run Pipeline menu with the Detectors category open" width="70%"></a>
@@ -37,19 +43,11 @@ Pipelines with a gear icon have settings you can change before running. The tabl
 
 | Scenario | Recommended Approach |
 |----|----|
-| No training data available | HuggingFace zero-shot, MaskCut, or GMM motion |
+| No training data available | [Video search](https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html) or [text queries](https://viame.github.io/VIAME/sections/text_query_and_vlm.html) first, to build initial annotations |
 | Very small dataset (50--200) | SVM classifier or adaptive trainer |
-| Medium dataset (200--500) | MIT-YOLO v9 or Darknet YOLO |
-| Large dataset (500+) | Netharn CFRNN (default) or RF-DETR |
-| Dense scenes with occlusion | RF-DETR or Netharn CFRNN Grid |
-| Small objects in large images | Netharn CFRNN Grid (tiling mode) |
-| Large or tall objects | LitDet Faster R-CNN |
-| Real-time inference needed | MIT-YOLO v9, LitDet SSD, or Darknet YOLO |
-| Instance segmentation needed | Netharn Mask R-CNN |
-| Detect unknown/novel species | ReMax DINO or ReMax ConvNeXt |
-| CPU only (no GPU) | SVM, GMM motion, or classical CV detectors |
-| Moving objects, static camera | GMM motion detector |
-| Unsure what to use | Adaptive trainer (auto-selects best) |
+| Medium dataset (200--500) | MIT-YOLO v9 |
+| Large dataset (500+) | RF-DETR |
+| Unsure what to use | The default training configuration, `train_detector_default`, which picks a detector to suit the data |
 
 ## Deep Learning Detectors
 
@@ -57,7 +55,7 @@ Deep learning detectors are the most common choice for production use. They lear
 
 ### Netharn Cascade Faster R-CNN (CFRNN)
 
-The Netharn CFRNN detector is the current default deep learning detector in VIAME. It uses a Cascade Faster R-CNN architecture with a ResNeXt-101 backbone, providing strong accuracy across a wide range of object types and sizes. It is the most commonly used detector in production VIAME deployments including fish detection, scallop detection, and marine mammal surveys.
+The Netharn CFRNN detector uses a Cascade Faster R-CNN architecture with a ResNeXt-101 backbone, providing strong accuracy across a wide range of object types and sizes. It is the most commonly used detector in production VIAME deployments including fish detection, scallop detection, and marine mammal surveys.
 
 Key properties:
 

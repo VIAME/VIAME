@@ -12,10 +12,18 @@ In short: you show the system one example of what you are looking for, it return
 similar objects in your data, and you mark which results are right. A few rounds of marking give
 a simple model that can find the same kind of object in new data.
 
-Search can be run three ways, covered in this order below: from the Query page of DIVE, which is
-the recommended route; from the command line, for advanced use; and from the older standalone
-SEARCH interface, which is deprecated. To find objects from a description in words instead, with no index or
-example image needed, see `text query and VLM`_.
+To find objects from a description in words instead, with no index or example image
+needed, see `text query and VLM`_.
+
+**Where this can be done:**
+
+- **DIVE Desktop:** the Query page indexes, searches, refines, and saves models and
+  annotations. This is the recommended route, described below.
+- **VIAME Web** (DIVE in a web browser): the Query tab searches and refines; saving models
+  and annotations currently needs DIVE Desktop or the command line.
+- **Command line:** ``viame index`` and the scripts in this folder, for large archives,
+  machines without a display and scripted workflows.
+- The older standalone SEARCH interface is deprecated.
 
 .. _video and image search: https://github.com/VIAME/VIAME/tree/main/examples/video_and_image_search
 .. _text query and VLM: https://viame.github.io/VIAME/sections/text_query_and_vlm.html
@@ -37,8 +45,8 @@ re-ranks the results with it. Saving that model out is rapid model generation: t
 for a new object category, or an attribute of an existing one, and can be run in detection
 pipelines or used to start later searches.
 
-Searching in DIVE
-=================
+Searching in the DIVE UI
+========================
 
 The Query page of DIVE Desktop searches many datasets at once, from an image, a frame of a
 video, an existing annotation or a text description. It needs no scripts or project folder. The
@@ -96,7 +104,7 @@ On the Web
 
 The web version has a Query tab for image and video frame queries with refinement, described in
 `DIVE query <https://viame.github.io/VIAME/sections/dive/Query.html#search-on-the-web>`__.
-Saving models and saving results as annotations are in the desktop version only. Text queries
+Saving models and saving results as annotations currently need DIVE Desktop or the command line. Text queries
 run on the web as pipelines; see `text query and VLM`_.
 
 Searching from the Command Line

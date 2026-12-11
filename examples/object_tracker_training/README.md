@@ -6,7 +6,12 @@ This document corresponds to the [object tracker training](https://github.com/VI
 
 For details on the available tracking algorithms themselves, see the [object tracking examples](https://github.com/VIAME/VIAME/blob/main/examples/object_tracking). For training the upstream detection models used by multi-target trackers, see the [object detector training examples](https://github.com/VIAME/VIAME/blob/main/examples/object_detector_training).
 
-## Training a Tracker in DIVE
+**Where this can be done:**
+
+- **DIVE Desktop** and **VIAME Web** (DIVE in a web browser): train on annotated tracks from the training page or dialog, as described next.
+- **Command line:** `viame train`, or one of the scripts in this folder.
+
+## Training a Tracker in the DIVE UI
 
 <p align="center">
 <a href="../../docs/manual/_static/images/DIVE-Training-Page.jpg"><img src="../../docs/manual/_static/images/DIVE-Training-Page.jpg" alt="The DIVE Desktop training page" width="70%"></a>

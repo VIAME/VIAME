@@ -41,9 +41,18 @@ upstream detector can also be trained -- see the `object detector training examp
 .. _object detector training examples: https://github.com/VIAME/VIAME/blob/main/examples/object_detector_training
 
 
-**************************
-Tracking Objects in DIVE
-**************************
+**Where this can be done:**
+
+- **DIVE Desktop** and **VIAME Web** (DIVE in a web browser): run automatic trackers, or
+  follow objects you select, from the **Run Pipeline** menu, as described next.
+- **Command line:** run a tracking pipeline with ``viame run``, or one of the scripts in
+  this folder.
+- **Programming APIs:** run a tracking pipeline from Python through the `Python interface
+  <https://viame.github.io/VIAME/sections/python_interface.html>`__.
+
+*******************************
+Tracking Objects in the DIVE UI
+*******************************
 
 .. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Run-Pipeline-Tracker.jpg
    :width: 70%

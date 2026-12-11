@@ -4,7 +4,12 @@
 
 This document corresponds to the [scoring and evaluation](https://github.com/VIAME/VIAME/blob/main/examples/scoring_and_evaluation) example folder within a VIAME desktop installation. Contained in this folder are a few options for scoring either detections, frame-level classifications, or object tracks.
 
-## Scoring in DIVE
+**Where this can be done:**
+
+- **DIVE Desktop** and **VIAME Web** (DIVE in a web browser): score annotations already in DIVE on the **Scoring** page, as described next.
+- **Command line:** `viame score`, or the scripts in this folder.
+
+## Scoring in the DIVE UI
 
 <p align="center">
 <a href="../../docs/manual/_static/images/DIVE-Scoring-Page.jpg"><img src="../../docs/manual/_static/images/DIVE-Scoring-Page.jpg" alt="The DIVE Desktop Scoring page with one sequence to score" width="80%"></a>

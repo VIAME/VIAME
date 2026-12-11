@@ -8,7 +8,13 @@ Stereo measurement triangulates 3D positions from the two views and computes rea
 
 When only one camera is available, see [monocular measurement](https://viame.github.io/VIAME/sections/monocular_measurement.html), which measures from the camera's height above the scene instead.
 
-## Measuring in DIVE
+**Where this can be done:**
+
+- **DIVE Desktop** and **VIAME Web** (DIVE in a web browser): import stereo data and run the measurement pipelines, as described next. Interactive measurement while annotating is on DIVE Desktop only.
+- **Command line:** run a measurement or calibration pipeline with `viame run`, or one of the scripts in this folder.
+- **Programming APIs:** run a measurement pipeline from Python through the [Python interface](https://viame.github.io/VIAME/sections/python_interface.html).
+
+## Measuring in the DIVE UI
 
 <p align="center">
 <a href="../../docs/manual/_static/images/DIVE-Stereo-Viewer.jpg"><img src="../../docs/manual/_static/images/DIVE-Stereo-Viewer.jpg" alt="A calibrated stereo dataset in DIVE with automatically measured fish in both cameras" width="85%"></a>

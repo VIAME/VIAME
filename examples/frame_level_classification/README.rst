@@ -23,9 +23,15 @@ for generating full frame classifiers is using the search and rapid model
 generation to perform it during video search. When there are lots of full
 frame labels, the deep learning method generally yields the best performance.
 
-*************************************
-Training a Frame Classifier in DIVE
-*************************************
+**Where this can be done:**
+
+- **DIVE Desktop** and **VIAME Web** (DIVE in a web browser): label frames with the utility
+  pipelines, then train and run the classifier, as described next.
+- **Command line:** ``viame train`` and ``viame run``, or the scripts in this folder.
+
+******************************************
+Training a Frame Classifier in the DIVE UI
+******************************************
 
 .. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Run-Pipeline-Utilities.jpg
    :width: 70%

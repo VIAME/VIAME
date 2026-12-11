@@ -10,9 +10,16 @@ in `detection file formats <https://viame.github.io/VIAME/sections/detection_fil
 
 .. _detection file conversions: https://github.com/VIAME/VIAME/tree/main/examples/detection_file_conversions
 
-**************************
-Converting Files in DIVE
-**************************
+**Where this can be done:**
+
+- **DIVE Desktop** and **VIAME Web** (DIVE in a web browser): convert between VIAME CSV,
+  COCO and DIVE JSON by importing and exporting, as described next.
+- **Command line:** ``viame convert``, which handles every registered format and whole
+  folders at once.
+
+*******************************
+Converting Files in the DIVE UI
+*******************************
 
 .. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Import-Menu.jpg
    :width: 48%

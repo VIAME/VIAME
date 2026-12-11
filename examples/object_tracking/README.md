@@ -24,7 +24,13 @@ Within each category, several algorithm implementations are available:
 
 Tracking can either be run from scripts, such as those contained within this example, or from one of the user interfaces within VIAME (e.g. DIVE, VIEW, SEAL). Several of the trackers above can be trained or tuned on domain-specific data -- see the [object tracker training examples](https://github.com/VIAME/VIAME/blob/main/examples/object_tracker_training) for details. For trackers that link detections, the upstream detector can also be trained -- see the [object detector training examples](https://github.com/VIAME/VIAME/blob/main/examples/object_detector_training).
 
-## Tracking Objects in DIVE
+**Where this can be done:**
+
+- **DIVE Desktop** and **VIAME Web** (DIVE in a web browser): run automatic trackers, or follow objects you select, from the **Run Pipeline** menu, as described next.
+- **Command line:** run a tracking pipeline with `viame run`, or one of the scripts in this folder.
+- **Programming APIs:** run a tracking pipeline from Python through the [Python interface](https://viame.github.io/VIAME/sections/python_interface.html).
+
+## Tracking Objects in the DIVE UI
 
 <p align="center">
 <a href="../../docs/manual/_static/images/DIVE-Run-Pipeline-Tracker.jpg"><img src="../../docs/manual/_static/images/DIVE-Run-Pipeline-Tracker.jpg" alt="The DIVE Run Pipeline menu with the Trackers category open" width="70%"></a>
