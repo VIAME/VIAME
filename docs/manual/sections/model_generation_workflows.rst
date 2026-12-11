@@ -148,7 +148,7 @@ DIVE UI; for the command line, see `searching from the command line
 
 Use this for a new class with few examples, or to find rare objects in a large archive.
 Its results can also be corrected and used as annotations for the first two workflows.
-See `video and image
+See `video and image query-based
 search <https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html>`__.
 
 ********************************************

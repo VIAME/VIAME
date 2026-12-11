@@ -1,7 +1,7 @@
 
-======================
-Video and Image Search
-======================
+==================================
+Video and Image Query-Based Search
+==================================
 
 This document corresponds to the `video and image search`_ folder contained within a VIAME
 desktop installation. Search finds objects in an archive of unannotated imagery or video from an

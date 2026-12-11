@@ -96,7 +96,7 @@ longer developed now that DIVE covers what they do:
 - **VIEW:** the original C++ annotator for boxes and polygons, still quick on very high resolution
   imagery, see `VIEW interface <https://viame.github.io/VIAME/sections/view_interface.html>`__
 - **SEARCH:** standalone image and video search, refined by feedback on the results, replaced
-  by the Query page of DIVE, see `video and image search
+  by the Query page of DIVE, see `video and image query-based search
   <https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html>`__
 - **SEAL:** box annotation across 2 to 4 camera views side by side
 

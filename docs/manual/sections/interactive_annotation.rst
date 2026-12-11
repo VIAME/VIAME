@@ -19,7 +19,7 @@ point-based segmentation is covered in full here.
      - The most similar objects across many datasets, and a quick model trained from
        your feedback
      - A search index, built on the Query page of DIVE
-     - `Video and image search
+     - `Video and image query-based search
        <https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html>`__
    * - Text queries
      - A description in words, such as "fish" or "sea turtle"
@@ -56,7 +56,7 @@ the refined result can be saved as a model, which runs like any other detector, 
 annotations. DIVE Web searches and refines, but saving models and annotations needs DIVE
 Desktop or the command line.
 
-See `video and image search
+See `video and image query-based search
 <https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html>`__ for
 indexing, the kinds of query, and running search from the command line.
 

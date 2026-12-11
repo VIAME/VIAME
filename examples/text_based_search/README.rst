@@ -165,7 +165,7 @@ On the Query Page (Desktop)
 
 The Text mode of the Query page searches sampled frames of many datasets at once with
 SAM3 and shows the hits as a grid. Each hit can be opened in the annotation viewer, or
-used to start an image search for similar objects; see `video and image search
+used to start an image search for similar objects; see `video and image query-based search
 <https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html>`__.
 
 As Pipelines (Desktop and Web)

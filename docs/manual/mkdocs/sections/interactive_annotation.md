@@ -4,7 +4,7 @@ VIAME and DIVE have three tools that cut down on drawing annotations by hand. Ea
 
 | Tool | Starts from | Gives | Needs | Details |
 |----|----|----|----|----|
-| Search by example | An example image, a frame of a video, or an existing annotation | The most similar objects across many datasets, and a quick model trained from your feedback | A search index, built on the Query page of DIVE | [Video and image search](https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html) |
+| Search by example | An example image, a frame of a video, or an existing annotation | The most similar objects across many datasets, and a quick model trained from your feedback | A search index, built on the Query page of DIVE | [Video and image query-based search](https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html) |
 | Text queries | A description in words, such as "fish" or "sea turtle" | Boxes, masks and tracks for every matching object in a dataset | The SAM3 add-on, or a vision-language model served by Ollama | [Text query and VLM](https://viame.github.io/VIAME/sections/text_query_and_vlm.html) |
 | Point-based segmentation | A few clicks on one object | An outline (mask) of that object | Nothing extra; better models with the SAM2 or SAM3 add-on | [Below](#point-based-segmentation) |
 
@@ -18,7 +18,7 @@ They work well together. A text query or a search gives a first set of annotatio
 
 Search by example finds objects that look like one you show it. The datasets to search are first indexed on the **Query** page of DIVE Desktop. A query then starts from an image, a frame of a video, or an annotation already in a dataset, and returns the most similar objects as a grid. Marking results as correct or incorrect re-ranks them, and the refined result can be saved as a model, which runs like any other detector, or as annotations. DIVE Web searches and refines, but saving models and annotations needs DIVE Desktop or the command line.
 
-See [video and image search](https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html) for indexing, the kinds of query, and running search from the command line.
+See [video and image query-based search](https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html) for indexing, the kinds of query, and running search from the command line.
 
 ## Text Queries
 
