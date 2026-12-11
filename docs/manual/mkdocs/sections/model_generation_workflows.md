@@ -90,7 +90,7 @@ This can be done in the DIVE UI or from the command line. The steps below are fo
 - When the index is built on detections, a model can only find objects the underlying detector proposed a box for.
 - Saving models and annotations currently needs DIVE Desktop or the command line; DIVE Web searches and refines only.
 
-Use this for a new class with few examples, or to find rare objects in a large archive. Its results can also be corrected and used as annotations for the first two workflows. See [video and image search](https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html).
+Use this for a new class with few examples, or to find rare objects in a large archive. Its results can also be corrected and used as annotations for the first two workflows. See [video and image query-based search](https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html).
 
 ## Extension: Text Queries for Rapid Annotation
 

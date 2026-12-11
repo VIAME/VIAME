@@ -86,7 +86,7 @@ Detector and Tracker Evaluation
 - [Object Tracking](sections/object_tracking.md)
 - [Image Enhancement and Filtering](sections/image_enhancement.md)
 - [Interactive Annotation](sections/interactive_annotation.md)
-- [Video and Image Search](sections/search_and_rapid_model_generation.md)
+- [Video and Image Query-Based Search](sections/search_and_rapid_model_generation.md)
 - [Text Query and VLM](sections/text_query_and_vlm.md)
 - [Scoring Detectors and Trackers](sections/scoring_and_evaluation.md)
 - [Registration and Mosaicing](sections/registration_and_mosaicing.md)

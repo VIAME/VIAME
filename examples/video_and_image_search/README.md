@@ -1,4 +1,4 @@
-# Video and Image Search
+# Video and Image Query-Based Search
 
 This document corresponds to the [video and image search](https://github.com/VIAME/VIAME/tree/main/examples/video_and_image_search) folder contained within a VIAME desktop installation. Search finds objects in an archive of unannotated imagery or video from an example of what is being looked for, and can turn the results into a detection model for a new category of object. Both are used to bootstrap annotation for training more accurate models.
 
