@@ -467,7 +467,7 @@ Train a LitDet Faster R-CNN detector.
 Train a LitDet SSD detector.
 
 `train_svm_over_fish_dets.sh` / `.bat`  
-Train an SVM classifier over fish detection proposals.
+Train an SVM classifier over fish detection proposals. Requires the default-fish add-on.
 
 `train_svm_over_generic_dets.sh` / `.bat`  
 Train an SVM classifier over generic detection proposals.

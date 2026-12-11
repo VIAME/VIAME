@@ -325,7 +325,7 @@ Fully Automatic Measurement Pipelines
 These pipelines perform end-to-end automatic detection and measurement without
 requiring any manual annotations.
 
-**stereo_track_and_measure_default_fish.pipe**
+**stereo_track_and_measure_default_fish.pipe (default-fish add-on)**
   Fully automatic fish detection, tracking and measurement pipeline. Runs the
   default fish detector (boxes, masks and head/tail keypoints) and a tracker on
   both stereo cameras, pairs left and right tracks, averages each pair's
@@ -333,7 +333,7 @@ requiring any manual annotations.
   are aggregated per track. Outputs measured tracks to ``computed_tracks1.csv``
   and ``computed_tracks2.csv``.
 
-**stereo_detect_and_measure_default_fish.pipe**
+**stereo_detect_and_measure_default_fish.pipe (default-fish add-on)**
   Same detector without a tracker: left and right detections are paired and
   measured independently on every frame, each pair sharing one track ID and an
   averaged classification.
@@ -750,8 +750,7 @@ Each script is available in both Linux (.sh) and Windows (.bat) versions.
 
 **measure_via_default_fish**
   Runs the default automatic fish measurement pipeline using a neural network-based
-  fish detector. This pipeline detects fish using a trained model and performs
-  stereo measurement on the detected objects.
+  fish detector. This pipeline detects fish using a trained model and performs stereo measurement on the detected objects. Requires the default-fish add-on.
 
 **measure_over_manual_annotations**
   Runs measurement on user-provided annotations. Use this when you have manually

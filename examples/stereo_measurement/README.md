@@ -201,10 +201,10 @@ Uses the SEAGIS StereoLibLX library with `.CamCAL` calibration files for stereo 
 
 These pipelines perform end-to-end automatic detection and measurement without requiring any manual annotations.
 
-**stereo_track_and_measure_default_fish.pipe**  
+**stereo_track_and_measure_default_fish.pipe (default-fish add-on)**  
 Fully automatic fish detection, tracking and measurement pipeline. Runs the default fish detector (boxes, masks and head/tail keypoints) and a tracker on both stereo cameras, pairs left and right tracks, averages each pair's classification, and triangulates the head/tail keypoints into lengths that are aggregated per track. Outputs measured tracks to `computed_tracks1.csv` and `computed_tracks2.csv`.
 
-**stereo_detect_and_measure_default_fish.pipe**  
+**stereo_detect_and_measure_default_fish.pipe (default-fish add-on)**  
 Same detector without a tracker: left and right detections are paired and measured independently on every frame, each pair sharing one track ID and an averaged classification.
 
 **stereo_detect_and_measure_gmm_motion.pipe**  
@@ -376,7 +376,7 @@ Runs the camera calibration tool to compute stereo camera calibration parameters
 Runs the automatic GMM (Gaussian Mixture Model) motion-based measurement pipeline. This pipeline uses background subtraction to detect moving objects and computes oriented bounding boxes for measurement. Best suited for scenarios with stationary cameras and moving fish.
 
 **measure_via_default_fish**  
-Runs the default automatic fish measurement pipeline using a neural network-based fish detector. This pipeline detects fish using a trained model and performs stereo measurement on the detected objects.
+Runs the default automatic fish measurement pipeline using a neural network-based fish detector. This pipeline detects fish using a trained model and performs stereo measurement on the detected objects. Requires the default-fish add-on.
 
 **measure_over_manual_annotations**  
 Runs measurement on user-provided annotations. Use this when you have manually annotated fish locations and want to compute measurements from those annotations rather than using automatic detection.

@@ -51,7 +51,7 @@ Both kinds of tracker can be run from DIVE, with no command line.
 ### Following Objects You Select
 
 1.  Draw a box around each object to follow, on the first frame it appears.
-2.  Click **Run Pipeline**, open the **Utilities** category and run a `track selections` pipeline: `track selections sam3`, `track selections sam2` or `track selections default mask`, from the SAM3, SAM2 and SiamMask add-ons. Install them from the **Add-Ons** tab on DIVE Desktop.
+2.  Click **Run Pipeline**, open the **Utilities** category and run a `track selections` pipeline: `track selections default mask` (SiamMask), which is included in VIAME Desktop installs, or `track selections sam3` or `track selections sam2`, which need the SAM3 or SAM2 add-on. Install add-ons from the **Add-Ons** tab on DIVE Desktop.
 3.  Each single-frame box is followed through the frames after it. Tracks that already span several frames are left as they are.
 
 Trackers can also be trained on your own track annotations from DIVE's **Training** tab; see the [object tracker training examples](https://github.com/VIAME/VIAME/blob/main/examples/object_tracker_training).
@@ -68,7 +68,7 @@ Example CLI scripts in this folder for MTT trackers include:
 
 - `run_generic_tracker` -- run the default multi-target tracker with generic proposals
 - `run_bytetrack_tracker` -- run the ByteTrack multi-target tracker
-- `run_fish_via_registration_only_tracker` -- run homography-stabilized IOU tracker
+- `run_fish_via_registration_only_tracker` -- run homography-stabilized IOU tracker (requires the default-fish add-on)
 
 The default multi-target tracker in a given VIAME release is configured in `common_default_tracker.pipe`. This file can be modified to switch between any of the available MTT algorithms described below. The default tracker is TreeLink, which runs on CPU in both the GPU and CPU versions.
 
@@ -354,7 +354,7 @@ Runs a generic object proposal detector followed by the default automatic multi-
 Runs the ByteTrack automatic multi-target tracker with generic proposals. Demonstrates how to override tracker parameters from the command line.
 
 `run_fish_via_registration_only_tracker.sh`  
-Runs the homography-stabilized IOU tracker for moving camera scenarios. Uses `common_stabilized_iou_tracker.pipe` with feature-based image stabilization.
+Runs the homography-stabilized IOU tracker for moving camera scenarios. Uses `tracker_fish_via_registration_only.pipe`, which builds on `common_stabilized_iou_tracker.pipe` with feature-based image stabilization. Requires the default-fish add-on.
 
 ### User-Initialized Tracking
 

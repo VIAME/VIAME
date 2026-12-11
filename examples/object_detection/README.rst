@@ -397,7 +397,7 @@ file and write detections to ``computed_detections.csv`` in VIAME CSV format.
 Example CLI scripts in this folder include:
 
 * ``run_generic_proposals`` -- run the generic object proposal detector
-* ``run_fish_without_motion`` -- run the default fish detector (requires add-on)
+* ``run_fish_without_motion`` -- run the default fish detector (requires the default-fish add-on)
 * ``run_gmm_motion`` -- run the GMM motion detector on video
 * ``run_huggingface_zeroshot`` -- run the zero-shot detector (no training needed)
 
