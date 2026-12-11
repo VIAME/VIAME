@@ -42,8 +42,8 @@ if( VIAME_ENABLE_PYTHON )
     WORKING_DIRECTORY "${VIAME_INSTALL_DIR}"
   )
 
-  # Runs the patched DEIMv2 training loop against a scripted validation mAP;
-  # needs no DEIMv2 install, model or GPU, so it is not behind the option.
+  # Runs the DEIMv2 fork's training loop against a scripted validation mAP;
+  # needs the submodule checked out but no DEIMv2 install, model or GPU.
   viame_add_pytest_test(
     NAME viame_plugins:pytorch:deimv2_early_stopping
     TARGET "${CMAKE_CURRENT_SOURCE_DIR}/test_deimv2_early_stopping.py"

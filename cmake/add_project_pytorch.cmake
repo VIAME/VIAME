@@ -661,11 +661,9 @@ foreach( LIB ${PYTORCH_LIBS_TO_BUILD} )
       ${VIAME_PACKAGES_DIR}/pytorch-libs/dino3 )
     set( PROJECT_DEPS ${PROJECT_DEPS} pytorch-libs-deps )
   elseif( "${LIB}" STREQUAL "deimv2" )
-    # Upstream ships no packaging; the patch's setup.py installs its "engine"
-    # package as "deimv2", with the model configurations as deimv2.configs
-    set( LIBRARY_PATCH_COMMAND ${CMAKE_COMMAND} -E copy_directory
-      ${VIAME_PATCHES_DIR}/deimv2
-      ${VIAME_PACKAGES_DIR}/pytorch-libs/deimv2 )
+    # VIAME's fork (branch viame/main) carries the setup.py that installs
+    # upstream's "engine" package as "deimv2", with the model configurations
+    # as deimv2.configs, and the early stopping in DetSolver.fit
     set( PROJECT_DEPS ${PROJECT_DEPS} pytorch-libs-deps )
   elseif( "${LIB}" STREQUAL "sleap-nn" )
     # Drops the unused 3.11 floor pip would enforce on the built wheel
