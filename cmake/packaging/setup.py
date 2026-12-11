@@ -107,9 +107,6 @@ setup(
             "say=viame.test_interface.python_say",
             "they_say=viame.test_interface.python_they_say",
         ],
-        "console_scripts": [
-            "dump_klv=viame.tools.dump_klv:run",
-        ],
     },
     # Scikit-Build Stuff #######################################################
     cmake_minimum_required_version="3.15",  # matches primary CMakeLists.txt req

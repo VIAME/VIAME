@@ -2049,8 +2049,6 @@ lib/python3.10/site-packages/viame/test_interface/__init__.py
 lib/python3.10/site-packages/viame/test_interface/_interface.so
 lib/python3.10/site-packages/viame/test_interface/python_say.py
 lib/python3.10/site-packages/viame/test_interface/python_they_say.py
-lib/python3.10/site-packages/viame/tools/__init__.py
-lib/python3.10/site-packages/viame/tools/dump_klv.py
 lib/python3.10/site-packages/viame/training/__init__.py
 lib/python3.10/site-packages/viame/training/export/__init__.py
 lib/python3.10/site-packages/viame/training/export/convert_to_onnx_process.py
