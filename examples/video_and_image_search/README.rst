@@ -8,10 +8,22 @@ desktop installation. Search finds objects in an archive of unannotated imagery 
 example of what is being looked for, and can turn the results into a detection model for a new
 category of object. Both are used to bootstrap annotation for training more accurate models.
 
-Search can be run three ways, covered in this order below: from the Query page of DIVE, which is
-the recommended route; from the command line; and from the older standalone SEARCH interface,
-which is deprecated. To find objects from a description in words instead, with no index or
-example image needed, see `text query and VLM`_.
+In short: you show the system one example of what you are looking for, it returns the most
+similar objects in your data, and you mark which results are right. A few rounds of marking give
+a simple model that can find the same kind of object in new data.
+
+To find objects from a description in words instead, with no index or example image
+needed, see `text query and VLM`_.
+
+**Where this can be done:**
+
+- **DIVE Desktop:** the Query page indexes, searches, refines, and saves models and
+  annotations. This is the recommended route, described below.
+- **VIAME Web** (DIVE in a web browser): the Query tab searches and refines; saving models
+  and annotations currently needs DIVE Desktop or the command line.
+- **Command line:** ``viame index`` and the scripts in this folder, for large archives,
+  machines without a display and scripted workflows.
+- The older standalone SEARCH interface is deprecated.
 
 .. _video and image search: https://github.com/VIAME/VIAME/tree/main/examples/video_and_image_search
 .. _text query and VLM: https://viame.github.io/VIAME/sections/text_query_and_vlm.html
@@ -19,7 +31,9 @@ example image needed, see `text query and VLM`_.
 How Search Works
 ================
 
-Searching takes two steps. The archive is first indexed: a pipeline describes regions of each
+Searching takes two steps. The archive is first indexed, which means every image or video is
+looked through once and a description of each object is recorded, so that later searches are
+fast. In more detail: a pipeline describes regions of each
 image or video with a descriptor, and the descriptors are stored in an index. The regions
 described can be whole frames, object detections, or object tracks. At query time a descriptor
 is computed for the query image or video, and the entries of the index closest to it are
@@ -31,15 +45,23 @@ re-ranks the results with it. Saving that model out is rapid model generation: t
 for a new object category, or an attribute of an existing one, and can be run in detection
 pipelines or used to start later searches.
 
-Searching in DIVE
-=================
+Searching in the DIVE UI
+========================
 
 The Query page of DIVE Desktop searches many datasets at once, from an image, a frame of a
 video, an existing annotation or a text description. It needs no scripts or project folder. The
-`DIVE query`_ page documents it in full.
+`DIVE query <https://viame.github.io/VIAME/sections/dive/Query.html#search-by-example>`__ page
+documents it in full, with step by step instructions; the help button on the Query page opens
+it.
 
 Building an Index
 -----------------
+
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Query-Index.jpg
+   :width: 80%
+   :align: center
+   :alt: The Index view of the DIVE Desktop Query page with two datasets ready to index
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Query-Index.jpg
 
 Open the Query tab, or select datasets in the Library and click Index. Add the datasets to be
 searched, choose how they are described, and press Build index:
@@ -49,7 +71,9 @@ searched, choose how they are described, and press Build index:
 * Around existing annotations - describes the annotations a dataset already has
 * Whole frames - describes each frame as a whole, with no detector
 
-Builds run as jobs on the Jobs page. Every indexed dataset shares one index, which datasets can
+If unsure, start with Around generic detections. Use Whole frames to find scenes rather than
+objects, or when the detector misses the objects of interest. Builds run as jobs on the Jobs
+page. Every indexed dataset shares one index, which datasets can
 be added to or removed from later.
 
 Running a Query
@@ -60,9 +84,10 @@ A query starts from one of:
 * Image - choose an image file, and drag a box around one object or leave the whole image as the
   example
 * Video - choose a dataset or video file and a frame, and optionally drag a box on it
-* Annotation - in the annotation viewer, the Image Query panel searches from the selected
-  annotation or track
-* Text - type what to find, which is searched for with the SAM3 add-on
+* Annotation - in the annotation viewer, the Image Query panel of the context sidebar searches
+  from the selected annotation or track
+* Text - type what to find, which is searched for with the SAM3 add-on; see `text query and
+  VLM`_
 
 Results come back as a grid of cropped images, ranked by similarity. Mark results correct or
 incorrect and press Refine to re-rank them, repeating until the results are as wanted.
@@ -70,20 +95,23 @@ incorrect and press Refine to re-rank them, repeating until the results are as w
 Saving a Model and Annotations
 ------------------------------
 
-Save model keeps the refined model as a trained pipeline, which is then run on other datasets
-like any other detector. A saved model can also start a new search. Accepted results are written
+Save model keeps the refined model as a trained pipeline, listed in the trained category of the
+DIVE pipeline menu, which is then run on other datasets like any other detector. A saved model can also start a new search. Accepted results are written
 to their datasets as annotations with Save on the results toolbar, without leaving the page.
 
 On the Web
 ----------
 
-The web version has a Query tab for image and video frame queries with refinement. Saving
-models, text queries and saving results as annotations are in the desktop version only.
+The web version has a Query tab for image and video frame queries with refinement, described in
+`DIVE query <https://viame.github.io/VIAME/sections/dive/Query.html#search-on-the-web>`__.
+Saving models and saving results as annotations currently need DIVE Desktop or the command line. Text queries
+run on the web as pipelines; see `text query and VLM`_.
 
 Searching from the Command Line
 ===============================
 
-The same index and queries are available from a terminal through ``viame index`` and the scripts
+This section is for users comfortable with a terminal; everything above can be done in DIVE
+without it. The same index and queries are available from a terminal through ``viame index`` and the scripts
 in this folder, which suits large archives, machines without a display and scripted workflows.
 
 Initial Setup
@@ -390,7 +418,7 @@ DIVE Documentation
 ==================
 
 `DIVE query`_ covers running video and image search from the interface, along with
-managing the search index for individual sequences.
+managing the search index for individual sequences, and text queries.
 
 .. _DIVE query: https://viame.github.io/VIAME/sections/dive/Query.html
 

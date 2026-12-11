@@ -24,7 +24,7 @@
 # still correlate at ~0.85, because they are the same operator at two horizons --
 # train_aug_all_motion.pipe uses three different operators and gets 0.11-0.29.
 #
-# The train tool drives this via 'kwiver runner' with -s overrides for
+# The train tool drives this via 'viame runner' with -s overrides for
 # input:video_filename, input:video_reader:type, downsampler:target_frame_rate
 # and image_writer:file_name_template. The writer names frames purely from the
 # template counter (frame%06d.png) so numbering is identical for video and image

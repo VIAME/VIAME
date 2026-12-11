@@ -8,6 +8,6 @@ CALL "%VIAME_INSTALL%\setup_viame.bat"
 
 REM Run Pipeline
 
-kwiver.exe runner hello_world_python.pipe -S pythread_per_process
+viame.exe hello_world_python.pipe -S pythread_per_process
 
 pause

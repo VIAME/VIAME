@@ -1,6 +1,28 @@
 # Detection File Conversions
 
-This document corresponds to the [detection file conversions](https://github.com/VIAME/VIAME/tree/main/examples/detection_file_conversions) example folder within a VIAME desktop installation. This folder shows how to convert between textual formats representing object detections, tracks, results, etc. The formats themselves are described in [detection file formats](https://viame.github.io/VIAME/sections/detection_file_formats.html). Conversions are performed with the `viame convert` tool, which reads any registered annotation format and writes any other, one file or a whole folder at a time:
+This document corresponds to the [detection file conversions](https://github.com/VIAME/VIAME/tree/main/examples/detection_file_conversions) example folder within a VIAME desktop installation. This folder shows how to convert between textual formats representing object detections, tracks, results, etc. The formats themselves are described in [detection file formats](https://viame.github.io/VIAME/sections/detection_file_formats.html).
+
+**Where this can be done:**
+
+- **DIVE Desktop** and **VIAME Web** (DIVE in a web browser): convert between VIAME CSV, COCO and DIVE JSON by importing and exporting, as described next.
+- **Command line:** `viame convert`, which handles every registered format and whole folders at once.
+
+## Converting Files in the DIVE UI
+
+<p align="center">
+<a href="../../docs/manual/_static/images/DIVE-Import-Menu.jpg"><img src="../../docs/manual/_static/images/DIVE-Import-Menu.jpg" alt="The Import menu in the DIVE viewer" width="48%"></a> <a href="../../docs/manual/_static/images/DIVE-Export-Menu.jpg"><img src="../../docs/manual/_static/images/DIVE-Export-Menu.jpg" alt="The Export menu in the DIVE viewer" width="48%"></a>
+</p>
+
+DIVE converts between the common annotation formats as you import and export, with no command line:
+
+1.  Open the dataset in DIVE and click **Import** in the top bar. It reads VIAME CSV files, DIVE annotation and configuration JSON, and COCO or KWCOCO JSON files.
+2.  Click **Export** (**Download** on DIVE Web) and choose **VIAME CSV**, **COCO JSON** or **DIVE JSON** to save the annotations in that format. **exclude tracks below confidence threshold** and **export checked types only** limit what is written.
+
+For other formats, or to convert many files at once, use `viame convert` from the command line, described below.
+
+## Converting from the Command Line
+
+Conversions are performed with the `viame convert` tool, which reads any registered annotation format and writes any other, one file or a whole folder at a time:
 
 ```bash
 viame convert annotations.csv annotations.json          # VIAME CSV to COCO

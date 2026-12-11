@@ -8,6 +8,6 @@ CALL "%VIAME_INSTALL%\setup_viame.bat"
 
 REM Run Pipeline
 
-kwiver.exe runner hello_world_detector.pipe
+viame.exe hello_world_detector.pipe
 
 pause

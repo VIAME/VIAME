@@ -88,7 +88,7 @@ The default uses `pipelines/index_generic.pipe` which runs a generic fish detect
 Available pipelines vary by installation but may include:
 
 - `index_generic.pipe` - Default detection and indexing
-- `index_default_fish.svm.pipe` - Fish detection with SVM classifier
+- `index_default_fish.svm.pipe` - Fish detection with SVM classifier (requires the default-fish add-on)
 - `index_frame.pipe` - Frame-level indexing
 - Custom pipelines for your specific use case
 

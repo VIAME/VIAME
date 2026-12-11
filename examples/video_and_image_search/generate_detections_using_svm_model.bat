@@ -19,9 +19,9 @@ IF NOT EXIST "%MODEL_DIR%\*.svm" (
 
 REM Run Pipeline
 
-kwiver.exe runner "%VIAME_INSTALL%\configs\pipelines\detector_svm_over_generic_proposals.pipe" ^
-                  -s input:video_filename=ingest_list.txt ^
-                  -s svm_refiner:refiner:svm_refiner:model_dir=%MODEL_DIR%
+viame.exe "%VIAME_INSTALL%\configs\pipelines\detector_svm_over_generic_proposals.pipe" ^
+          -s input:video_filename=ingest_list.txt ^
+          -s svm_refiner:refiner:svm_refiner:model_dir=%MODEL_DIR%
 
 IF %ERRORLEVEL% NEQ 0 (
     pause

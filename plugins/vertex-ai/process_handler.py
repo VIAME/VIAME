@@ -190,7 +190,7 @@ class ProcessHandler:
     if not os.path.isabs( pipeline_file ):
       pipeline_file = os.path.join( self.pipeline_dir, pipeline )
 
-    # Start building the kwiver runner command
+    # Start building the pipeline runner command
     cmd = [ "viame", "runner", pipeline_file ]
 
     # Wire each input stream

@@ -23,6 +23,45 @@ When only one camera is available, see `monocular measurement
 <https://viame.github.io/VIAME/sections/monocular_measurement.html>`__, which measures from the camera's height above
 the scene instead.
 
+**Where this can be done:**
+
+- **DIVE Desktop** and **VIAME Web** (DIVE in a web browser): import stereo data and run
+  the measurement pipelines, as described next. Interactive measurement while annotating
+  is on DIVE Desktop only.
+- **Command line:** run a measurement or calibration pipeline with ``viame run``, or one
+  of the scripts in this folder.
+- **Programming APIs:** run a measurement pipeline from Python through the `Python
+  interface <https://viame.github.io/VIAME/sections/python_interface.html>`__.
+
+Measuring in the DIVE UI
+========================
+
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Stereo-Viewer.jpg
+   :width: 85%
+   :align: center
+   :alt: A calibrated stereo dataset in DIVE with automatically measured fish in both cameras
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Stereo-Viewer.jpg
+
+Once you have a calibration (see `Calibration <#calibration>`__ below to make one),
+stereo measurement can be done from DIVE:
+
+1. On the DIVE Desktop **Library** page, import the data as **Stereo**: pick the left
+   and right image sequences or videos, and the calibration file. Side-by-side imagery
+   can be imported with **Stitched**. DIVE Web imports stereo data the same way.
+2. To measure automatically, click **Run Pipeline**, open the **Stereo** category and
+   run ``track and measure default fish``, which detects, tracks and measures fish on
+   both cameras (it needs the default fish add-on), or ``detect and measure gmm motion``
+   for moving fish without the add-on.
+3. To measure fish you annotated yourself, mark each fish's head and tail in both
+   cameras, then run ``measure current annots default`` from the same category.
+4. Each measured detection gets a ``length`` attribute in the calibration's units, shown
+   in the attributes panel when the fish is selected and written to exported files.
+
+On DIVE Desktop, **Stereo Settings** in the track list's creation settings can also copy
+a new annotation to the other camera, and recompute lengths as you edit head and tail
+lines. See `interactive stereo
+<https://viame.github.io/VIAME/sections/dive/Multicamera-data.html#interactive-stereo-desktop>`__.
+
 Calibration
 ===========
 
@@ -115,7 +154,7 @@ To run a calibration pipeline from the command line, for example with separate c
 inputs::
 
   source /path/to/VIAME/install/setup_viame.sh
-  kwiver runner configs/pipelines/stereo_calibrate_cameras_default.pipe \
+  viame configs/pipelines/stereo_calibrate_cameras_default.pipe \
     -s input1:video_filename=cam1_images.txt \
     -s input2:video_filename=cam2_images.txt \
     -s global:square_size=25.0
@@ -286,7 +325,7 @@ Fully Automatic Measurement Pipelines
 These pipelines perform end-to-end automatic detection and measurement without
 requiring any manual annotations.
 
-**stereo_track_and_measure_default_fish.pipe**
+**stereo_track_and_measure_default_fish.pipe (default-fish add-on)**
   Fully automatic fish detection, tracking and measurement pipeline. Runs the
   default fish detector (boxes, masks and head/tail keypoints) and a tracker on
   both stereo cameras, pairs left and right tracks, averages each pair's
@@ -294,7 +333,7 @@ requiring any manual annotations.
   are aggregated per track. Outputs measured tracks to ``computed_tracks1.csv``
   and ``computed_tracks2.csv``.
 
-**stereo_detect_and_measure_default_fish.pipe**
+**stereo_detect_and_measure_default_fish.pipe (default-fish add-on)**
   Same detector without a tracker: left and right detections are paired and
   measured independently on every frame, each pair sharing one track ID and an
   averaged classification.
@@ -346,7 +385,7 @@ file or overridden for a single run with ``-s``:
 
 .. code-block:: bash
 
-   kwiver runner configs/pipelines/stereo_track_and_measure_default_fish.pipe \
+   viame configs/pipelines/stereo_track_and_measure_default_fish.pipe \
      -s measurer:min_track_states=0
 
 The defaults below are those of the process itself. A pipeline file may set its own
@@ -671,8 +710,8 @@ uses a polyline (no spline smoothing), while ``measure_curve`` retains its
 configurable smoothing and bidirectional options.
 
 
-Running the Example Scripts
-===========================
+Running Measurement from the Command Line
+=========================================
 
 Run CMake to automatically download the demo data into this example folder.
 Alternatively you can download the demo data `directly`_.
@@ -711,8 +750,7 @@ Each script is available in both Linux (.sh) and Windows (.bat) versions.
 
 **measure_via_default_fish**
   Runs the default automatic fish measurement pipeline using a neural network-based
-  fish detector. This pipeline detects fish using a trained model and performs
-  stereo measurement on the detected objects.
+  fish detector. This pipeline detects fish using a trained model and performs stereo measurement on the detected objects. Requires the default-fish add-on.
 
 **measure_over_manual_annotations**
   Runs measurement on user-provided annotations. Use this when you have manually

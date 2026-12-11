@@ -26,7 +26,7 @@ Other common options are "INPUT_FOLDER", a directory containing multiple input v
 
 ## Bulk Processing Scripts
 
-Each .sh or .bat script in the example folder is designed to run on either a single sequence of data (e.g. one video, one image sequence, or one image list) or alternatively a folder or folder of folders containing many sequences. Inside each script is either a call to "viame run" (the most common default), "viame", or the "kwiver" executable. The first two are meant for bulk processing multiple sequences, while the latter only processes a single sequence.
+Each .sh or .bat script in the example folder is designed to run on either a single sequence of data (e.g. one video, one image sequence, or one image list) or alternatively a folder or folder of folders containing many sequences. Inside each script is a call to the "viame" command, either "viame run" (the most common default), which is meant for bulk processing multiple sequences, or "viame" given a single pipeline file, which only processes a single sequence.
 
 Depending on the scripts, inputs may just be raw data (images or video), raw data plus annotation files (.csv, .json), or raw data plus metadata and annotations. In the default case, you can have any number of videos in the input folder, or image folders containing multiple images. For example:
 
@@ -117,7 +117,7 @@ All of the scripts within examples or project folders call the following executa
 
 viame run - bulk runs a particular algorithmic pipeline on multiple files
 
-kwiver - runs a single pipeline on multiple files
+viame [pipeline.pipe] - runs a single pipeline file once, with any settings given by -s
 
 any of the python scripts in the configs directory - contain specialized functionality such as running camera calibration, generating mosaics, or running algorithm evaluation code, all in standalone scripts
 
