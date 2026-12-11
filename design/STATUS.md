@@ -5,6 +5,22 @@ Update after every task (see AGENT_GUIDE.md). Status values: `todo`,
 hash in the Commit column and anything that deviated from the task text in
 Notes.
 
+## Fork branches instead of patches (December 11)
+
+mmcv, mmdetection and imgaug no longer carry `packages/patches/<fork>.patch`.
+Each diff is now one commit on the fork's `viame/main-lite` branch (mmcv
+`a8c9d72` on `viame/next`, mmdetection `cf78556d` on `master`, imgaug
+`f4cf77ed` on `viame/master`), which `.gitmodules` names. The installed files
+match the branches byte for byte. DEIMv2 is forked as `VIAME/DEIMv2`:
+`viame/main` carries the packaging `setup.py` and the early stopping in
+`DetSolver.fit` that were overlays in `packages/patches/deimv2`, and
+`viame/main-lite` is the same commit until lite needs to differ. A fork VIAME
+can push to takes a branch; `.patch` and overlay directories stay for the
+upstream repositories (mmdeploy, sam3, sleap-nn, torchvideo, detectron2, sam2,
+dino3) until each is forked at its next bump. Each main merge now merges the
+fork's `viame/main` into `viame/main-lite` for every fork that has both.
+`baseline:fork_cv2` still fails on the 52 known imports in other forks.
+
 ## December 10 merge from main
 
 `origin/main` at `f22d96013` (72 commits since `200072d26`) merged in

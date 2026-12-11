@@ -7,12 +7,15 @@
 [submodule "packages/pytorch-libs/mmdetection"]
 	path = packages/pytorch-libs/mmdetection
 	url = https://github.com/viame/mmdetection.git
+	branch = viame/main-lite
 [submodule "packages/pytorch-libs/mmcv"]
 	path = packages/pytorch-libs/mmcv
 	url = https://github.com/VIAME/mmcv.git
+	branch = viame/main-lite
 [submodule "packages/pytorch-libs/imgaug"]
 	path = packages/pytorch-libs/imgaug
 	url = https://github.com/VIAME/imgaug.git
+	branch = viame/main-lite
 [submodule "packages/pytorch-libs/detectron2"]
 	path = packages/pytorch-libs/detectron2
 	url = https://github.com/facebookresearch/detectron2.git

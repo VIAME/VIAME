@@ -7,9 +7,11 @@ the reason `opencv-python-headless` was declared: mmcv, mmdetection, imgaug,
 mmdeploy and sam2 imported cv2 from twenty-eight runtime modules between them,
 and `import mmdet` failed without it.
 
-That is fixed by the patches in `packages/patches` -- a `<fork>.patch` unified
-diff, a `<fork>/` directory of whole replacement files, or both -- which
-`cmake/viame_python_forks.cmake` applies before the wheel is built. **So the
+That is fixed on the forks' `viame/main-lite` branches (mmcv, mmdetection,
+imgaug, rf-detr), and for the rest by the patches in `packages/patches` -- a
+`<fork>.patch` unified diff, a `<fork>/` directory of whole replacement files,
+or both -- which `cmake/viame_python_forks.cmake` applies before the wheel is
+built. **So the
 question this asks is not "does the source import cv2" but "does anything a
 build installs import cv2"**, and a file the patch or the overlay covers is
 answered by what replaces it.
