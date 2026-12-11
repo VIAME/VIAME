@@ -8,7 +8,7 @@ CALL "%VIAME_INSTALL%\setup_viame.bat"
 
 REM Run Pipeline
 
-kwiver.exe runner "%VIAME_INSTALL%\configs\pipelines\filter_debayer_and_enhance.pipe" ^
-                  -s input:video_filename=input_list_raw_images.txt
+viame.exe "%VIAME_INSTALL%\configs\pipelines\filter_debayer_and_enhance.pipe" ^
+          -s input:video_filename=input_list_raw_images.txt
 
 pause

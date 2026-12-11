@@ -27,13 +27,13 @@ SET RIGHT_OUTPUT=measured_tracks2.csv
 
 REM Run Pipeline
 
-kwiver.exe runner "%VIAME_INSTALL%\configs\pipelines\stereo_measure_current_annots_default.pipe" ^
-                  -s input1:video_filename=%LEFT_IMAGE_LIST% ^
-                  -s input2:video_filename=%RIGHT_IMAGE_LIST% ^
-                  -s measurer:calibration_file=%CALIBRATION_FILE% ^
-                  -s track_reader1:file_name=%LEFT_ANNOTATIONS% ^
-                  -s track_reader2:file_name=%RIGHT_ANNOTATIONS% ^
-                  -s track_writer1:file_name=%LEFT_OUTPUT% ^
-                  -s track_writer2:file_name=%RIGHT_OUTPUT% %*
+viame.exe "%VIAME_INSTALL%\configs\pipelines\stereo_measure_current_annots_default.pipe" ^
+          -s input1:video_filename=%LEFT_IMAGE_LIST% ^
+          -s input2:video_filename=%RIGHT_IMAGE_LIST% ^
+          -s measurer:calibration_file=%CALIBRATION_FILE% ^
+          -s track_reader1:file_name=%LEFT_ANNOTATIONS% ^
+          -s track_reader2:file_name=%RIGHT_ANNOTATIONS% ^
+          -s track_writer1:file_name=%LEFT_OUTPUT% ^
+          -s track_writer2:file_name=%RIGHT_OUTPUT% %*
 
 pause

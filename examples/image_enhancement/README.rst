@@ -282,7 +282,7 @@ Pre-Built Filter Pipelines (filter\_\*)
 
 These pipelines read images from a file list, apply filtering operations, and write
 the processed images to disk. They are located in ``configs/pipelines/`` and are run
-via the KWIVER ``pipeline_runner`` tool or via the DIVE Desktop FILTERS menu.
+with the ``viame`` command (``viame [pipeline].pipe``) or via the DIVE Desktop FILTERS menu.
 
 filter_default
   Reads images and associated tracks (VIAME CSV), downsamples to 5 fps, and writes

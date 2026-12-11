@@ -115,7 +115,7 @@ To run a calibration pipeline from the command line, for example with separate c
 inputs::
 
   source /path/to/VIAME/install/setup_viame.sh
-  kwiver runner configs/pipelines/stereo_calibrate_cameras_default.pipe \
+  viame configs/pipelines/stereo_calibrate_cameras_default.pipe \
     -s input1:video_filename=cam1_images.txt \
     -s input2:video_filename=cam2_images.txt \
     -s global:square_size=25.0
@@ -346,7 +346,7 @@ file or overridden for a single run with ``-s``:
 
 .. code-block:: bash
 
-   kwiver runner configs/pipelines/stereo_track_and_measure_default_fish.pipe \
+   viame configs/pipelines/stereo_track_and_measure_default_fish.pipe \
      -s measurer:min_track_states=0
 
 The defaults below are those of the process itself. A pipeline file may set its own

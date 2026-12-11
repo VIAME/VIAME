@@ -37,10 +37,10 @@ python.exe "%VIAME_INSTALL%\configs\database.py" start "%DATABASE_DIR%"
 
 REM Run Pipeline
 
-kwiver.exe runner "%VIAME_INSTALL%\configs\pipelines\database_apply_svm_models.pipe" ^
-                  -s reader:reader:db:video_name=%VIDEO_NAME% ^
-                  -s descriptors:video_name=%VIDEO_NAME% ^
-                  -s svm_refiner:refiner:svm_refiner:model_dir=%MODEL_DIR%
+viame.exe "%VIAME_INSTALL%\configs\pipelines\database_apply_svm_models.pipe" ^
+          -s reader:reader:db:video_name=%VIDEO_NAME% ^
+          -s descriptors:video_name=%VIDEO_NAME% ^
+          -s svm_refiner:refiner:svm_refiner:model_dir=%MODEL_DIR%
 
 SET PIPELINE_STATUS=%ERRORLEVEL%
 

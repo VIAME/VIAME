@@ -17,10 +17,10 @@ IF NOT EXIST "%OUTPUT_DIRECTORY%" MKDIR "%OUTPUT_DIRECTORY%"
 
 REM Run Pipeline
 
-kwiver.exe runner "%VIAME_INSTALL%\configs\pipelines\stereo_compute_rectified_disparity.pipe" ^
-                  -s input1:video_filename=%LEFT_IMAGE_LIST% ^
-                  -s input2:video_filename=%RIGHT_IMAGE_LIST% ^
-                  -s depth_map:computer:ocv_stereo_disparity:calibration_file=%CALIBRATION_FILE% ^
-                  -s output:file_name_template=%OUTPUT_DIRECTORY%/map%%06d.png %*
+viame.exe "%VIAME_INSTALL%\configs\pipelines\stereo_compute_rectified_disparity.pipe" ^
+          -s input1:video_filename=%LEFT_IMAGE_LIST% ^
+          -s input2:video_filename=%RIGHT_IMAGE_LIST% ^
+          -s depth_map:computer:ocv_stereo_disparity:calibration_file=%CALIBRATION_FILE% ^
+          -s output:file_name_template=%OUTPUT_DIRECTORY%/map%%06d.png %*
 
 pause

@@ -35,7 +35,7 @@ class ViameRunner:
         if isinstance(pipeline_path, str):
             pipeline_path = Path(self.viame_install, "configs", pipeline_path)
 
-        cmd = ["kwiver", "runner", str(pipeline_path)]
+        cmd = ["viame", "runner", str(pipeline_path)]
         if overrides:
             for k, v in overrides.items():
                 cmd += ["-s", f"{k}={v}"]
