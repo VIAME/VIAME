@@ -1,14 +1,15 @@
 # Interactive Annotation
 
-VIAME and DIVE have three tools that cut down on drawing annotations by hand. Each is summarized briefly below. The first two have their own pages next in this manual, and point-based segmentation is covered in full here.
+VIAME and DIVE have four ways to cut down on drawing annotations by hand. Each is summarized briefly below. The first two have their own pages next in this manual. Point-based segmentation, and running an existing model then correcting its results, are covered here.
 
 | Tool | Starts from | Gives | Needs | Details |
 |----|----|----|----|----|
 | Search by image/video example | An example image, a frame of a video, or an existing annotation | The most similar objects across many datasets, and a quick model trained from your feedback | A search index, built on the Query page of DIVE or from the command line | [Video and image query-based search](https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html) |
 | Text queries | A description in words, such as "fish" or "sea turtle" | Boxes, masks and tracks for every matching object in a dataset | The SAM3 add-on, or a vision-language model served by Ollama | [Text query and VLM](https://viame.github.io/VIAME/sections/text_query_and_vlm.html) |
 | Point-based segmentation | A few clicks on one object | An outline (mask) of that object | Nothing extra; better models with the SAM2 or SAM3 add-on | [Below](#point-based-segmentation) |
+| Correcting an existing model | A detector or tracker that is already trained | Detections or tracks across a whole dataset, to review and correct | A model that already finds the objects reasonably well | [Below](#correcting-an-existing-models-results) |
 
-They work well together. A text query or an image or video search gives a first set of annotations quickly, point-based segmentation tidies up the outlines that need it, and the corrected annotations can then train a detector. See [model generation workflows](https://viame.github.io/VIAME/sections/model_generation_workflows.html) for how these fit into a project.
+They work well together. Running an existing model, a text query or an image or video search gives a first set of annotations quickly, point-based segmentation tidies up the outlines that need it, and the corrected annotations can then train a detector. See [model generation workflows](https://viame.github.io/VIAME/sections/model_generation_workflows.html) for how these fit into a project.
 
 ## Search by Image or Video Example
 
@@ -59,3 +60,17 @@ python -m viame.core.interactive_segmentation \
 ```
 
 `interactive_segmenter_sam2.conf` and `interactive_segmenter_sam3.conf` are added by the SAM2 and SAM3 add-ons.
+
+## Correcting an Existing Model's Results
+
+<p align="center">
+<a href="../_static/images/DIVE-Run-Pipeline-Detector.jpg"><img src="../_static/images/DIVE-Run-Pipeline-Detector.jpg" alt="The DIVE Run Pipeline menu with the Detectors category open" width="70%"></a>
+</p>
+
+Often the quickest start is a model that already exists. Instead of annotating from scratch, run a detector or tracker that is already trained, then correct what it gets wrong. Correcting is usually much faster than drawing, and each round of training on the corrected annotations gives a model that needs less correcting the next time.
+
+1. Open the dataset in DIVE and click **Run Pipeline**. Pick a model that suits the imagery: a general one such as **Detectors** → `generic proposals` or **Trackers** → `generic proposals`, one from an installed add-on such as the default fish models, or one you trained yourself under **Trained**. Add-ons are installed from the **Add-Ons** tab of DIVE Desktop, or as described on the [VIAME Add-Ons wiki](https://github.com/VIAME/VIAME/wiki/Installing-Add-Ons); the [model zoo](https://github.com/VIAME/VIAME/wiki/Model-Zoo-and-Add-Ons) lists what is available.
+2. When the job finishes, review the results: delete false detections, fix boxes and classes, and add the objects it missed. The confidence threshold in the type list hides low-scoring detections while you review, and point-based segmentation can tidy up outlines.
+3. Train a new model on the corrected annotations; see [detector training](https://viame.github.io/VIAME/sections/object_detector_training.html).
+
+The same pipelines can be run from the command line with `viame run`; see [object detection](https://viame.github.io/VIAME/sections/object_detection.html) and [object tracking](https://viame.github.io/VIAME/sections/object_tracking.html). This is the partial automation workflow described in [model generation workflows](https://viame.github.io/VIAME/sections/model_generation_workflows.html).
