@@ -69,5 +69,6 @@
 	ignore = dirty
 [submodule "packages/pytorch-libs/deimv2"]
 	path = packages/pytorch-libs/deimv2
-	url = https://github.com/Intellindust-AI-Lab/DEIMv2.git
+	url = https://github.com/VIAME/DEIMv2.git
 	ignore = dirty
+	branch = viame/main-lite

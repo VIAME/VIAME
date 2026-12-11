@@ -2,11 +2,11 @@
 # BSD 3-Clause License. See either the root top-level LICENSE file or  #
 # https://github.com/VIAME/VIAME/blob/main/LICENSE.txt for details.    #
 
-"""Early stopping in VIAME's patched DEIMv2 DetSolver.fit.
+"""Early stopping in DetSolver.fit on VIAME's DEIMv2 fork (viame/main).
 
-The patched file is loaded from packages/patches/deimv2 under stub parent
-modules, so the real fit() loop runs against a scripted validation mAP
-without DEIMv2's dependencies, a model or a dataset.
+The solver is loaded from the submodule's source under stub parent modules,
+so the real fit() loop runs against a scripted validation mAP without
+DEIMv2's dependencies, a model or a dataset.
 """
 import importlib.util
 import sys
@@ -15,8 +15,11 @@ from pathlib import Path
 
 import pytest
 
-SOLVER = (Path(__file__).resolve().parents[3] / 'packages' / 'patches' /
+SOLVER = (Path(__file__).resolve().parents[3] / 'packages' / 'pytorch-libs' /
           'deimv2' / 'engine' / 'solver' / 'det_solver.py')
+
+if not SOLVER.is_file():
+    pytest.skip('the deimv2 submodule is not checked out', allow_module_level=True)
 
 STOP_EPOCH = 20     # augmented epochs
 TOTAL_EPOCHS = 28   # plus 8 without augmentation

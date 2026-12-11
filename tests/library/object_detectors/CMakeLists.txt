@@ -92,8 +92,9 @@ if( VIAME_ENABLE_PYTHON AND VIAME_ENABLE_PYTORCH )
 endif()
 
 if( VIAME_ENABLE_PYTHON )
-  # Runs the patched DEIMv2 training loop against a scripted validation mAP;
-  # needs no DEIMv2 install, model or GPU, so it is not behind the option.
+  # Runs the DEIMv2 fork's training loop against a scripted validation mAP;
+  # needs the submodule checked out (it skips otherwise) but no DEIMv2
+  # install, model or GPU, so it is not behind the option.
   viame_add_test(
     NAME    "unit:object_detectors:deimv2_early_stopping"
     TARGET  "${CMAKE_CURRENT_SOURCE_DIR}/test_deimv2_early_stopping.py"
