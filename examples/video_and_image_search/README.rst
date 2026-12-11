@@ -49,6 +49,12 @@ it.
 Building an Index
 -----------------
 
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Query-Index.jpg
+   :width: 80%
+   :align: center
+   :alt: The Index view of the DIVE Desktop Query page with two datasets ready to index
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Query-Index.jpg
+
 Open the Query tab, or select datasets in the Library and click Index. Add the datasets to be
 searched, choose how they are described, and press Build index:
 
@@ -93,8 +99,8 @@ The web version has a Query tab for image and video frame queries with refinemen
 Saving models and saving results as annotations are in the desktop version only. Text queries
 run on the web as pipelines; see `text query and VLM`_.
 
-Advanced: Searching from the Command Line
-=========================================
+Searching from the Command Line
+===============================
 
 This section is for users comfortable with a terminal; everything above can be done in DIVE
 without it. The same index and queries are available from a terminal through ``viame index`` and the scripts

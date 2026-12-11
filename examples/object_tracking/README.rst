@@ -40,15 +40,49 @@ upstream detector can also be trained -- see the `object detector training examp
 .. _object tracker training examples: https://github.com/VIAME/VIAME/blob/main/examples/object_tracker_training
 .. _object detector training examples: https://github.com/VIAME/VIAME/blob/main/examples/object_detector_training
 
-In the **DIVE** interface, pipelines are organized into menu groups based on the first
-word of the pipeline file name. Automatic multi-target trackers appear under the
-**Tracker** menu (e.g. Tracker -> Generic Proposals for
-``tracker_generic_proposals.pipe``). User-initialized trackers appear under the
-**Utilities** menu (e.g. Utilities -> Track Selections Default Mask for
-``utility_track_selections_default_mask.pipe``, Utilities -> Track Selections SAM2 for
-``utility_track_selections_sam2.pipe``, etc.). In the **VIEW** interface, all pipelines
-are available in the pipelines dropdown.
 
+**************************
+Tracking Objects in DIVE
+**************************
+
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Run-Pipeline-Tracker.jpg
+   :width: 70%
+   :align: center
+   :alt: The DIVE Run Pipeline menu with the Trackers category open
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Run-Pipeline-Tracker.jpg
+
+Both kinds of tracker can be run from DIVE, with no command line.
+
+Automatic Trackers
+------------------
+
+1. Open or import a video or image sequence in DIVE.
+2. Click **Run Pipeline**, open the **Trackers** category and pick a tracker, such as
+   ``generic proposals``, or ``default fish fusion`` from the default fish add-on. Each
+   runs a detector and links its detections into tracks.
+3. The tracker runs as a job; when it finishes, the tracks become the dataset's
+   annotations.
+
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Viewer-Fish-Tracks.jpg
+   :width: 70%
+   :align: center
+   :alt: Fish tracks from the default fish tracker shown in the DIVE viewer
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Viewer-Fish-Tracks.jpg
+
+Following Objects You Select
+----------------------------
+
+1. Draw a box around each object to follow, on the first frame it appears.
+2. Click **Run Pipeline**, open the **Utilities** category and run a ``track
+   selections`` pipeline: ``track selections sam3``, ``track selections sam2`` or
+   ``track selections default mask``, from the SAM3, SAM2 and SiamMask add-ons. Install
+   them from the **Add-Ons** tab on DIVE Desktop.
+3. Each single-frame box is followed through the frames after it. Tracks that already
+   span several frames are left as they are.
+
+Trackers can also be trained on your own track annotations from DIVE's **Training** tab;
+see the `object tracker training examples
+<https://github.com/VIAME/VIAME/blob/main/examples/object_tracker_training>`__.
 
 *******************************
 Automatic Multi-Target Trackers
@@ -412,9 +446,9 @@ There are a number of pieces of code used in the approach, including:
 * configs/pipelines/common_image_stabilizer.pipe
 
 
-***************
-Example Scripts
-***************
+****************************************
+Running Trackers from the Command Line
+****************************************
 
 Automatic Multi-Target Tracking
 --------------------------------

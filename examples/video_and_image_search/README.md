@@ -18,6 +18,10 @@ The Query page of DIVE Desktop searches many datasets at once, from an image, a 
 
 ### Building an Index
 
+<p align="center">
+<a href="../../docs/manual/_static/images/DIVE-Query-Index.jpg"><img src="../../docs/manual/_static/images/DIVE-Query-Index.jpg" alt="The Index view of the DIVE Desktop Query page with two datasets ready to index" width="80%"></a>
+</p>
+
 Open the Query tab, or select datasets in the Library and click Index. Add the datasets to be searched, choose how they are described, and press Build index:
 
 - Around generic detections - runs the generic object detector and describes its boxes
@@ -46,7 +50,7 @@ Save model keeps the refined model as a trained pipeline, listed in the trained 
 
 The web version has a Query tab for image and video frame queries with refinement, described in [DIVE query](https://viame.github.io/VIAME/sections/dive/Query.html#search-on-the-web). Saving models and saving results as annotations are in the desktop version only. Text queries run on the web as pipelines; see [text query and VLM](https://viame.github.io/VIAME/sections/text_query_and_vlm.html).
 
-## Advanced: Searching from the Command Line
+## Searching from the Command Line
 
 This section is for users comfortable with a terminal; everything above can be done in DIVE without it. The same index and queries are available from a terminal through `viame index` and the scripts in this folder, which suits large archives, machines without a display and scripted workflows.
 

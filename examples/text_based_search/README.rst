@@ -83,11 +83,13 @@ the Text Query panel of the context sidebar, which with a vision-language model 
 answer questions about the current frame or the selected track and save the answers as
 attributes.
 
-.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/Perform-Text-Query.jpg
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Text-Query-Dialog.jpg
+   :width: 80%
    :align: center
+   :alt: The Text Query dialog in the DIVE annotation viewer
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Text-Query-Dialog.jpg
 
-*The SAM3 text query dialog in DIVE prompts for a text description of objects to detect
-and track.*
+*The Text Query dialog, opened from the Q button in the editing toolbar.*
 
 .. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/Text-Query-Result1.jpg
    :align: center
@@ -115,9 +117,9 @@ Additionally, the interactive segmentation service can be started with the SAM3
 configuration to enable point-click and text-based segmentation directly within the
 annotation view.
 
-*********************************************
-Advanced: Command Line and Pipeline Reference
-*********************************************
+*************************************
+Command Line and Pipeline Reference
+*************************************
 
 The sections below run the same text queries from a terminal, and describe each pipeline
 and its settings. The scripts in this folder, ``run_sam3_text_query`` and

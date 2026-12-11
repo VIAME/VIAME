@@ -37,10 +37,10 @@ DIVE is the easiest way to run a text query. DIVE Desktop has a Text Query butto
 Click the Text Query button in the editing toolbar, or press Q, choose the model, type a description of the objects to find and press Search. The query runs on the current frame, or on every frame as a job when Apply to all frames is checked. The same choices are in the Text Query panel of the context sidebar, which with a vision-language model can also answer questions about the current frame or the selected track and save the answers as attributes.
 
 <p align="center">
-<img src="../../docs/manual/_static/images/Perform-Text-Query.jpg" alt="image" width="80%">
+<a href="../../docs/manual/_static/images/DIVE-Text-Query-Dialog.jpg"><img src="../../docs/manual/_static/images/DIVE-Text-Query-Dialog.jpg" alt="The Text Query dialog in the DIVE annotation viewer" width="80%"></a>
 </p>
 
-*The SAM3 text query dialog in DIVE prompts for a text description of objects to detect and track.*
+*The Text Query dialog, opened from the Q button in the editing toolbar.*
 
 <p align="center">
 <img src="../../docs/manual/_static/images/Text-Query-Result1.jpg" alt="image" width="80%">
@@ -56,7 +56,7 @@ The Text mode of the Query page searches sampled frames of many datasets at once
 
 The text query pipelines appear in the utilities category of the pipeline menu, as `text query sam3 tracking`, `text query sam3 no tracking`, `text query sam3 gridded`, `text query ollama vlm tracking` and `text query ollama vlm no tracking`. Choosing one prompts for the text query, then runs it on the whole dataset as a job. The SAM3 pipelines are listed once the add-on is installed, on the server for DIVE Web. Additionally, the interactive segmentation service can be started with the SAM3 configuration to enable point-click and text-based segmentation directly within the annotation view.
 
-## Advanced: Command Line and Pipeline Reference
+## Command Line and Pipeline Reference
 
 The sections below run the same text queries from a terminal, and describe each pipeline and its settings. The scripts in this folder, `run_sam3_text_query` and `run_ollama_vlm_text_query`, run one of each on the images listed in `input_list.txt`.
 

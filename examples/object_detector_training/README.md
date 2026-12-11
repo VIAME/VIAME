@@ -6,7 +6,26 @@ This document corresponds to the [object detector training](https://github.com/V
 
 For details on the available detection algorithms themselves, see the [object detection examples](https://github.com/VIAME/VIAME/blob/main/examples/object_detection).
 
-In the **DIVE** interface, training can be launched from the training menu by selecting a configuration. On the command line, training is launched via:
+## Training a Detector in DIVE
+
+<p align="center">
+<a href="../../docs/manual/_static/images/DIVE-Training-Page.jpg"><img src="../../docs/manual/_static/images/DIVE-Training-Page.jpg" alt="The DIVE Desktop training page with two datasets selected" width="70%"></a>
+</p>
+
+You can train a detector on your own annotations from DIVE, without the command line:
+
+1.  Annotate boxes or polygons around the objects of interest in one or more datasets, or import existing annotations.
+2.  On DIVE Desktop, open the **Training** tab. On DIVE Web, select the datasets in the data browser and click **Run Training**.
+3.  Name the model (**Output Name** on desktop, **New Model Name** on web) and pick a **Configuration File**. `train_detector_default` is a good place to start: it picks a detector architecture to suit your data, as described in [Default (Automatic) Training](#default-automatic-training). The other configurations correspond to the trainers described below.
+4.  On desktop, add datasets with the **+** button next to each one, or **Select all**. A labels file, a time limit and training on annotated frames only are optional.
+5.  Click **Train on (N) Datasets**. Training runs as a job, which you can follow on the **Jobs** tab; depending on the configuration and the amount of data it takes from minutes to days.
+6.  When it finishes, the new detector is listed under **Trained** in the **Run Pipeline** menu, ready to run on new data.
+
+To hold datasets out of training for validation or testing, set their **Split** in the library (desktop) or data browser (web) before training; see [training splits](https://viame.github.io/VIAME/sections/dive/Pipeline-Documentation.html#train-validation-and-test-splits).
+
+## Training from the Command Line
+
+Training is launched from the command line with `viame train`:
 
 ```bash
 viame train -i /path/to/training/data -c train_config.conf --threshold 0.0
@@ -425,7 +444,7 @@ When deciding which detector to train, consider your dataset size, the character
 
 **Unsure what to use:** Run the **adaptive** trainer -- it will analyze your data statistics (object sizes, density, aspect ratios, scale variance, overlap) and select the best option(s) automatically, training up to 3 models sequentially.
 
-## Example Scripts
+## Command Line Example Scripts
 
 ### Training Scripts
 

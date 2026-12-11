@@ -6,6 +6,25 @@ This document corresponds to the [object tracker training](https://github.com/VI
 
 For details on the available tracking algorithms themselves, see the [object tracking examples](https://github.com/VIAME/VIAME/blob/main/examples/object_tracking). For training the upstream detection models used by multi-target trackers, see the [object detector training examples](https://github.com/VIAME/VIAME/blob/main/examples/object_detector_training).
 
+## Training a Tracker in DIVE
+
+<p align="center">
+<a href="../../docs/manual/_static/images/DIVE-Training-Page.jpg"><img src="../../docs/manual/_static/images/DIVE-Training-Page.jpg" alt="The DIVE Desktop training page" width="70%"></a>
+</p>
+
+Trackers can be trained on your own track annotations from DIVE, the same way as detectors:
+
+1.  Annotate tracks, the same object linked across frames, in one or more datasets, or import existing track annotations. See the [DIVE annotation quickstart](https://viame.github.io/VIAME/sections/dive/Annotation-QuickStart.html).
+2.  On DIVE Desktop, open the **Training** tab. On DIVE Web, select the datasets in the data browser and click **Run Training**.
+3.  Name the model (**Output Name** on desktop, **New Model Name** on web) and pick a **Configuration File**. Tracker configurations start with `train_tracker`. `train_tracker_default` is a good place to start: it picks a tracker to suit your data, as described in [Default Tracker Training](#default-tracker-training).
+4.  On desktop, add datasets with the **+** button next to each one, or **Select all**. A labels file, a time limit and training on annotated frames only are optional.
+5.  Click **Train on (N) Datasets**. Training runs as a job, which you can follow on the **Jobs** tab; depending on the configuration and the amount of data it takes from minutes to days.
+6.  When it finishes, the new tracker is listed under **Trained** in the **Run Pipeline** menu, ready to run on new data.
+
+To hold datasets out of training for validation or testing, set their **Split** in the library (desktop) or data browser (web) before training; see [training splits](https://viame.github.io/VIAME/sections/dive/Pipeline-Documentation.html#train-validation-and-test-splits).
+
+## Training from the Command Line
+
 > [!NOTE]
 > The `viame train` tracker training option (`-tt`) is a new addition and is currently in **beta**. It may change in future releases.
 
@@ -219,7 +238,7 @@ When deciding which tracker to train, consider your data characteristics:
 
 **Unsure what to use:** Run the **default** trainer -- it trains ByteTrack, or BoT-SORT with camera motion compensation when the groundtruth shows a moving camera.
 
-## Example Scripts
+## Command Line Example Scripts
 
 ### Training Scripts
 

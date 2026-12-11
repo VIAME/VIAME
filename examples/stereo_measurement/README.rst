@@ -23,6 +23,35 @@ When only one camera is available, see `monocular measurement
 <https://viame.github.io/VIAME/sections/monocular_measurement.html>`__, which measures from the camera's height above
 the scene instead.
 
+Measuring in DIVE
+=================
+
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Stereo-Viewer.jpg
+   :width: 85%
+   :align: center
+   :alt: A calibrated stereo dataset in DIVE with automatically measured fish in both cameras
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Stereo-Viewer.jpg
+
+Once you have a calibration (see `Calibration <#calibration>`__ below to make one),
+stereo measurement can be done from DIVE:
+
+1. On the DIVE Desktop **Library** page, import the data as **Stereo**: pick the left
+   and right image sequences or videos, and the calibration file. Side-by-side imagery
+   can be imported with **Stitched**. DIVE Web imports stereo data the same way.
+2. To measure automatically, click **Run Pipeline**, open the **Stereo** category and
+   run ``track and measure default fish``, which detects, tracks and measures fish on
+   both cameras (it needs the default fish add-on), or ``detect and measure gmm motion``
+   for moving fish without the add-on.
+3. To measure fish you annotated yourself, mark each fish's head and tail in both
+   cameras, then run ``measure current annots default`` from the same category.
+4. Each measured detection gets a ``length`` attribute in the calibration's units, shown
+   in the attributes panel when the fish is selected and written to exported files.
+
+On DIVE Desktop, **Stereo Settings** in the track list's creation settings can also copy
+a new annotation to the other camera, and recompute lengths as you edit head and tail
+lines. See `interactive stereo
+<https://viame.github.io/VIAME/sections/dive/Multicamera-data.html#interactive-stereo-desktop>`__.
+
 Calibration
 ===========
 
@@ -671,8 +700,8 @@ uses a polyline (no spline smoothing), while ``measure_curve`` retains its
 configurable smoothing and bidirectional options.
 
 
-Running the Example Scripts
-===========================
+Running Measurement from the Command Line
+=========================================
 
 Run CMake to automatically download the demo data into this example folder.
 Alternatively you can download the demo data `directly`_.
