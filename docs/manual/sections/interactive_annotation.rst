@@ -14,11 +14,11 @@ point-based segmentation is covered in full here.
      - Gives
      - Needs
      - Details
-   * - Search by example
+   * - Search by image/video example
      - An example image, a frame of a video, or an existing annotation
      - The most similar objects across many datasets, and a quick model trained from
        your feedback
-     - A search index, built on the Query page of DIVE
+     - A search index, built on the Query page of DIVE or from the command line
      - `Video and image query-based search
        <https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html>`__
    * - Text queries
@@ -33,23 +33,23 @@ point-based segmentation is covered in full here.
      - Nothing extra; better models with the SAM2 or SAM3 add-on
      - `Point-Based Segmentation`_
 
-They work well together. A text query or a search gives a first set of annotations
+They work well together. A text query or an image or video search gives a first set of annotations
 quickly, point-based segmentation tidies up the outlines that need it, and the corrected
 annotations can then train a detector. See `model generation workflows
 <https://viame.github.io/VIAME/sections/model_generation_workflows.html>`__ for how
 these fit into a project.
 
-*****************
-Search by Example
-*****************
+********************************
+Search by Image or Video Example
+********************************
 
 .. image:: ../_static/images/DIVE-Query-Index.jpg
    :alt: The Index view of the DIVE Desktop Query page with two datasets ready to index
    :width: 70%
    :align: center
 
-Search by example finds objects that look like one you show it. The datasets to search
-are first indexed on the **Query** page of DIVE Desktop. A query then starts from an
+Search by example finds objects that look like one you show it. The datasets to search are first indexed, on the **Query** page of DIVE Desktop or from
+the command line with ``viame index``. A query then starts from an
 image, a frame of a video, or an annotation already in a dataset, and returns the most
 similar objects as a grid. Marking results as correct or incorrect re-ranks them, and
 the refined result can be saved as a model, which runs like any other detector, or as
