@@ -51,7 +51,7 @@ Everything VIAME does can be run from a terminal through the `viame` command, wh
 Three older desktop tools remain in the installers for a few specialized cases, but are no longer developed now that DIVE covers what they do:
 
 - **VIEW:** the original C++ annotator for boxes and polygons, still quick on very high resolution imagery, see [VIEW interface](https://viame.github.io/VIAME/sections/view_interface.html)
-- **SEARCH:** standalone image and video search, refined by feedback on the results
+- **SEARCH:** standalone image and video search, refined by feedback on the results, replaced by the Query page of DIVE, see [video and image search](https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html)
 - **SEAL:** box annotation across 2 to 4 camera views side by side
 
 ## Capabilities Breakdown
@@ -77,7 +77,7 @@ Three older desktop tools remain in the installers for a few specialized cases, 
 <tr><th>Stereo measurement pipelines</th><td class="y">Y</td><td class="n">N</td><td class="y">Y</td><td class="y">Y</td><td class="y">Y</td></tr>
 <tr><th>Interactive stereo measurement</th><td class="n">N</td><td class="n">N</td><td class="n">N</td><td class="y">Y</td><td class="p">P³</td></tr>
 <tr><th>Image and video search with refinement</th><td class="y">Y</td><td class="y">Y</td><td class="y">Y</td><td class="y">Y</td><td class="p">P⁴</td></tr>
-<tr><th>Text query</th><td class="y">Y</td><td class="n">N</td><td class="y">Y</td><td class="y">Y</td><td class="n">N</td></tr>
+<tr><th>Text query</th><td class="y">Y</td><td class="n">N</td><td class="y">Y</td><td class="y">Y</td><td class="p">P⁷</td></tr>
 <tr><th>Image enhancement output</th><td class="y">Y</td><td class="n">N</td><td class="y">Y</td><td class="y">Y</td><td class="y">Y</td></tr>
 <tr><th>Registration and mosaicing</th><td class="y">Y</td><td class="y">Y</td><td class="y">Y</td><td class="p">P⁵</td><td class="p">P⁵</td></tr>
 <tr><th>Scoring and evaluation</th><td class="y">Y</td><td class="n">N</td><td class="y">Y</td><td class="y">Y</td><td class="y">Y</td></tr>
@@ -90,7 +90,7 @@ Three older desktop tools remain in the installers for a few specialized cases, 
 </tbody>
 </table>
 
-<p class="cap-notes">¹ Through the REST API<br>² Launches DIVE<br>³ Smaller models, run in the browser<br>⁴ Image queries only, models cannot be saved<br>⁵ Registration only, no mosaic output<br>⁶ Server administrators only</p>
+<p class="cap-notes">¹ Through the REST API<br>² Launches DIVE<br>³ Smaller models, run in the browser<br>⁴ Image queries only, models cannot be saved<br>⁵ Registration only, no mosaic output<br>⁶ Server administrators only<br>⁷ As pipelines, when the server has the add-on or an Ollama server</p>
 
 ## GPU vs CPU Installations
 
