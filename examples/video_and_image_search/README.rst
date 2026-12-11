@@ -86,7 +86,8 @@ A query starts from one of:
 * Video - choose a dataset or video file and a frame, and optionally drag a box on it
 * Annotation - in the annotation viewer, the Image Query panel of the context sidebar searches
   from the selected annotation or track
-* Text - type what to find, which is searched for with the SAM3 add-on; see `text query and
+* Text - type what to find, which is searched for with the SAM3 add-on, installed from the **Add-Ons** tab
+  of DIVE Desktop or as described on the `VIAME Add-Ons wiki <https://github.com/VIAME/VIAME/wiki/Installing-Add-Ons>`__; see `text query and
   VLM`_
 
 Results come back as a grid of cropped images, ranked by similarity. Mark results correct or

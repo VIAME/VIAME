@@ -32,13 +32,13 @@ polygon to each one. They read ``detections.csv`` and write ``computed_detection
 
    * - Pipeline
      - Method
-   * - ``utility_add_segmentations_watershed.pipe``
+   * - ``utility_add_segmentations_watershed.pipe`` (DIVE: **Utilities** → ``add segmentations watershed``)
      - OpenCV watershed, no model or GPU required
-   * - ``utility_add_segmentations_sam2.pipe``
+   * - ``utility_add_segmentations_sam2.pipe`` (DIVE: **Utilities** → ``add segmentations sam2``)
      - SAM2, from the SAM2 add-on
-   * - ``utility_add_segmentations_sam3.pipe``
+   * - ``utility_add_segmentations_sam3.pipe`` (DIVE: **Utilities** → ``add segmentations sam3``)
      - SAM3, from the SAM3 add-on
-   * - ``utility_add_segmentations_default.pipe``
+   * - ``utility_add_segmentations_default.pipe`` (DIVE: **Utilities** → ``add segmentations default``)
      - Installed by the SAM2 add-on, runs the SAM2 pipeline
 
 Masks can also be drawn interactively in DIVE by clicking on an object, or produced from
@@ -192,7 +192,7 @@ the whole frame, carrying the score of every class it knows.
 Example: HabCam substrate classification
 ========================================
 
-The HabCam add-on includes a working example, ``detector_habcam_substrate.pipe``. It
+The HabCam add-on includes a working example, ``detector_habcam_substrate.pipe`` (DIVE: **Detectors** → ``habcam substrate``). It
 runs 22 full-frame classifiers on each seafloor image and merges their output into one
 ``computed_detections.csv``. Each classifier answers one question about the background,
 including:

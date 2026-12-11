@@ -35,7 +35,7 @@ The length is written to each detection as a `length` attribute. With metadata, 
 
 ## Calibrating a Single Camera
 
-`utility_calibrate_single_camera.pipe` computes the intrinsics and distortion coefficients of one camera from images or video of a calibration target. It first looks for a checkerboard and, failing that, a grid of bright dots.
+`utility_calibrate_single_camera.pipe` (DIVE: **Utilities** → `calibrate single camera`) computes the intrinsics and distortion coefficients of one camera from images or video of a calibration target. It first looks for a checkerboard and, failing that, a grid of bright dots.
 
 ```bash
 ./calibrate_single_camera.sh calibration_images.txt 25.0
@@ -64,8 +64,8 @@ The HabCam add-on includes two pipelines that detect scallops in downward-lookin
 
 | Pipeline | Detects |
 |----|----|
-| `detector_habcam_measure_scallops_one_class_metadata.pipe` | Scallops as a single class |
-| `detector_habcam_measure_scallops_four_class_metadata.pipe` | Scallops in four classes |
+| `detector_habcam_measure_scallops_one_class_metadata.pipe` (DIVE: **Detectors** → `habcam measure scallops one class metadata`) | Scallops as a single class |
+| `detector_habcam_measure_scallops_four_class_metadata.pipe` (DIVE: **Detectors** → `habcam measure scallops four class metadata`) | Scallops in four classes |
 
 With the add-on installed, run the first on the example imagery with:
 

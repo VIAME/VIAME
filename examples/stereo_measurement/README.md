@@ -23,11 +23,13 @@ When only one camera is available, see [monocular measurement](https://viame.git
 Once you have a calibration (see [Calibration](#calibration) below to make one), stereo measurement can be done from DIVE:
 
 1.  On the DIVE Desktop **Library** page, import the data as **Stereo**: pick the left and right image sequences or videos, and the calibration file. Side-by-side imagery can be imported with **Stitched**. DIVE Web imports stereo data the same way.
-2.  To measure automatically, click **Run Pipeline**, open the **Stereo** category and run `track and measure default fish`, which detects, tracks and measures fish on both cameras (it needs the default fish add-on), or `detect and measure gmm motion` for moving fish without the add-on.
+2.  To measure automatically, click **Run Pipeline**, open the **Stereo** category and run `track and measure default fish`, which detects, tracks and measures fish on both cameras (it needs the default fish add-on, installed from the **Add-Ons** tab of DIVE Desktop or as described on the [VIAME Add-Ons wiki](https://github.com/VIAME/VIAME/wiki/Installing-Add-Ons)), or `detect and measure gmm motion` for moving fish without the add-on.
 3.  To measure fish you annotated yourself, mark each fish's head and tail in both cameras, then run `measure current annots default` from the same category.
 4.  Each measured detection gets a `length` attribute in the calibration's units, shown in the attributes panel when the fish is selected and written to exported files.
 
 On DIVE Desktop, **Stereo Settings** in the track list's creation settings can also copy a new annotation to the other camera, and recompute lengths as you edit head and tail lines. See [interactive stereo](https://viame.github.io/VIAME/sections/dive/Multicamera-data.html#interactive-stereo-desktop).
+
+The **Stereo** category of the **Run Pipeline** menu is only shown for stereo datasets. Throughout this page, each pipeline file is followed by the category and name it has in that menu.
 
 ## Calibration
 
@@ -68,16 +70,16 @@ The `square_size` parameter must be set to the real-world size of a checkerboard
 
 ### Calibration Pipelines
 
-**stereo_calibrate_cameras_default.pipe**  
+**stereo_calibrate_cameras_default.pipe** (DIVE: **Stereo** → `calibrate cameras default`)  
 Stereo camera calibration from separate left and right camera inputs. Detects chessboard corners in both views, accumulates correspondences across frames, and computes stereo calibration matrices. Outputs `calibration_matrices.json`. This is the recommended pipeline for most stereo calibration tasks.
 
-**stereo_calibrate_cameras_fast.pipe**  
+**stereo_calibrate_cameras_fast.pipe** (DIVE: **Stereo** → `calibrate cameras fast`)  
 A faster variant of the stereo calibration pipeline that uses fewer frames (threshold of 25 vs. the default). Use this when you have a large number of calibration frames and want quicker results at the cost of slightly reduced accuracy.
 
-**utility_calibrate_single_camera.pipe**  
+**utility_calibrate_single_camera.pipe** (DIVE: **Utilities** → `calibrate single camera`)  
 Monocular (single camera) calibration from images of a chessboard target. Outputs `calibration.json`. Useful as a preliminary step before stereo calibration; see [monocular measurement](https://viame.github.io/VIAME/sections/monocular_measurement.html) for its use on its own.
 
-**utility_calibrate_stitched_stereo_pair.pipe**  
+**utility_calibrate_stitched_stereo_pair.pipe** (DIVE: **Utilities** → `calibrate stitched stereo pair`)  
 Calibrates a stereo pair from a single video or image input where left and right frames are horizontally concatenated (stitched side-by-side). The pipeline splits each frame, detects chessboard corners in both halves, and computes stereo calibration. Outputs `calibration_matrices.json`. Useful for cameras that record both views into a single file.
 
 To run a calibration pipeline from the command line, for example with separate camera inputs:
@@ -148,14 +150,14 @@ Measurement can be run on annotations that already exist, or fully automatically
 
 VIAME includes several methods for computing stereo disparity and depth maps, which are used internally by the measurement pipelines and can also be run standalone for visualization or custom processing. Each requires a calibration file, see [Calibration](#calibration).
 
-**stereo_compute_rectified_disparity.pipe**  
+**stereo_compute_rectified_disparity.pipe** (DIVE: **Stereo** → `compute rectified disparity`)  
 Computes rectified stereo disparity maps using the SGBM (Semi-Global Block Matching) algorithm with WLS filtering. Requires a pre-computed camera calibration file. Useful for visualizing depth or feeding into custom measurement workflows.
 
-**filter_stereo_depth_map.pipe**  
+**filter_stereo_depth_map.pipe** (DIVE: **Filters** → `stereo depth map`)  
 Filters and enhances stereo depth maps from horizontally concatenated stereo images. Applies CLAHE contrast enhancement and denoising before computing OCV stereo disparity. Outputs filtered depth map images.
 
 **Foundation Stereo (add-on)**  
-The Foundation Stereo add-on provides a deep learning-based stereo disparity model that produces higher quality depth estimates than traditional SGBM. It is available in three model sizes: `vits` (small, faster), `vitb` (base), and `vitl` (large, more accurate). The small variant is recommended for most use cases. Foundation Stereo is used by the `stereo_measure_current_annots_fdn_stereo_s.pipe` pipeline and can be enabled by installing the Foundation Stereo add-on.
+The Foundation Stereo add-on provides a deep learning-based stereo disparity model that produces higher quality depth estimates than traditional SGBM. It is available in three model sizes: `vits` (small, faster), `vitb` (base), and `vitl` (large, more accurate). The small variant is recommended for most use cases. Foundation Stereo is used by the `stereo_measure_current_annots_fdn_stereo_s.pipe` (DIVE: **Stereo** → `measure current annots fdn stereo s`) pipeline and can be enabled by installing the Foundation Stereo add-on.
 
 ### Measurement from Annotations Pipelines
 
@@ -185,34 +187,34 @@ These pipelines compute stereo measurements from user-provided annotations (e.g.
 
 *Stereo measurement results in DIVE showing detected objects with computed lengths displayed in the Track Details panel.*
 
-**stereo_measure_current_annots_default.pipe**  
+**stereo_measure_current_annots_default.pipe** (DIVE: **Stereo** → `measure current annots default`)  
 The default measurement-from-annotations pipeline. Uses Foundation Stereo (if the add-on is installed) for disparity estimation and ORB feature matching for stereo correspondence. Reads annotation files for both cameras, pairs detections, and outputs measured tracks to `computed_tracks2.csv`.
 
 **stereo_measure_current_annots_fdn_stereo_s.pipe (Foundation Stereo add-on)**  
 Uses the Foundation Stereo deep learning model (small variant) for high-quality disparity estimation. Recommended when the Foundation Stereo add-on is installed, as it generally produces more accurate measurements than traditional methods.
 
-**stereo_measure_current_annots_ncc_dino.pipe (DINO add-on)**  
+**stereo_measure_current_annots_ncc_dino.pipe (DINO add-on)** (DIVE: **Stereo** → `measure current annots ncc dino`)  
 Uses DINO visual features for template matching between left and right camera views, with NCC (Normalized Cross-Correlation) as a secondary matching stage. Can produce better correspondence in challenging cases where ORB features are insufficient.
 
-**stereo_measure_current_annots_seagis.pipe (SEAGIS add-on)**  
+**stereo_measure_current_annots_seagis.pipe (SEAGIS add-on)** (DIVE Desktop: **Stereo** → `measure current annots seagis`)  
 Uses the SEAGIS StereoLibLX library with `.CamCAL` calibration files for stereo measurement. Supports epipolar template matching as a fallback when only one camera has annotated keypoints. Use this pipeline if your calibration data is in the SEAGIS format.
 
 ### Fully Automatic Measurement Pipelines
 
 These pipelines perform end-to-end automatic detection and measurement without requiring any manual annotations.
 
-**stereo_track_and_measure_default_fish.pipe (default-fish add-on)**  
+**stereo_track_and_measure_default_fish.pipe (default-fish add-on)** (DIVE: **Stereo** → `track and measure default fish`)  
 Fully automatic fish detection, tracking and measurement pipeline. Runs the default fish detector (boxes, masks and head/tail keypoints) and a tracker on both stereo cameras, pairs left and right tracks, averages each pair's classification, and triangulates the head/tail keypoints into lengths that are aggregated per track. Outputs measured tracks to `computed_tracks1.csv` and `computed_tracks2.csv`.
 
-**stereo_detect_and_measure_default_fish.pipe (default-fish add-on)**  
+**stereo_detect_and_measure_default_fish.pipe (default-fish add-on)** (DIVE: **Stereo** → `detect and measure default fish`)  
 Same detector without a tracker: left and right detections are paired and measured independently on every frame, each pair sharing one track ID and an averaged classification.
 
-**stereo_detect_and_measure_gmm_motion.pipe**  
+**stereo_detect_and_measure_gmm_motion.pipe** (DIVE: **Stereo** → `detect and measure gmm motion`)  
 Automatic measurement pipeline using GMM (Gaussian Mixture Model) background subtraction to detect moving objects. Computes oriented bounding boxes for measurement. Best suited for stationary camera setups where fish swim through the field of view.
 
 ### Robust Disparity Segment Measurement
 
-**stereo_measure_current_annots_sgbm.pipe** measures existing head-tail annotations using OpenCV SGBM/WLS and the shared `compute_measurements` process. It fits a disparity profile along each annotated segment, reconstructs the endpoint correspondences, and uses the existing triangulation, stereo track pairing, CSV output, and median track-length aggregation. Length units follow the calibration translation vector.
+**stereo_measure_current_annots_sgbm.pipe** (DIVE: **Stereo** → `measure current annots sgbm`) measures existing head-tail annotations using OpenCV SGBM/WLS and the shared `compute_measurements` process. It fits a disparity profile along each annotated segment, reconstructs the endpoint correspondences, and uses the existing triangulation, stereo track pairing, CSV output, and median track-length aggregation. Length units follow the calibration translation vector.
 
 The default fit uses 11 samples and permits at most 3 invalid or outlier samples, with a maximum disparity residual of 1 pixel. These are controlled by `disparity_segment_samples`, `disparity_segment_max_outliers`, and `disparity_segment_max_error` on the measurer. The neighborhood radius for each sample is `refine_keypoints_disparity_window` (default 7 pixels). The fit requires at least three inliers, a strict majority of the requested samples, and support spanning at least half the segment. The model assumes a straight 3D head-tail segment and fits in disparity space to account for perspective when its endpoints have different depths.
 
@@ -345,9 +347,9 @@ Use the same JSON fields as above, adding `left_disparity_path` and, for bidirec
 
 #### Batch pipeline
 
-`stereo_measure_current_annots_spline_generic.pipe` (fast-fdn-stereo add-on) measures every annotated centerline in a stereo dataset with the `compute_curved_measurements` process. Each left vertex is transferred to the right camera through Fast-Foundation-Stereo disparity on the rectified grid; in the default `bidirectional` mode a second inference on the swapped, flipped pair yields an independent right-reference disparity, every vertex must round trip within `consistency_px`, and the two curve lengths must agree. Right detections lacking a centerline receive the transferred vertices (and are created when missing); an annotated right centerline constrains the transfer and is kept as drawn unless `right_keypoint_policy` is `refine_all`. Measured detections carry `length`, `curved_length`, `straight_length` and `curvature_ratio` attributes, and the per-track aggregate is written as `avg_length`. Frames whose transfer fails any check keep no length.
+`stereo_measure_current_annots_spline_generic.pipe` (DIVE: **Stereo** → `measure current annots spline generic`) (fast-fdn-stereo add-on) measures every annotated centerline in a stereo dataset with the `compute_curved_measurements` process. Each left vertex is transferred to the right camera through Fast-Foundation-Stereo disparity on the rectified grid; in the default `bidirectional` mode a second inference on the swapped, flipped pair yields an independent right-reference disparity, every vertex must round trip within `consistency_px`, and the two curve lengths must agree. Right detections lacking a centerline receive the transferred vertices (and are created when missing); an annotated right centerline constrains the transfer and is kept as drawn unless `right_keypoint_policy` is `refine_all`. Measured detections carry `length`, `curved_length`, `straight_length` and `curvature_ratio` attributes, and the per-track aggregate is written as `avg_length`. Frames whose transfer fails any check keep no length.
 
-A detection without drawn spine vertices gets its centerline from its mask (polygon): the skeleton path between head and tail, smoothed and resampled to `centerline_vertices` points, is written back as `head`, `spine_NNN`, `tail` keypoints on the left camera and transferred to the right, so DIVE shows the curve on both. Head and tail come from the annotation when present and from the mask's hull extremes otherwise. Stray mask fragments and holes are removed first. Boxes with neither mask nor endpoints stay unmeasured by this pipe; `stereo_measure_current_annots_spline_fish.pipe` (default-fish add-on, also needs fast-fdn-stereo) runs the RF-DETR segmentation and keypoint heads inside the measurer first, so boxes alone are enough there. `centerline_source` restricts the choice to `keypoints` or `mask`.
+A detection without drawn spine vertices gets its centerline from its mask (polygon): the skeleton path between head and tail, smoothed and resampled to `centerline_vertices` points, is written back as `head`, `spine_NNN`, `tail` keypoints on the left camera and transferred to the right, so DIVE shows the curve on both. Head and tail come from the annotation when present and from the mask's hull extremes otherwise. Stray mask fragments and holes are removed first. Boxes with neither mask nor endpoints stay unmeasured by this pipe; `stereo_measure_current_annots_spline_fish.pipe` (DIVE: **Stereo** → `measure current annots spline fish`) (default-fish add-on, also needs fast-fdn-stereo) runs the RF-DETR segmentation and keypoint heads inside the measurer first, so boxes alone are enough there. `centerline_source` restricts the choice to `keypoints` or `mask`.
 
 #### Editable DIVE centerlines
 
