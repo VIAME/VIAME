@@ -53,6 +53,17 @@ if( VIAME_ENABLE_PYTHON )
     WORKING_DIRECTORY "${VIAME_INSTALL_DIR}"
   )
 
+  # The RF-DETR plateau learning-rate schedule's settings and callbacks, in a
+  # small PyTorch-Lightning fit on the CPU; skips without torch and Lightning.
+  viame_add_pytest_test(
+    NAME viame_plugins:pytorch:rfdetr_plateau
+    TARGET "${CMAKE_CURRENT_SOURCE_DIR}/test_rfdetr_plateau.py"
+    LABELS UNIT PYTORCH
+    TIMEOUT 300
+    SOURCE_SETUP
+    WORKING_DIRECTORY "${VIAME_INSTALL_DIR}"
+  )
+
   viame_add_pytest_test(
     NAME viame_plugins:pytorch:rfdetr_multipolygon
     TARGET "${CMAKE_CURRENT_SOURCE_DIR}/test_rfdetr_multipolygon.py"

@@ -1064,6 +1064,7 @@ def rfdetr_resume_lr_callback():
     its state lazily on the first step, so nothing is paid for it.
     """
     import pytorch_lightning as pl
+    import torch
 
     class _ResumeLRCallback(pl.Callback):
         # on_train_start runs inside the fit loop, after
@@ -1111,6 +1112,9 @@ def rfdetr_resume_lr_callback():
 
             for config in trainer.lr_scheduler_configs:
                 sched = config.scheduler
+                if isinstance(sched, torch.optim.lr_scheduler.ReduceLROnPlateau):
+                    self._restart_plateau(sched, fresh_sched, desired)
+                    continue
                 sched.base_lrs = list(desired)
                 # Mimic a scheduler that has just been constructed: __init__
                 # leaves last_epoch at 0 and _step_count at 1 after its own
@@ -1148,6 +1152,25 @@ def rfdetr_resume_lr_callback():
                   f"epoch {trainer.current_epoch}", flush=True)
 
         @staticmethod
+        def _restart_plateau(sched, fresh_sched, desired):
+            """Start a plateau schedule over at the config's settings.
+
+            The checkpoint brings back the previous run's factor, patience
+            and floor along with its count of evaluations without a gain, so
+            a resumed run would otherwise drop its rate on the old run's
+            terms, and possibly at once.
+            """
+            if isinstance(fresh_sched, torch.optim.lr_scheduler.ReduceLROnPlateau):
+                for key in ("factor", "patience", "cooldown", "min_lrs", "eps"):
+                    setattr(sched, key, getattr(fresh_sched, key))
+                sched._init_is_better(mode=fresh_sched.mode,
+                                      threshold=fresh_sched.threshold,
+                                      threshold_mode=fresh_sched.threshold_mode)
+            sched._reset()
+            sched.last_epoch = 0
+            sched._last_lr = list(desired)
+
+        @staticmethod
         def _restart_best_tracking(trainer):
             """Clear the previous run's best-mAP high-water marks.
 
@@ -1175,6 +1198,49 @@ def rfdetr_resume_lr_callback():
                 callback._skip_best_epochs = trainer.current_epoch + skip
 
     return _ResumeLRCallback()
+
+
+def rfdetr_plateau_callback():
+    """
+    Return a callback that steps a ReduceLROnPlateau schedule only after a
+    validation, and reports each reduction.
+
+    Lightning steps a plateau schedule at the end of every epoch, on the last
+    value of its metric. With eval_interval above 1 that is a stale value on
+    the epochs between validations -- and before the first validation there
+    is none, which Lightning treats as an error. Setting the schedule's
+    frequency to the validation interval lines the two up: both fire when
+    (epoch + 1) is a multiple of it.
+    """
+    import pytorch_lightning as pl
+
+    def _top_lr(trainer):
+        return max(group["lr"] for opt in trainer.optimizers
+                   for group in opt.param_groups)
+
+    class _PlateauCallback(pl.Callback):
+        def __init__(self):
+            self._lr = None
+
+        # After the restore, so it also holds for a resumed run.
+        def on_train_start(self, trainer, pl_module):
+            every = max(1, int(trainer.check_val_every_n_epoch or 1))
+            for config in trainer.lr_scheduler_configs:
+                if config.reduce_on_plateau:
+                    config.frequency = every
+            self._lr = _top_lr(trainer)
+
+        # The schedule steps after on_train_epoch_end, so a reduction shows
+        # at the start of the next epoch.
+        def on_train_epoch_start(self, trainer, pl_module):
+            lr = _top_lr(trainer)
+            if self._lr is not None and lr < self._lr * 0.999 and trainer.is_global_zero:
+                print(f"[rf_detr] validation metric stopped improving: learning "
+                      f"rate reduced from {self._lr:.3g} to {lr:.3g} "
+                      f"(epoch {trainer.current_epoch})", flush=True)
+            self._lr = lr
+
+    return _PlateauCallback()
 
 
 def ensure_fork_start_method():

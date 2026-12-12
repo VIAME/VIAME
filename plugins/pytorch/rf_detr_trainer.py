@@ -30,6 +30,7 @@ from viame.pytorch.utilities import (
     TrainingInterruptHandler,
     ensure_rfdetr_compatibility,
     apply_rfdetr_stem_lr,
+    rfdetr_plateau_callback,
     rfdetr_resume_lr_callback,
     rfdetr_stop_callback,
     training_stop_file,
@@ -453,9 +454,23 @@ class RFDETRTrainerConfig(scfg.DataConfig):
     lr_drop = scfg.Value(100, help='Epoch to drop learning rate (step schedule)')
     lr_scheduler = scfg.Value('step', help=(
         'Learning-rate schedule: "step" (hold LR, then a single 10x drop at '
-        'lr_drop) or "cosine" (smoothly anneal LR toward 0 across all epochs). '
-        'Cosine + early stopping avoids the constant-LR overfitting seen with '
-        'a step drop scheduled beyond the run length.'))
+        'lr_drop), "cosine" (smoothly anneal LR toward 0 across all epochs) '
+        'or "plateau" (hold LR, and cut it by lr_plateau_factor whenever the '
+        'validation metric early stopping follows has not improved for '
+        'lr_plateau_patience evaluations). Cosine or plateau + early stopping '
+        'avoids the constant-LR overfitting seen with a step drop scheduled '
+        'beyond the run length; plateau needs no run length, so it suits runs '
+        'that early stopping ends. Plateau ignores warmup_epochs.'))
+    lr_plateau_patience = scfg.Value(2, help=(
+        'Plateau schedule: evaluations without a gain in the validation '
+        'metric (of at least early_stopping_min_delta) before the LR is cut. '
+        'Keep early_stopping_patience above this plus lr_plateau_cooldown, so '
+        'the run has time to gain at the lower LR before it is stopped.'))
+    lr_plateau_cooldown = scfg.Value(2, help=(
+        'Plateau schedule: evaluations after a cut before evaluations without '
+        'a gain count toward the next one'))
+    lr_plateau_factor = scfg.Value(0.1, help=(
+        'Plateau schedule: what each cut multiplies every LR by'))
 
     # EMA settings
     use_ema = scfg.Value(True, help='Use exponential moving average')
@@ -1375,8 +1390,6 @@ class RFDETRTrainer(TrainDetector):
         grad_accum_steps = int(self._grad_accum_steps)
         weight_decay = float(self._weight_decay)
         warmup_epochs = float(self._warmup_epochs)
-        lr_drop = int(self._lr_drop)
-        lr_scheduler = str(self._lr_scheduler).strip().lower()
         use_ema = parse_bool(self._use_ema)
         ema_decay = float(self._ema_decay)
         early_stopping = parse_bool(self._early_stopping)
@@ -1406,8 +1419,7 @@ class RFDETRTrainer(TrainDetector):
             grad_accum_steps=grad_accum_steps,
             weight_decay=weight_decay,
             warmup_epochs=warmup_epochs,
-            lr_scheduler_kwargs={"lr_drop": lr_drop},
-            lr_scheduler=lr_scheduler,
+            **self._lr_schedule_kwargs(),
             use_ema=use_ema,
             ema_decay=ema_decay,
             early_stopping=early_stopping,
@@ -1446,6 +1458,8 @@ class RFDETRTrainer(TrainDetector):
         extra_callbacks = [stop_control]
         if resume_from:
             extra_callbacks.append(rfdetr_resume_lr_callback())
+        if self._uses_plateau():
+            extra_callbacks.append(rfdetr_plateau_callback())
 
         def _build_trainer_with_stop_control(*args, **kwargs):
             trainer = original_build_trainer(*args, **kwargs)
@@ -1621,6 +1635,50 @@ class RFDETRTrainer(TrainDetector):
             kw["prefetch_factor"] = int(self._prefetch_factor)
         return kw
 
+    def _uses_plateau(self):
+        return str(self._lr_scheduler).strip().lower() == "plateau"
+
+    def _selection_metric(self):
+        """The validation metric best-checkpoint selection and early stopping
+        follow, as rfdetr.training.trainer._append_training_callbacks names it
+        for best_model_metric "map" (the default, which VIAME keeps)."""
+        segmentation = parse_bool(self._segmentation)
+        if parse_bool(self._keypoints) and not segmentation:
+            return "val/keypoint_map_50_95"
+        metric = "val/segm_mAP_50_95" if segmentation else "val/mAP_50_95"
+        if int(self._min_class_support) > 0:
+            metric += "_gated"
+        return metric
+
+    def _lr_schedule_kwargs(self):
+        """TrainConfig fields for the configured learning-rate schedule."""
+        name = str(self._lr_scheduler).strip().lower()
+        if name != "plateau":
+            return {"lr_scheduler": name,
+                    "lr_scheduler_kwargs": {"lr_drop": int(self._lr_drop)}}
+        patience = int(self._lr_plateau_patience)
+        if patience < 1:
+            raise ValueError("lr_plateau_patience must be at least 1")
+        if float(self._warmup_epochs) > 0:
+            print("[rf_detr] warmup_epochs is ignored with the plateau "
+                  "schedule, which steps only on validation", flush=True)
+        # Torch counts the evaluations a cut waits beyond the first without
+        # a gain; lr_plateau_patience counts the one that triggers it too,
+        # as early_stopping_patience does.
+        return {
+            "lr_scheduler": "torch.optim.lr_scheduler.ReduceLROnPlateau",
+            "lr_scheduler_kwargs": {
+                "mode": "max",
+                "factor": float(self._lr_plateau_factor),
+                "patience": patience - 1,
+                "cooldown": int(self._lr_plateau_cooldown),
+                "threshold": float(self._early_stopping_min_delta),
+                "threshold_mode": "abs",
+            },
+            "lr_scheduler_interval": "epoch",
+            "lr_scheduler_monitor": self._selection_metric(),
+        }
+
     def _train_multi_gpu(self, dataset_dir, n_gpus):
         """Launch DDP training in a subprocess across all GPUs. PTL re-execs the
         entrypoint once per rank; this process waits, then packages the result."""
@@ -1645,8 +1703,7 @@ class RFDETRTrainer(TrainDetector):
             grad_accum_steps=int(self._grad_accum_steps),
             weight_decay=float(self._weight_decay),
             warmup_epochs=float(self._warmup_epochs),
-            lr_scheduler_kwargs={"lr_drop": int(self._lr_drop)},
-            lr_scheduler=str(self._lr_scheduler).strip().lower(),
+            **self._lr_schedule_kwargs(),
             use_ema=parse_bool(self._use_ema),
             ema_decay=float(self._ema_decay),
             early_stopping=parse_bool(self._early_stopping),
@@ -1698,6 +1755,7 @@ class RFDETRTrainer(TrainDetector):
             # extra="ignore" would drop it silently). The launcher applies it as a
             # patch per rank instead.
             lr_stem=float(self._lr_stem),
+            lr_plateau=self._uses_plateau(),
             # Every rank stops on these; see rfdetr_stop_callback.
             timeout_seconds=parse_timeout_seconds(self._timeout),
             stop_file=os.path.abspath(training_stop_file(self._train_directory)),
