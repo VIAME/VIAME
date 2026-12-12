@@ -460,7 +460,7 @@ class RFDETRTrainerConfig(scfg.DataConfig):
         'lr_plateau_patience evaluations). Cosine or plateau + early stopping '
         'avoids the constant-LR overfitting seen with a step drop scheduled '
         'beyond the run length; plateau needs no run length, so it suits runs '
-        'that early stopping ends. Plateau ignores warmup_epochs.'))
+        'that early stopping ends.'))
     lr_plateau_patience = scfg.Value(2, help=(
         'Plateau schedule: evaluations without a gain in the validation '
         'metric (of at least early_stopping_min_delta) before the LR is cut. '
@@ -1418,7 +1418,6 @@ class RFDETRTrainer(TrainDetector):
             lr_component_decay=lr_component_decay,
             grad_accum_steps=grad_accum_steps,
             weight_decay=weight_decay,
-            warmup_epochs=warmup_epochs,
             **self._lr_schedule_kwargs(),
             use_ema=use_ema,
             ema_decay=ema_decay,
@@ -1459,7 +1458,7 @@ class RFDETRTrainer(TrainDetector):
         if resume_from:
             extra_callbacks.append(rfdetr_resume_lr_callback())
         if self._uses_plateau():
-            extra_callbacks.append(rfdetr_plateau_callback())
+            extra_callbacks.append(rfdetr_plateau_callback(warmup_epochs))
 
         def _build_trainer_with_stop_control(*args, **kwargs):
             trainer = original_build_trainer(*args, **kwargs)
@@ -1655,13 +1654,11 @@ class RFDETRTrainer(TrainDetector):
         name = str(self._lr_scheduler).strip().lower()
         if name != "plateau":
             return {"lr_scheduler": name,
-                    "lr_scheduler_kwargs": {"lr_drop": int(self._lr_drop)}}
+                    "lr_scheduler_kwargs": {"lr_drop": int(self._lr_drop)},
+                    "warmup_epochs": float(self._warmup_epochs)}
         patience = int(self._lr_plateau_patience)
         if patience < 1:
             raise ValueError("lr_plateau_patience must be at least 1")
-        if float(self._warmup_epochs) > 0:
-            print("[rf_detr] warmup_epochs is ignored with the plateau "
-                  "schedule, which steps only on validation", flush=True)
         # Torch counts the evaluations a cut waits beyond the first without
         # a gain; lr_plateau_patience counts the one that triggers it too,
         # as early_stopping_patience does.
@@ -1677,6 +1674,9 @@ class RFDETRTrainer(TrainDetector):
             },
             "lr_scheduler_interval": "epoch",
             "lr_scheduler_monitor": self._selection_metric(),
+            # rfdetr cannot put its warmup in front of a plateau schedule;
+            # rfdetr_plateau_callback runs the ramp instead.
+            "warmup_epochs": 0.0,
         }
 
     def _train_multi_gpu(self, dataset_dir, n_gpus):
@@ -1702,7 +1702,6 @@ class RFDETRTrainer(TrainDetector):
             lr_component_decay=float(self._lr_component_decay),
             grad_accum_steps=int(self._grad_accum_steps),
             weight_decay=float(self._weight_decay),
-            warmup_epochs=float(self._warmup_epochs),
             **self._lr_schedule_kwargs(),
             use_ema=parse_bool(self._use_ema),
             ema_decay=float(self._ema_decay),
@@ -1756,6 +1755,7 @@ class RFDETRTrainer(TrainDetector):
             # patch per rank instead.
             lr_stem=float(self._lr_stem),
             lr_plateau=self._uses_plateau(),
+            warmup_epochs=float(self._warmup_epochs),
             # Every rank stops on these; see rfdetr_stop_callback.
             timeout_seconds=parse_timeout_seconds(self._timeout),
             stop_file=os.path.abspath(training_stop_file(self._train_directory)),

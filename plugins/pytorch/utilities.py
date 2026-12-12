@@ -1200,10 +1200,10 @@ def rfdetr_resume_lr_callback():
     return _ResumeLRCallback()
 
 
-def rfdetr_plateau_callback():
+def rfdetr_plateau_callback(warmup_epochs=0.0):
     """
-    Return a callback that steps a ReduceLROnPlateau schedule only after a
-    validation, and reports each reduction.
+    Return a callback that runs a ReduceLROnPlateau schedule's warmup, steps
+    the schedule only after a validation, and reports each reduction.
 
     Lightning steps a plateau schedule at the end of every epoch, on the last
     value of its metric. With eval_interval above 1 that is a stale value on
@@ -1211,7 +1211,14 @@ def rfdetr_plateau_callback():
     is none, which Lightning treats as an error. Setting the schedule's
     frequency to the validation interval lines the two up: both fire when
     (epoch + 1) is a multiple of it.
+
+    rfdetr cannot put a warmup in front of a plateau schedule, so the ramp is
+    applied here: the learning rates rise linearly from zero over the first
+    warmup_epochs of training, counted from the start of this run so that a
+    resume warms up again, as the other schedules do. It ends by the first
+    validation at the latest, before the schedule can first reduce a rate.
     """
+    import math
     import pytorch_lightning as pl
 
     def _top_lr(trainer):
@@ -1221,6 +1228,9 @@ def rfdetr_plateau_callback():
     class _PlateauCallback(pl.Callback):
         def __init__(self):
             self._lr = None
+            self._targets = None
+            self._warmup_batches = 0
+            self._batches = 0
 
         # After the restore, so it also holds for a resumed run.
         def on_train_start(self, trainer, pl_module):
@@ -1228,7 +1238,23 @@ def rfdetr_plateau_callback():
             for config in trainer.lr_scheduler_configs:
                 if config.reduce_on_plateau:
                     config.frequency = every
+            per_epoch = trainer.num_training_batches
+            if warmup_epochs > 0 and per_epoch and math.isfinite(per_epoch):
+                epochs = min(float(warmup_epochs), float(every))
+                self._warmup_batches = max(1, int(round(epochs * per_epoch)))
+                self._targets = [[group["lr"] for group in opt.param_groups]
+                                 for opt in trainer.optimizers]
+            self._batches = 0
             self._lr = _top_lr(trainer)
+
+        def on_train_batch_start(self, trainer, pl_module, batch, batch_idx):
+            if self._targets is None or self._batches >= self._warmup_batches:
+                return
+            scale = min(1.0, (self._batches + 1) / self._warmup_batches)
+            for opt, targets in zip(trainer.optimizers, self._targets):
+                for group, lr in zip(opt.param_groups, targets):
+                    group["lr"] = lr * scale
+            self._batches += 1
 
         # The schedule steps after on_train_epoch_end, so a reduction shows
         # at the start of the next epoch.

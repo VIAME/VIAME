@@ -124,7 +124,7 @@ def build_and_train(params):
     if train_kwargs.get("resume"):
         extra_callbacks.append(rfdetr_resume_lr_callback())
     if params.get("lr_plateau"):
-        extra_callbacks.append(rfdetr_plateau_callback())
+        extra_callbacks.append(rfdetr_plateau_callback(params.get("warmup_epochs", 0.0)))
 
     original_build_trainer = rfdetr_training.build_trainer
 

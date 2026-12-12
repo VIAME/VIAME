@@ -61,6 +61,8 @@ def test_plateau_settings_become_a_reduce_on_plateau():
     assert kwargs['lr_scheduler'] == 'torch.optim.lr_scheduler.ReduceLROnPlateau'
     assert kwargs['lr_scheduler_monitor'] == METRIC
     assert kwargs['lr_scheduler_interval'] == 'epoch'
+    # rfdetr's warmup cannot precede a plateau; the callback runs it.
+    assert kwargs['warmup_epochs'] == 0.0
     # lr_plateau_patience counts the evaluation that triggers the cut; torch does not.
     assert kwargs['lr_scheduler_kwargs'] == {
         'mode': 'max', 'factor': 0.1, 'patience': 1, 'cooldown': 2,
@@ -74,8 +76,9 @@ def test_plateau_follows_the_metric_best_checkpoint_selection_uses():
 
 
 def test_other_schedules_are_passed_through():
-    kwargs = trainer_settings(lr_scheduler='Cosine')._lr_schedule_kwargs()
-    assert kwargs == {'lr_scheduler': 'cosine', 'lr_scheduler_kwargs': {'lr_drop': 100}}
+    kwargs = trainer_settings(lr_scheduler='Cosine', warmup_epochs=0.25)._lr_schedule_kwargs()
+    assert kwargs == {'lr_scheduler': 'cosine', 'lr_scheduler_kwargs': {'lr_drop': 100},
+                      'warmup_epochs': 0.25}
     with pytest.raises(ValueError):
         trainer_settings(lr_plateau_patience=0)._lr_schedule_kwargs()
 
@@ -89,8 +92,10 @@ class Module(pl.LightningModule):
         self.scores = iter(scores)
         self.settings = settings
         self.seen = []
+        self.train_lrs = []
 
     def training_step(self, batch, index):
+        self.train_lrs.append(self.optimizers().param_groups[0]['lr'])
         return self.layer(batch[0]).pow(2).mean()
 
     def validation_step(self, batch, index):
@@ -113,7 +118,7 @@ class Module(pl.LightningModule):
 
 def fit(module, epochs, every, extra, tmp_path, ckpt_path=None):
     loader = torch.utils.data.DataLoader(
-        torch.utils.data.TensorDataset(torch.randn(8, 2)), batch_size=4)
+        torch.utils.data.TensorDataset(torch.randn(16, 2)), batch_size=4)
     trainer = pl.Trainer(
         max_epochs=epochs, check_val_every_n_epoch=every, callbacks=extra,
         logger=False, enable_checkpointing=False, enable_progress_bar=False,
@@ -151,3 +156,16 @@ def test_resume_restarts_the_plateau_at_the_new_settings(tmp_path):
     # without a gain are not yet enough for a cut.
     assert scheduler.patience == 3
     assert [lr for epoch, lr in module.seen if epoch >= 4] == [1e-3] * 3
+
+
+def test_warmup_ramps_in_before_the_first_validation(tmp_path):
+    settings = trainer_settings(lr_plateau_patience=1, lr_plateau_cooldown=0)
+    module = Module([0.3] * 4, settings)
+    # Four batches an epoch; asking for two epochs of warmup with validation
+    # every epoch ramps over the first epoch only.
+    fit(module, 3, 1, [callbacks['rfdetr_plateau_callback'](2.0)], tmp_path)
+    assert module.train_lrs[:4] == pytest.approx([2.5e-4, 5e-4, 7.5e-4, 1e-3])
+    # The cut after the second validation without a gain is kept, not
+    # overwritten by the ramp.
+    assert module.train_lrs[4:8] == pytest.approx([1e-3] * 4)
+    assert module.train_lrs[8:] == pytest.approx([1e-4] * 4)
