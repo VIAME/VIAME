@@ -10,6 +10,48 @@ This document corresponds to the `scoring and evaluation`_ example folder within
 VIAME desktop installation. Contained in this folder are a few options for scoring
 either detections, frame-level classifications, or object tracks.
 
+**Where this can be done:**
+
+- **DIVE Desktop** and **VIAME Web** (DIVE in a web browser): score annotations already in
+  DIVE on the **Scoring** page, as described next.
+- **Command line:** ``viame score``, or the scripts in this folder.
+
+----------------------
+Scoring in the DIVE UI
+----------------------
+
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Scoring-Page.jpg
+   :width: 80%
+   :align: center
+   :alt: The DIVE Desktop Scoring page with one sequence to score
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Scoring-Page.jpg
+
+DIVE's **Scoring** page runs the same ``viame score`` tool on annotations already in
+DIVE, on desktop and web, and presents the metrics and plots in the interface:
+
+1. Keep the ground truth apart from the results being scored. On DIVE Web, store them in
+   separate `annotation sets
+   <https://viame.github.io/VIAME/sections/dive/Annotation-Sets.html>`__, for example
+   ``groundTruth`` and ``default``. On DIVE Desktop, either side can also be an
+   annotation file on disk or another dataset.
+2. Open the **Scoring** tab, or select datasets in the library (desktop) or data browser
+   (web) and click **Score**.
+3. On **New run**, add each sequence with **Add a sequence**, then pick its **Computed
+   annotations** and **Ground truth** sources.
+4. **Parameters** sets the IoU threshold, box or polygon matching, per-class results and
+   the confidence threshold sweep; the defaults are a good start.
+5. Click **Score**. The run is saved with the dataset and opens on the **Results** tab.
+   A threshold sweep can also recommend a confidence threshold for each class and write
+   it to the dataset.
+
+See `DIVE scoring <https://viame.github.io/VIAME/sections/dive/Scoring.html>`__ for the
+details. The rest of this page describes the ``viame score`` command and the metrics it
+reports.
+
+-----------------------------
+Scoring from the Command Line
+-----------------------------
+
 The scripts take a computed detections file and a ground truth file, both in VIAME
 CSV format. Two example files are provided:
 

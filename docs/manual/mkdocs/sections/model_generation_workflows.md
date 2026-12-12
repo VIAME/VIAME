@@ -69,11 +69,13 @@ Use this once any detector finds most of the objects of interest, including a ge
 
 Video search with feedback starts from an example of what the user is looking for. The user then accepts or rejects the results the system returns. A simple model is trained from those answers.
 
-1. Create searchable index for a video archive (either at full frame level, detection level on top of pre-trained detectors, or track level)
-2. Launch search GUI
-3. Use search GUI to generate (.svm) models from the accepted and rejected results
-4. Save models to category directory
-5. Evaluate models
+This can be done in the DIVE UI or from the command line. The steps below are for the DIVE UI; for the command line, see [searching from the command line](https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html#searching-from-the-command-line).
+
+1. Open the Query page of DIVE and build a search index over the datasets (around generic detections, detection and tracking, existing annotations, or whole frames)
+2. Search from an example: an image, a frame of a video, or an existing annotation
+3. Mark results correct or incorrect and refine, repeating until the top results are mostly correct
+4. Save the model, which can then be run on other datasets from the pipeline menu, and optionally save the accepted results as annotations
+5. Evaluate the model on other imagery
 
 **Pros:**
 
@@ -83,19 +85,21 @@ Video search with feedback starts from an example of what the user is looking fo
 
 **Cons:**
 
-- GUI generally crashes after about 6 iterations due to memory issues.
 - Models generally not as good as deep models trained on enough training data (but can be better for cases with not a lot of training data).
 - The archive has to be indexed before searching, which takes computer time up front.
 - When the index is built on detections, a model can only find objects the underlying detector proposed a box for.
+- Saving models and annotations currently needs DIVE Desktop or the command line; DIVE Web searches and refines only.
 
-Use this for a new class with few examples, or to find rare objects in a large archive. Its results can also be corrected and used as annotations for the first two workflows. See [video and image search](https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html).
+Use this for a new class with few examples, or to find rare objects in a large archive. Its results can also be corrected and used as annotations for the first two workflows. See [video and image query-based search](https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html).
 
 ## Extension: Text Queries for Rapid Annotation
 
 A text query finds objects from a description in words, such as "fish" or "sea turtle". It needs no annotations, no index and no trained model, so it is the quickest way to get a first set of annotations on new imagery. It is best seen as a faster start to the second workflow than as a way to produce a final model.
 
+Text queries need one of two installs: the SAM3 add-on, which needs a CUDA GPU, or a vision-language model (VLM) served locally by Ollama. They can be run in the DIVE UI or from the command line. The steps below are for the DIVE UI; for the command line, see [text query and VLM](https://viame.github.io/VIAME/sections/text_query_and_vlm.html#text-queries-from-the-command-line).
+
 1. Load up imagery in annotator
-2. Run a text query pipeline, giving a description of the objects
+2. Run a text query, giving a description of the objects: the Text Query button in DIVE Desktop, or a text query pipeline from the Utilities category of the pipeline menu in DIVE Desktop or DIVE Web. The SAM3 add-on provides `text query sam3 tracking`, `text query sam3 no tracking` and `text query sam3 gridded`; a local VLM is used by `text query ollama vlm tracking` and `text query ollama vlm no tracking`
 3. Correct the results and assign the classes of interest
 4. Export detection or tracks files
 5. Run model training on the corrected annotations

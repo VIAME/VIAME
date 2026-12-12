@@ -6,7 +6,31 @@ This document corresponds to the [object detector training](https://github.com/V
 
 For details on the available detection algorithms themselves, see the [object detection examples](https://github.com/VIAME/VIAME/blob/main/examples/object_detection).
 
-In the **DIVE** interface, training can be launched from the training menu by selecting a configuration. On the command line, training is launched via:
+**Where this can be done:**
+
+- **DIVE Desktop** and **VIAME Web** (DIVE in a web browser): train on annotated datasets from the training page or dialog, as described next.
+- **Command line:** `viame train`, or one of the scripts in this folder.
+
+## Training a Detector in the DIVE UI
+
+<p align="center">
+<a href="../../docs/manual/_static/images/DIVE-Training-Page.jpg"><img src="../../docs/manual/_static/images/DIVE-Training-Page.jpg" alt="The DIVE Desktop training page with two datasets selected" width="70%"></a>
+</p>
+
+You can train a detector on your own annotations from DIVE, without the command line:
+
+1.  Annotate boxes or polygons around the objects of interest in one or more datasets, or import existing annotations.
+2.  On DIVE Desktop, open the **Training** tab. On DIVE Web, select the datasets in the data browser and click **Run Training**.
+3.  Name the model (**Output Name** on desktop, **New Model Name** on web) and pick a **Configuration File**. `train_detector_default` is a good place to start: it picks a detector architecture to suit your data, as described in [Default (Automatic) Training](#default-automatic-training). The other configurations correspond to the trainers described below.
+4.  On desktop, add datasets with the **+** button next to each one, or **Select all**. A labels file, a time limit and training on annotated frames only are optional.
+5.  Click **Train on (N) Datasets**. Training runs as a job, which you can follow on the **Jobs** tab; depending on the configuration and the amount of data it takes from minutes to days.
+6.  When it finishes, the new detector is listed under **Trained** in the **Run Pipeline** menu, ready to run on new data.
+
+To hold datasets out of training for validation or testing, set their **Split** in the library (desktop) or data browser (web) before training; see [training splits](https://viame.github.io/VIAME/sections/dive/Pipeline-Documentation.html#train-validation-and-test-splits).
+
+## Training from the Command Line
+
+Training is launched from the command line with `viame train`:
 
 ```bash
 viame train -i /path/to/training/data -c train_config.conf --threshold 0.0
@@ -141,7 +165,7 @@ The table below summarizes the available detector training frameworks. Choose ba
 
 | Framework | Min Data | GPU Req. | Speed | Best For |
 |----|----|----|----|----|
-| Netharn CFRNN | 500+ | Yes | Moderate | General purpose (default), mixed objects |
+| Netharn CFRNN | 500+ | Yes | Moderate | General purpose, mixed objects |
 | Netharn CFRNN Grid | 300+ | Yes | Moderate | Small objects, dense scenes (20+ obj/frame) |
 | RF-DETR | 400+ | Yes | Moderate | Dense scenes with occlusion, multi-scale |
 | MIT-YOLO v9 | 200+ | Yes | Fast | Multi-scale objects, real-time inference |
@@ -156,9 +180,9 @@ The table below summarizes the available detector training frameworks. Choose ba
 
 The "Min Data" column indicates the recommended minimum number of annotations per class for reasonable results. More data generally improves performance.
 
-### Netharn Cascade Faster R-CNN (Default)
+### Netharn Cascade Faster R-CNN
 
-The default detector trainer in VIAME. Uses a Cascade Faster R-CNN with ResNeXt-101 backbone at 640x640 resolution. Provides strong accuracy across diverse object types.
+Uses a Cascade Faster R-CNN with ResNeXt-101 backbone at 640x640 resolution. Provides strong accuracy across diverse object types.
 
 - Automatic batch size and learning rate selection
 - Windowed/tiled processing for high-resolution imagery
@@ -255,7 +279,7 @@ Mask training requires a polygon or mask for every non-ignored object. Keypoints
 
 ### Netharn CFRNN Grid (Tiling Mode)
 
-A variant of the default CFRNN trainer that processes overlapping image tiles instead of resizing the full image. This is critical for detecting small objects in high-resolution imagery where targets would be lost during downscaling. The grid trainer extracts overlapping chips at the native resolution and merges detections.
+A variant of the CFRNN trainer that processes overlapping image tiles instead of resizing the full image. This is critical for detecting small objects in high-resolution imagery where targets would be lost during downscaling. The grid trainer extracts overlapping chips at the native resolution and merges detections.
 
 - Optimized for small objects (under ~30px) in dense scenes
 - Configurable chip size and step (overlap between tiles)
@@ -396,41 +420,21 @@ The trainer outputs a `training_data_statistics.json` file with the computed dat
 
 ## Choosing a Detector
 
-When deciding which detector to train, consider your dataset size, the characteristics of the objects you want to detect, and your compute constraints. The adaptive trainer uses the criteria below internally to auto-select trainers, but understanding them can help you make a manual choice.
+When deciding which detector to train, start from how much annotated data you have:
 
-**By dataset size:**
-
+- **No training data yet:** Start with [video search](https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html) or [text queries](https://viame.github.io/VIAME/sections/text_query_and_vlm.html) to build initial annotations, then correct them and train on the result.
 - **Small (50--200 annotations per class):** Use the **SVM** classifier or the **adaptive** trainer. SVM requires very little data and trains on CPU.
-- **Medium (200--500 per class):** **MIT-YOLO v9** or **Darknet YOLO** train efficiently with moderate data. **LitDet FRCNN** is also viable at 300+.
-- **Large (500+ per class):** **Netharn CFRNN** (default) or **RF-DETR** are recommended for highest accuracy.
+- **Medium (200--500 per class):** **MIT-YOLO v9** trains efficiently with moderate data. **LitDet FRCNN** is also viable at 300+.
+- **Large (500+ per class):** **RF-DETR** is recommended for highest accuracy.
 
-**By object characteristics:**
+**Unsure what to use:** Run the **default** configuration, `train_detector_default.conf`. It analyzes your data and trains the detector that best fits it, as described in [Default (Automatic) Training](#default-automatic-training).
 
-- **Small objects in large images:** Use **Netharn CFRNN Grid** (tiling mode), which processes overlapping image chips to better detect small targets. Best when objects are under ~30px and there are many per frame.
-- **Dense scenes with occlusion (20+ objects per frame):** **RF-DETR** excels here -- its transformer attention handles overlapping objects well. **Netharn CFRNN Grid** is also effective for dense small-object scenes.
-- **Large or tall objects in sparse scenes:** **LitDet Faster R-CNN** is optimized for large objects (900+ pixel area) with tall aspect ratios and low object density.
-- **Multi-scale objects (large size variation):** **MIT-YOLO v9** and **RF-DETR** both handle significant scale variation well.
-- **Mixed aspect ratios:** **Netharn CFRNN** and **RF-DETR** are robust to varying aspect ratios.
-
-**By compute constraints:**
-
-- **Real-time inference needed:** **MIT-YOLO v9**, **LitDet SSD**, or **Darknet YOLO** offer the fastest inference.
-- **No GPU available:** **SVM** is the only trainer that runs entirely on CPU.
-- **Distributed multi-GPU training:** **MMDetection** supports Slurm and MPI-based distributed training.
-
-**By output type:**
-
-- **Instance segmentation (masks) needed:** **Netharn Mask R-CNN** produces pixel-level masks alongside bounding boxes.
-- **Novelty detection (unknown classes):** Use **ReMax DINO** or **ReMax ConvNeXt** from the learn add-on to flag out-of-distribution objects.
-
-**Unsure what to use:** Run the **adaptive** trainer -- it will analyze your data statistics (object sizes, density, aspect ratios, scale variance, overlap) and select the best option(s) automatically, training up to 3 models sequentially.
-
-## Example Scripts
+## Command Line Example Scripts
 
 ### Training Scripts
 
 `train_default.sh` / `.bat`  
-Train a detector using the default configuration (currently Netharn CFRNN).
+Train a detector using the default configuration, `train_detector_default.conf`.
 
 `train_netharn_cfrnn.sh` / `.bat`  
 Train a Netharn Cascade Faster R-CNN detector.
@@ -463,7 +467,7 @@ Train a LitDet Faster R-CNN detector.
 Train a LitDet SSD detector.
 
 `train_svm_over_fish_dets.sh` / `.bat`  
-Train an SVM classifier over fish detection proposals.
+Train an SVM classifier over fish detection proposals. Requires the default-fish add-on.
 
 `train_svm_over_generic_dets.sh` / `.bat`  
 Train an SVM classifier over generic detection proposals.

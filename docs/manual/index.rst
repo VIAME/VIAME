@@ -103,7 +103,7 @@ Text, Image, Video Search for Rapid Model Generation
 .. image:: _static/images/Perform-Text-Query.jpg
    :alt: Perform text query
    :width: 29%
-   :target: https://github.com/VIAME/VIAME/tree/main/examples/video_and_image_search
+   :target: https://github.com/VIAME/VIAME/tree/main/examples/text_based_search
 
 .. image:: _static/images/iqr_11_initial_results.jpg
    :alt: Video search initial results

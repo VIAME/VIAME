@@ -233,7 +233,7 @@ std::string get_augmented_filename( const std::string& name,
 /// Extract frames from a video file
 ///
 /// Uses viame with a pipeline to extract frames at the specified rate. The
-/// pipeline is run by 'kwiver runner' over a video_input source; reader_type
+/// pipeline is run by 'viame runner' over a video_input source; reader_type
 /// selects the underlying reader ("vidl_ffmpeg" for videos, "image_list" for
 /// an image-list file passed as video_filename).
 ///

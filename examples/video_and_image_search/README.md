@@ -1,20 +1,32 @@
-# Video and Image Search
+# Video and Image Query-Based Search
 
 This document corresponds to the [video and image search](https://github.com/VIAME/VIAME/tree/main/examples/video_and_image_search) folder contained within a VIAME desktop installation. Search finds objects in an archive of unannotated imagery or video from an example of what is being looked for, and can turn the results into a detection model for a new category of object. Both are used to bootstrap annotation for training more accurate models.
 
-Search can be run three ways, covered in this order below: from the Query page of DIVE, which is the recommended route; from the command line; and from the older standalone SEARCH interface, which is deprecated. To find objects from a description in words instead, with no index or example image needed, see [text query and VLM](https://viame.github.io/VIAME/sections/text_query_and_vlm.html).
+In short: you show the system one example of what you are looking for, it returns the most similar objects in your data, and you mark which results are right. A few rounds of marking give a simple model that can find the same kind of object in new data.
+
+To find objects from a description in words instead, with no index or example image needed, see [text query and VLM](https://viame.github.io/VIAME/sections/text_query_and_vlm.html).
+
+**Where this can be done:**
+
+- **DIVE Desktop:** the Query page indexes, searches, refines, and saves models and annotations. This is the recommended route, described below.
+- **VIAME Web** (DIVE in a web browser): the Query tab searches and refines; saving models and annotations currently needs DIVE Desktop or the command line.
+- **Command line:** `viame index` and the scripts in this folder, for large archives, machines without a display and scripted workflows.
 
 ## How Search Works
 
-Searching takes two steps. The archive is first indexed: a pipeline describes regions of each image or video with a descriptor, and the descriptors are stored in an index. The regions described can be whole frames, object detections, or object tracks. At query time a descriptor is computed for the query image or video, and the entries of the index closest to it are returned.
+Searching takes two steps. The archive is first indexed, which means every image or video is looked through once and a description of each object is recorded, so that later searches are fast. In more detail: a pipeline describes regions of each image or video with a descriptor, and the descriptors are stored in an index. The regions described can be whole frames, object detections, or object tracks. At query time a descriptor is computed for the query image or video, and the entries of the index closest to it are returned.
 
 The results can then be refined by marking which are correct and which are not, a procedure called iterative query refinement (IQR). Each round of feedback trains a model for the query and re-ranks the results with it. Saving that model out is rapid model generation: the model can be for a new object category, or an attribute of an existing one, and can be run in detection pipelines or used to start later searches.
 
-## Searching in DIVE
+## Searching in the DIVE UI
 
-The Query page of DIVE Desktop searches many datasets at once, from an image, a frame of a video, an existing annotation or a text description. It needs no scripts or project folder. The [DIVE query](https://viame.github.io/VIAME/sections/dive/Query.html) page documents it in full.
+The Query page of DIVE Desktop searches many datasets at once, from an image, a frame of a video, an existing annotation or a text description. It needs no scripts or project folder. The [DIVE query](https://viame.github.io/VIAME/sections/dive/Query.html#search-by-example) page documents it in full, with step by step instructions; the help button on the Query page opens it.
 
 ### Building an Index
+
+<p align="center">
+<a href="../../docs/manual/_static/images/DIVE-Query-Index.jpg"><img src="../../docs/manual/_static/images/DIVE-Query-Index.jpg" alt="The Index view of the DIVE Desktop Query page with two datasets ready to index" width="80%"></a>
+</p>
 
 Open the Query tab, or select datasets in the Library and click Index. Add the datasets to be searched, choose how they are described, and press Build index:
 
@@ -23,7 +35,7 @@ Open the Query tab, or select datasets in the Library and click Index. Add the d
 - Around existing annotations - describes the annotations a dataset already has
 - Whole frames - describes each frame as a whole, with no detector
 
-Builds run as jobs on the Jobs page. Every indexed dataset shares one index, which datasets can be added to or removed from later.
+If unsure, start with Around generic detections. Use Whole frames to find scenes rather than objects, or when the detector misses the objects of interest. Builds run as jobs on the Jobs page. Every indexed dataset shares one index, which datasets can be added to or removed from later.
 
 ### Running a Query
 
@@ -31,22 +43,22 @@ A query starts from one of:
 
 - Image - choose an image file, and drag a box around one object or leave the whole image as the example
 - Video - choose a dataset or video file and a frame, and optionally drag a box on it
-- Annotation - in the annotation viewer, the Image Query panel searches from the selected annotation or track
-- Text - type what to find, which is searched for with the SAM3 add-on
+- Annotation - in the annotation viewer, the Image Query panel of the context sidebar searches from the selected annotation or track
+- Text - type what to find, which is searched for with the SAM3 add-on, installed from the **Add-Ons** tab of DIVE Desktop or as described on the [VIAME Add-Ons wiki](https://github.com/VIAME/VIAME/wiki/Installing-Add-Ons); see [text query and VLM](https://viame.github.io/VIAME/sections/text_query_and_vlm.html)
 
 Results come back as a grid of cropped images, ranked by similarity. Mark results correct or incorrect and press Refine to re-rank them, repeating until the results are as wanted.
 
 ### Saving a Model and Annotations
 
-Save model keeps the refined model as a trained pipeline, which is then run on other datasets like any other detector. A saved model can also start a new search. Accepted results are written to their datasets as annotations with Save on the results toolbar, without leaving the page.
+Save model keeps the refined model as a trained pipeline, listed in the trained category of the DIVE pipeline menu, which is then run on other datasets like any other detector. A saved model can also start a new search. Accepted results are written to their datasets as annotations with Save on the results toolbar, without leaving the page.
 
 ### On the Web
 
-The web version has a Query tab for image and video frame queries with refinement. Saving models, text queries and saving results as annotations are in the desktop version only.
+The web version has a Query tab for image and video frame queries with refinement, described in [DIVE query](https://viame.github.io/VIAME/sections/dive/Query.html#search-on-the-web). Saving models and saving results as annotations currently need DIVE Desktop or the command line. Text queries run on the web as pipelines; see [text query and VLM](https://viame.github.io/VIAME/sections/text_query_and_vlm.html).
 
 ## Searching from the Command Line
 
-The same index and queries are available from a terminal through `viame index` and the scripts in this folder, which suits large archives, machines without a display and scripted workflows.
+This section is for users comfortable with a terminal; everything above can be done in DIVE without it. The same index and queries are available from a terminal through `viame index` and the scripts in this folder, which suits large archives, machines without a display and scripted workflows.
 
 ### Initial Setup
 
@@ -94,136 +106,21 @@ bash perform_cli_query.sh query_box.csv query_list.txt query_results.csv
 
 ### Re-Run Models on Additional Data
 
-If you have one or more .svm model files in your trained_model folder, they can be run with the scripts in this folder: `generate_detections_using_svm_model` runs the generic detector over ingest_list.txt and scores its detections, `process_full_frames_using_svm_model` scores whole frames, and `process_database_using_svm_model` scores what is already in the index. This can either be on the same data you just processed, or new data. Each produces a detection file called 'svm_detections.csv' containing a probability for each input model in the trained_model directory per detection. Alternatively, this can be run from [within the annotation GUI](https://github.com/VIAME/VIAME/tree/main/examples/object_detection).
+If you have one or more .svm model files in your trained_model folder, they can be run with the scripts in this folder: `generate_detections_using_svm_model` runs the generic detector over ingest_list.txt and scores its detections, `process_full_frames_using_svm_model` scores whole frames, and `process_database_using_svm_model` scores what is already in the index. This can either be on the same data you just processed, or new data. Each produces a detection file called 'svm_detections.csv' containing a probability for each input model in the trained_model directory per detection. In DIVE, a model saved from the Query page is run instead from **Run Pipeline** → **Trained**, like any other detector.
 
 <p align="center">
 <a href="../../docs/manual/_static/images/iqr_18_produced_detections.png"><img src="../../docs/manual/_static/images/iqr_18_produced_detections.png" alt="image" width="40%"></a>
 </p>
 
-The resultant detection .csv file is in the same common format that most other examples in VIAME take. You can load this detection file up in the annotation GUI and select a detection threshold for your newly-trained detector, [see here](https://github.com/VIAME/VIAME/tree/main/examples/user_interfaces). You can use these models on any imagery, it doesn't need to be the same imagery you trained it on.
-
-<p align="center">
-<a href="../../docs/manual/_static/images/iqr_19_edited_detections.jpg"><img src="../../docs/manual/_static/images/iqr_19_edited_detections.jpg" alt="image" width="15%"></a>
-</p>
+The resulting detection file is in the VIAME CSV format that most other examples in VIAME take. To review it, open the imagery in DIVE and click **Import** in the top bar to load the file, then use the confidence threshold in the type list to choose a threshold for the new detector. The models can be run on any imagery, not only the imagery they were trained on.
 
 ### Correct Results and Train a Better Model
 
-If you have a detection .csv file for corresponding imagery, and want to train a better (deep) model for the data, you can first correct any mistakes (either mis-classifications, grossly incorrect boxes, or missed detections) in the annotation GUI. To do this, set a detection threshold you want to annotate at, do not change it, and make the boxes as perfect as possible at this threshold. Over-ride any incorrectly computed classification types, and create new detections for objects which were missed by the initial model. Export a new detection csv (File-\>Export Tracks) after correcting as many boxes as you can. Lastly, feed this into the ground-up [detector training example](https://github.com/VIAME/VIAME/tree/main/examples/object_detector_training). Make sure to set whatever threshold you set for annotation in the \[train\].sh script you use for new model training.
-
-<p align="center">
-<a href="../../docs/manual/_static/images/iqr_20_edited_detections.jpg"><img src="../../docs/manual/_static/images/iqr_20_edited_detections.jpg" alt="image" width="40%"></a>
-</p>
-
-## SEARCH Interface (Deprecated)
-
-The standalone SEARCH interface predates the Query page of DIVE. It is deprecated: it remains available but is no longer developed, and DIVE or the command line tools above are recommended for new work. It searches an index built from the command line, as in [Ingest Image or Video Data](#ingest-image-or-video-data).
-
-### Perform an Image Query
-
-After performing an ingest 'bash launch_search_interface.sh' should be called to launch the GUI.
-
-<p align="center">
-<a href="../../docs/manual/_static/images/iqr_3_launch_gui.jpg"><img src="../../docs/manual/_static/images/iqr_3_launch_gui.jpg" alt="image" width="40%"></a>
-</p>
-
-In this example, we will first start with an image query.
-
-1. Select, in the top left, Query -\> New
-2. From the Query Type drop down, select Image Exemplar
-
-Next select an image to use as an exemplar of what you are looking for. This image can take one of two forms, either a large image containing many objects including your object of interest, or a cropped out version of your object.
-
-<p align="center">
-<a href="../../docs/manual/_static/images/iqr_4_new_query.jpg"><img src="../../docs/manual/_static/images/iqr_4_new_query.jpg" alt="image" width="40%"></a>
-</p>
-
-Whatever image you give, the system will generate a full-frame descriptor for your entire image alongside sub-detections on regions smaller than the full image.
-
-<p align="center">
-<a href="../../docs/manual/_static/images/iqr_5_query_result.jpg"><img src="../../docs/manual/_static/images/iqr_5_query_result.jpg" alt="image" width="40%"></a>
-</p>
-
-Select the box you are most interested in.
-
-<p align="center">
-<a href="../../docs/manual/_static/images/iqr_6_select_fish.jpg"><img src="../../docs/manual/_static/images/iqr_6_select_fish.jpg" alt="image" width="40%"></a>
-</p>
-
-Press the down arrow to highlight it (the selected box should light up in green). Press okay on the bottom right, then okay again on the image query panel to perform the query.
-
-Optionally, the below four instructions are an aside on how to generate an image chip just showing your object of interest. They can be ignored if you don't need them. If the default object proposal techniques are not generating boxes around your object for a full frame, you can use this method then select the full frame descriptor around the object. In the below we used the free GIMP painter tool to crop out a chip. Install this using 'sudo apt-get install gimp', on Ubuntu, <https://www.gimp.org/> on Windows).
-
-<p align="center">
-<a href="../../docs/manual/_static/images/iqr_7_crop_fish.jpg"><img src="../../docs/manual/_static/images/iqr_7_crop_fish.jpg" alt="image" width="40%"></a>
-</p>
-
-Right click on your image in your file browser, select 'Edit with Gimp', press Ctrl-C to open the above dialogue, highlight the region of interest, press enter to crop.
-
-<p align="center">
-<a href="../../docs/manual/_static/images/iqr_8_cropped_fish.jpg"><img src="../../docs/manual/_static/images/iqr_8_cropped_fish.jpg" alt="image" width="40%"></a>
-</p>
-
-Save out your crop to wherever you want, preferably somewhere near your project folder.
-
-<p align="center">
-<a href="../../docs/manual/_static/images/iqr_9_select_fish_again.jpg"><img src="../../docs/manual/_static/images/iqr_9_select_fish_again.jpg" alt="image" width="40%"></a>
-</p>
-
-Now you can put this chip through the image query system, instead of the full frame one.
-
-<p align="center">
-<a href="../../docs/manual/_static/images/iqr_10_initial_results.jpg"><img src="../../docs/manual/_static/images/iqr_10_initial_results.jpg" alt="image" width="40%"></a>
-</p>
-
-Regardless which method you use, when you get new results they should look like this. You can select them on the left and see the entries on the right. Your GUI may not look like this depending on which windows you have turned on, but different display windows can be enabled or disabled in Settings-\>Tool Views and dragged around the screen.
-
-<p align="center">
-<a href="../../docs/manual/_static/images/iqr_11_initial_results.jpg"><img src="../../docs/manual/_static/images/iqr_11_initial_results.jpg" alt="image" width="40%"></a>
-</p>
-
-Results can be exported by highlighting entries and selecting Query -\> Export Results in the default VIAME csv format and others. You can show multiple entries at the same time by highlighting them all (hold shift, press the first entry then the last), right-clicking on them, and going to 'Show Selected Entries'.
-
-### Refine Results and Save a Model
-
-<p align="center">
-<a href="../../docs/manual/_static/images/iqr_12_adjudacation.jpg"><img src="../../docs/manual/_static/images/iqr_12_adjudacation.jpg" alt="image" width="40%"></a>
-</p>
-
-When you perform an initial query, you can annotate results as to their correct-ness in order to generate a model for said query concept. This can be accomplished via a few key-presses. Either right click on an individual result and select the appropriate option, or highlight an entry and press '+' or '-' on your keyboard for faster annotation.
-
-<p align="center">
-<a href="../../docs/manual/_static/images/iqr_13_feedback.jpg"><img src="../../docs/manual/_static/images/iqr_13_feedback.jpg" alt="image" width="40%"></a>
-</p>
-
-You might want to annotate entries from both the top results list, and the requested feedback list (bottom left in the above). This can improve the performance of your model significantly. After annotating your entries press 'Refine' on the top left.
-
-<p align="center">
-<a href="../../docs/manual/_static/images/iqr_14_next_n_results.jpg"><img src="../../docs/manual/_static/images/iqr_14_next_n_results.jpg" alt="image" width="40%"></a>
-</p>
-
-There we go, that's a little better isn't it.
-
-<p align="center">
-<a href="../../docs/manual/_static/images/iqr_15_next_n_results.jpg"><img src="../../docs/manual/_static/images/iqr_15_next_n_results.jpg" alt="image" width="40%"></a>
-</p>
-
-<p align="center">
-<a href="../../docs/manual/_static/images/iqr_16_next_n_results.jpg"><img src="../../docs/manual/_static/images/iqr_16_next_n_results.jpg" alt="image" width="40%"></a>
-</p>
-
-Okay these guys are a little weird, but nothing another round of annotations can't fix.
-
-After you're happy with your models, you should export them (Query -\> Export IQR Model) to a directory called 'trained_model' in your project folder for re-use on both new and larger datasets.
-
-<p align="center">
-<a href="../../docs/manual/_static/images/iqr_17_saved_models.jpg"><img src="../../docs/manual/_static/images/iqr_17_saved_models.jpg" alt="image" width="40%"></a>
-</p>
-
-The category models directory should contain only .svm model files.
+To train a better (deep) model from these detections, first correct them in DIVE. Set the confidence threshold you want to annotate at and leave it fixed, then make the boxes above it as accurate as possible: fix wrong classes, adjust boxes that are badly off, and add detections for objects the model missed. Then train a detector, either from DIVE or from the command line after exporting the annotations as VIAME CSV with **Export**; see [detector training](https://viame.github.io/VIAME/sections/object_detector_training.html). When training from the command line, set the same threshold in the training script.
 
 ## DIVE Documentation
 
-[DIVE query](https://viame.github.io/VIAME/sections/dive/Query.html) covers running video and image search from the interface, along with managing the search index for individual sequences.
+[DIVE query](https://viame.github.io/VIAME/sections/dive/Query.html) covers running video and image search from the interface, along with managing the search index for individual sequences, and text queries.
 
 ## Code and Build Flags
 

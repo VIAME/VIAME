@@ -31,8 +31,9 @@ for details on training custom models.
 Detection pipelines can be run from the command line using the ``viame`` tool, or from
 one of the user interfaces within VIAME (e.g. DIVE, VIEW, SEAL). In the **DIVE**
 interface, pipelines are organized into menu groups based on the first word of the
-pipeline file name. Detection pipelines appear under the **Detector** menu (e.g.
-Detector -> Generic Proposals for ``detector_generic_proposals.pipe``). In the **VIEW**
+pipeline file name. Detection pipelines appear in the **Detectors** category of the
+**Run Pipeline** menu (e.g. **Detectors** → ``generic proposals`` for
+``detector_generic_proposals.pipe``). In the **VIEW**
 interface, all pipelines are available in the pipelines dropdown.
 
 VIAME detectors fall into three broad categories:
@@ -40,6 +41,67 @@ VIAME detectors fall into three broad categories:
 #. **Deep learning detectors** -- learned models trained on annotated data (GPU recommended)
 #. **Classical ML detectors** -- SVM classifiers applied over proposal regions or features
 #. **Motion / heuristic detectors** -- detect objects via motion, shape, or other cues (no training)
+
+
+**Where this can be done:**
+
+- **DIVE Desktop** and **VIAME Web** (DIVE in a web browser): run any detector from the
+  **Run Pipeline** menu, as described next.
+- **Command line:** run a detection pipeline with ``viame run``, or one of the scripts in
+  this folder.
+- **Programming APIs:** run a detection pipeline from Python through the `Python interface
+  <https://viame.github.io/VIAME/sections/python_interface.html>`__, or call a detector
+  directly from C++ or Python as shown in `using algorithms in code
+  <https://viame.github.io/VIAME/sections/using_algorithms_in_code.html>`__.
+
+********************************
+Detecting Objects in the DIVE UI
+********************************
+
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Run-Pipeline-Detector.jpg
+   :width: 70%
+   :align: center
+   :alt: The DIVE Run Pipeline menu with the Detectors category open
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Run-Pipeline-Detector.jpg
+
+The quickest way to run a detector is from DIVE, with no command line:
+
+1. Open or import your images or video in DIVE.
+2. Click **Run Pipeline** in the top bar and open the **Detectors** category.
+3. Pick a detector. Names come from the pipeline file names, so
+   ``detector_generic_proposals.pipe`` is listed as ``generic proposals``. Detectors
+   from installed add-ons, such as the default fish detectors, appear once the add-on is installed, either from the **Add-Ons** tab of DIVE Desktop or as
+   described on the `VIAME Add-Ons wiki <https://github.com/VIAME/VIAME/wiki/Installing-Add-Ons>`__, and models you train yourself
+   are under **Trained**.
+4. The detector runs as a job, which you can follow on the **Jobs** tab. When it
+   finishes, its detections become the dataset's annotations, ready to review, correct
+   and export.
+
+Pipelines with a gear icon have settings you can change before running. The table below
+helps choose a detector; the sections after it describe each one, and `Running Detectors
+from the Command Line <#running-detectors-from-the-command-line>`__ covers the scripts
+in this folder.
+
+***************************
+Choosing a Detection Method
+***************************
+
++------------------------------+---------------------------------------------------------------------------------------------------------+
+| Scenario                     | Recommended Approach                                                                                    |
++==============================+=========================================================================================================+
+| No training data available   | `Video search`_ or `text queries`_ first, to build initial annotations                                  |
++------------------------------+---------------------------------------------------------------------------------------------------------+
+| Very small dataset (50--200) | SVM classifier or adaptive trainer                                                                      |
++------------------------------+---------------------------------------------------------------------------------------------------------+
+| Medium dataset (200--500)    | MIT-YOLO v9                                                                                             |
++------------------------------+---------------------------------------------------------------------------------------------------------+
+| Large dataset (500+)         | RF-DETR                                                                                                 |
++------------------------------+---------------------------------------------------------------------------------------------------------+
+| Unsure what to use           | The default training configuration, ``train_detector_default``, which picks a detector to suit the data |
++------------------------------+---------------------------------------------------------------------------------------------------------+
+
+.. _Video search: https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html
+.. _text queries: https://viame.github.io/VIAME/sections/text_query_and_vlm.html
 
 
 ***********************
@@ -54,8 +116,7 @@ For details on training these detectors, see the `object detector training examp
 Netharn Cascade Faster R-CNN (CFRNN)
 -------------------------------------
 
-The Netharn CFRNN detector is the current default deep learning detector in VIAME. It
-uses a Cascade Faster R-CNN architecture with a ResNeXt-101 backbone, providing strong
+The Netharn CFRNN detector uses a Cascade Faster R-CNN architecture with a ResNeXt-101 backbone, providing strong
 accuracy across a wide range of object types and sizes. It is the most commonly used
 detector in production VIAME deployments including fish detection, scallop detection,
 and marine mammal surveys.
@@ -326,44 +387,9 @@ objects in images. Primarily useful as a simple demonstration or for specialized
 applications with circular targets.
 
 
-***************************
-Choosing a Detection Method
-***************************
-
-+-------------------------------+-----------------------------------------------+
-| Scenario                      | Recommended Approach                          |
-+===============================+===============================================+
-| No training data available    | HuggingFace zero-shot, MaskCut, or GMM motion |
-+-------------------------------+-----------------------------------------------+
-| Very small dataset (50--200)  | SVM classifier or adaptive trainer            |
-+-------------------------------+-----------------------------------------------+
-| Medium dataset (200--500)     | MIT-YOLO v9 or Darknet YOLO                   |
-+-------------------------------+-----------------------------------------------+
-| Large dataset (500+)          | Netharn CFRNN (default) or RF-DETR            |
-+-------------------------------+-----------------------------------------------+
-| Dense scenes with occlusion   | RF-DETR or Netharn CFRNN Grid                 |
-+-------------------------------+-----------------------------------------------+
-| Small objects in large images | Netharn CFRNN Grid (tiling mode)              |
-+-------------------------------+-----------------------------------------------+
-| Large or tall objects         | LitDet Faster R-CNN                           |
-+-------------------------------+-----------------------------------------------+
-| Real-time inference needed    | MIT-YOLO v9, LitDet SSD, or Darknet YOLO      |
-+-------------------------------+-----------------------------------------------+
-| Instance segmentation needed  | Netharn Mask R-CNN                            |
-+-------------------------------+-----------------------------------------------+
-| Detect unknown/novel species  | ReMax DINO or ReMax ConvNeXt                  |
-+-------------------------------+-----------------------------------------------+
-| CPU only (no GPU)             | SVM, GMM motion, or classical CV detectors    |
-+-------------------------------+-----------------------------------------------+
-| Moving objects, static camera | GMM motion detector                           |
-+-------------------------------+-----------------------------------------------+
-| Unsure what to use            | Adaptive trainer (auto-selects best)          |
-+-------------------------------+-----------------------------------------------+
-
-
-*********************************
-Running the Command Line Examples
-*********************************
+*****************************************
+Running Detectors from the Command Line
+*****************************************
 
 Each example script sources the VIAME setup script to configure paths, then runs a
 detection pipeline via the ``viame`` tool. Pipelines read images from an input list
@@ -372,7 +398,7 @@ file and write detections to ``computed_detections.csv`` in VIAME CSV format.
 Example CLI scripts in this folder include:
 
 * ``run_generic_proposals`` -- run the generic object proposal detector
-* ``run_fish_without_motion`` -- run the default fish detector (requires add-on)
+* ``run_fish_without_motion`` -- run the default fish detector (requires the default-fish add-on)
 * ``run_gmm_motion`` -- run the GMM motion detector on video
 * ``run_huggingface_zeroshot`` -- run the zero-shot detector (no training needed)
 
@@ -392,23 +418,6 @@ Detection parameters can be overridden from the command line using the ``-s`` fl
 
     viame configs/pipelines/detector_generic_proposals.pipe \
           -s input:video_filename=my_images.txt
-
-
-***************************
-Running Examples in the GUI
-***************************
-
-In the **DIVE** interface, detection pipelines are available under the **Detector**
-menu. The menu is organized by the first word of the pipeline file name. For example,
-``detector_generic_proposals.pipe`` appears as Detector -> Generic Proposals. To run
-a detector, load imagery into DIVE, then select the desired pipeline from the Detector
-menu.
-
-Domain-specific detectors from installed add-ons (e.g. fish detectors, seal detectors)
-also appear in the Detector menu once the corresponding add-on is installed.
-
-In the **VIEW** interface, all detection pipelines are available in the pipelines
-dropdown.
 
 
 ***************************

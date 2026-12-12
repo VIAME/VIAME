@@ -153,7 +153,7 @@ static kv::config_block_sptr default_config()
     "rather than the decode is what limits extraction on HD footage. Set to "
     "png for a lossless cache. Ignored when preserving input bit depth, which "
     "requires a lossless format." );
-  // extract_video_frames() runs this value as a kwiver pipeline; "ffmpeg" was
+  // extract_video_frames() runs this value as a pipeline; "ffmpeg" was
   // never a code path, only doc text, so the default could not extract a
   // frame. Detector runs are unaffected -- common_train_detector.conf sets the
   // same pipeline as a relativepath and still overrides this -- but a
@@ -3332,7 +3332,7 @@ train_applet
   }
 
   // Legacy pipelines wrap an input_adapter and run per frame; common_default_input
-  // pipelines are run once over the whole input via kwiver runner instead.
+  // pipelines are run once over the whole input via viame runner instead.
   const bool unified_augmentation =
     !pipeline_file.empty() && !file_contains_string( pipeline_file, "input_adapter" );
 
@@ -3342,7 +3342,7 @@ train_applet
               << pipeline_file << std::endl;
   }
 
-  // Legacy adapter pipelines only; unified ones are run via kwiver runner.
+  // Legacy adapter pipelines only; unified ones are run via viame runner.
   pipeline_t shared_augmentation_pipe =
     unified_augmentation ? pipeline_t() : load_embedded_pipeline( pipeline_file );
 
@@ -3521,7 +3521,7 @@ train_applet
 
   // ---- Phase 2: augment / extract items concurrently ----
   // Each item's augmentation or video-frame extraction is an independent
-  // kwiver-runner subprocess writing to its own cache subdir, so they run in
+  // viame runner subprocess writing to its own cache subdir, so they run in
   // parallel. This also covers plain video-frame extraction (no augmentation
   // pipeline), which otherwise decoded one clip at a time in the serial phase
   // below -- a major bottleneck on datasets that are mostly video. Skipped for

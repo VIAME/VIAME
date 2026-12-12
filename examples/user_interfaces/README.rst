@@ -92,6 +92,6 @@ are no longer developed, and DIVE is recommended for new work.
 
 * VIEW - original annotator for boxes and polygons on a single sequence, fast on very large
   imagery. See the `VIEW interface <https://viame.github.io/VIAME/sections/view_interface.html>`__ guide.
-* SEARCH - standalone image and video search. See `video and image
+* SEARCH - standalone image and video search. See `video and image query-based
   search <https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html>`__.
 * SEAL - box annotation across two to four camera views side by side.

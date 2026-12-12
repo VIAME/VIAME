@@ -108,6 +108,13 @@ if( VIAME_ENABLE_PYTHON )
     NAME "unit:object_detectors:rfdetr_seed_weights"
     TARGET "${CMAKE_CURRENT_SOURCE_DIR}/test_rfdetr_seed_weights.py"
     LABELS UNIT TIMEOUT 300 SOURCE_SETUP )
+
+  # The RF-DETR plateau learning-rate schedule's settings and callbacks, in a
+  # small PyTorch-Lightning fit on the CPU; skips without torch and Lightning.
+  viame_add_test(
+    NAME "unit:object_detectors:rfdetr_plateau"
+    TARGET "${CMAKE_CURRENT_SOURCE_DIR}/test_rfdetr_plateau.py"
+    LABELS UNIT TIMEOUT 300 SOURCE_SETUP )
 endif()
 
 if( VIAME_ENABLE_PYTHON )

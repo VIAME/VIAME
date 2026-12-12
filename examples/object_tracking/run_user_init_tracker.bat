@@ -16,7 +16,7 @@ CALL "%VIAME_INSTALL%\setup_viame.bat"
 
 REM Run Pipeline
 
-kwiver.exe runner "%VIAME_INSTALL%\configs\pipelines\utility_track_selections_default_mask.pipe" ^
+viame.exe "%VIAME_INSTALL%\configs\pipelines\utility_track_selections_default_mask.pipe" ^
   -s input:video_filename=%INPUT_LIST% ^
   -s detection_reader:file_name=%INPUT_TRACKS% ^
   -s track_reader:file_name=%INPUT_TRACKS% ^

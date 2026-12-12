@@ -28,7 +28,8 @@ def build_and_train(params):
     from viame.object_detectors.base import (
         apply_rfdetr_stem_lr, ensure_fork_start_method,
         ensure_rfdetr_compatibility, parse_resolution, resolution_is_set,
-        resolve_rfdetr_seed, rfdetr_resume_lr_callback, rfdetr_stop_callback)
+        resolve_rfdetr_seed, rfdetr_plateau_callback, rfdetr_resume_lr_callback,
+        rfdetr_stop_callback)
 
     # Python 3.14 defaults Linux to the forkserver start method, which cannot
     # pickle rfdetr's ChannelSubset transform and kills every DataLoader worker.
@@ -121,6 +122,8 @@ def build_and_train(params):
     # without this the config's LRs are silently discarded.
     if train_kwargs.get("resume"):
         extra_callbacks.append(rfdetr_resume_lr_callback())
+    if params.get("lr_plateau"):
+        extra_callbacks.append(rfdetr_plateau_callback(params.get("warmup_epochs", 0.0)))
 
     original_build_trainer = rfdetr_training.build_trainer
 

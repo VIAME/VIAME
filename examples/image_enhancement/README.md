@@ -2,7 +2,33 @@
 
 This document corresponds to the [Image Enhancement](https://github.com/VIAME/VIAME/blob/main/examples/image_enhancement) example folder within a VIAME desktop installation. This directory stores assorted scripts for debayering, color correction, illumination normalization, and general image contrast enhancement.
 
-## Running the Examples
+**Where this can be done:**
+
+- **DIVE Desktop** and **VIAME Web** (DIVE in a web browser): run the filter pipelines from the **Run Pipeline** menu, as described next.
+- **Command line:** run a filter pipeline with `viame run`, or one of the scripts in this folder.
+- **Programming APIs:** run a filter pipeline from Python through the [Python interface](https://viame.github.io/VIAME/sections/python_interface.html).
+
+## Enhancing Imagery in the DIVE UI
+
+<p align="center">
+<a href="../../docs/manual/_static/images/DIVE-Run-Pipeline-Filters.jpg"><img src="../../docs/manual/_static/images/DIVE-Run-Pipeline-Filters.jpg" alt="The Run Pipeline menu in DIVE with the Filters category open" width="70%"></a>
+</p>
+
+Every filter and transcode pipeline described on this page can be run from DIVE, with no command line:
+
+1.  Open your image set or video in DIVE.
+2.  Click **Run Pipeline** in the top bar.
+3.  Pick the **Filters** category to write new images, or **Transcoders** to write a new video.
+4.  Choose a pipeline, such as `enhance`, `debayer and enhance`, `normalize 16bit`, `stereo depth map`, `draw dets` or `extract chips`.
+5.  DIVE asks for an **Output dataset name**. The pipeline runs as a job, and the filtered imagery is saved as a new dataset under that name, leaving the original untouched.
+
+The rest of this page describes the same pipelines from the command line, and the filter algorithms behind them.
+
+<p align="center">
+<a href="../../docs/manual/_static/images/Image_Filter_in_DIVE.jpg"><img src="../../docs/manual/_static/images/Image_Filter_in_DIVE.jpg" alt="Enhanced imagery in DIVE" width="40%"></a>
+</p>
+
+## Running Filters from the Command Line
 
 Three example scripts are provided, each demonstrating a different enhancement workflow. On Linux, run the `.sh` scripts; on Windows, run the corresponding `.bat` files.
 
@@ -12,7 +38,7 @@ Three example scripts are provided, each demonstrating a different enhancement w
 ./enhance.sh
 ```
 
-Uses the `filter_enhance.pipe` pipeline. Input images are listed in `input_list_rgb_images.txt`.
+Uses the `filter_enhance.pipe` (DIVE: **Filters** → `enhance`) pipeline. Input images are listed in `input_list_rgb_images.txt`.
 
 **debayer_and_enhance** -- First debayers raw Bayer-pattern sensor images (e.g. from an AUV camera), then applies the same enhancement pipeline. Run via:
 
@@ -20,7 +46,7 @@ Uses the `filter_enhance.pipe` pipeline. Input images are listed in `input_list_
 ./debayer_and_enhance.sh
 ```
 
-Uses the `filter_debayer_and_enhance.pipe` pipeline. Input images are listed in `input_list_raw_images.txt`.
+Uses the `filter_debayer_and_enhance.pipe` (DIVE: **Filters** → `debayer and enhance`) pipeline. Input images are listed in `input_list_raw_images.txt`.
 
 **normalize_16bit** -- Normalizes 16-bit or floating-point imagery (e.g. thermal or scientific sensors) to standard 8-bit using percentile-based stretching. Run via:
 
@@ -28,23 +54,7 @@ Uses the `filter_debayer_and_enhance.pipe` pipeline. Input images are listed in 
 ./normalize_16bit.sh
 ```
 
-Uses the `filter_normalize_16bit.pipe` pipeline. Input images are listed in `input_list_16bit_images.txt`.
-
-## Running Filters via DIVE Desktop
-
-<p align="center">
-<a href="../../docs/manual/_static/images/Image_Filter_in_DIVE.jpg"><img src="../../docs/manual/_static/images/Image_Filter_in_DIVE.jpg" alt="image" width="40%"></a>
-</p>
-
-All of the filter and transcode pipelines described in this document can also be run through the DIVE Desktop interface (currently desktop only, not the web version). To run a filter pipeline from DIVE Desktop:
-
-1.  Open your image set or video in DIVE Desktop.
-2.  Click the **VIAME Pipelines** button in the upper-right corner.
-3.  Select the **FILTERS** or **TRANSCODER** category from the pipeline type list.
-4.  Choose the desired pipeline (e.g. `enhance`, `debayer and enhance`, `normalize 16bit`, `stereo depth map`, `draw dets`, `extract chips`, etc.).
-5.  The pipeline will run on the loaded data, and the filtered output will be written to the project output directory.
-
-This provides a convenient way to apply enhancement, debayering, format conversion, and other filtering operations without needing to use the command line.
+Uses the `filter_normalize_16bit.pipe` (DIVE: **Filters** → `normalize 16bit`) pipeline. Input images are listed in `input_list_16bit_images.txt`.
 
 ## Image Enhancement Algorithms
 
@@ -212,7 +222,7 @@ The following filters are also available:
 
 ## Pre-Built Filter Pipelines (filter\_\*)
 
-These pipelines read images from a file list, apply filtering operations, and write the processed images to disk. They are located in `configs/pipelines/` and are run via the KWIVER `pipeline_runner` tool or via the DIVE Desktop FILTERS menu.
+These pipelines read images from a file list, apply filtering operations, and write the processed images to disk. They are located in `configs/pipelines/` and are run with the `viame` command (`viame [pipeline].pipe`) or via the DIVE Desktop FILTERS menu.
 
 filter_default  
 Reads images and associated tracks (VIAME CSV), downsamples to 5 fps, and writes both images and tracks to disk. No image enhancement is applied. Useful as a template for custom pipelines or for frame extraction.

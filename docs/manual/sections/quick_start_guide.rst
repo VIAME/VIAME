@@ -95,7 +95,9 @@ longer developed now that DIVE covers what they do:
 
 - **VIEW:** the original C++ annotator for boxes and polygons, still quick on very high resolution
   imagery, see `VIEW interface <https://viame.github.io/VIAME/sections/view_interface.html>`__
-- **SEARCH:** standalone image and video search, refined by feedback on the results
+- **SEARCH:** standalone image and video search, refined by feedback on the results, replaced
+  by the Query page of DIVE, see `video and image query-based search
+  <https://viame.github.io/VIAME/sections/search_and_rapid_model_generation.html>`__
 - **SEAL:** box annotation across 2 to 4 camera views side by side
 
 *****************************
@@ -113,6 +115,7 @@ Capabilities Breakdown
 .. |P4| replace:: :p:`P⁴`
 .. |P5| replace:: :p:`P⁵`
 .. |P6| replace:: :p:`P⁶`
+.. |P7| replace:: :p:`P⁷`
 .. |N| replace:: :n:`N`
 
 .. rst-class:: cap-legend
@@ -140,7 +143,7 @@ Detection and tracking pipelines               |Y|      |Y|           |Y|       
 Stereo measurement pipelines                   |Y|      |N|           |Y|          |Y|          |Y|
 Interactive stereo measurement                 |N|      |N|           |N|          |Y|          |P3|
 Image and video search with refinement         |Y|      |Y|           |Y|          |Y|          |P4|
-Text query                                     |Y|      |N|           |Y|          |Y|          |N|
+Text query                                     |Y|      |N|           |Y|          |Y|          |P7|
 Image enhancement output                       |Y|      |N|           |Y|          |Y|          |Y|
 Registration and mosaicing                     |Y|      |Y|           |Y|          |P5|         |P5|
 Scoring and evaluation                         |Y|      |N|           |Y|          |Y|          |Y|
@@ -160,6 +163,7 @@ Add-on model pack downloads                    |N|      |N|           |Y|       
 | ⁴ Image queries only, models cannot be saved
 | ⁵ Registration only, no mosaic output
 | ⁶ Server administrators only
+| ⁷ As pipelines, when the server has the add-on or an Ollama server
 
 *************************************
 GPU vs CPU Installations

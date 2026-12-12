@@ -33,10 +33,10 @@ IF NOT EXIST "%DATABASE_DIR%\%VIDEO_NAME%_tracks.csv" (
 
 REM Run Pipeline
 
-kwiver.exe runner "%VIAME_INSTALL%\configs\pipelines\database_apply_svm_models_file.pipe" ^
-                  -s reader:file_name=%DATABASE_DIR%/%VIDEO_NAME%_tracks.csv ^
-                  -s descriptors:indexed_descriptor_file=%DATABASE_DIR%/%VIDEO_NAME%_descriptors.csv ^
-                  -s svm_refiner:refiner:svm_refiner:model_dir=%MODEL_DIR%
+viame.exe "%VIAME_INSTALL%\configs\pipelines\database_apply_svm_models_file.pipe" ^
+          -s reader:file_name=%DATABASE_DIR%/%VIDEO_NAME%_tracks.csv ^
+          -s descriptors:indexed_descriptor_file=%DATABASE_DIR%/%VIDEO_NAME%_descriptors.csv ^
+          -s svm_refiner:refiner:svm_refiner:model_dir=%MODEL_DIR%
 
 IF %ERRORLEVEL% NEQ 0 (
     pause

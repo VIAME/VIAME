@@ -38,7 +38,7 @@
 # window_size in window mode and hardcodes 20 (see arrows/vxl/average_frames.cxx,
 # AVERAGER_window constructs windowed_frame_averager with no arguments).
 #
-# The train tool drives this via 'kwiver runner' with -s overrides for
+# The train tool drives this via 'viame runner' with -s overrides for
 # input:video_filename, input:video_reader:type, downsampler:target_frame_rate
 # and image_writer:file_name_template.
 # =============================================================================

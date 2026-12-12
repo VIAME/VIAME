@@ -42,7 +42,7 @@ Measuring Animal Lengths Using Metadata or Stereo
 Text, Image, Video Search for Rapid Model Generation
 
 <p align="center">
-<a href="https://github.com/VIAME/VIAME/tree/main/examples/video_and_image_search"><img src="_static/images/Perform-Text-Query.jpg" alt="Perform text query" width="29%"></a>
+<a href="https://github.com/VIAME/VIAME/tree/main/examples/text_based_search"><img src="_static/images/Perform-Text-Query.jpg" alt="Perform text query" width="29%"></a>
 <a href="https://github.com/VIAME/VIAME/tree/main/examples/video_and_image_search"><img src="_static/images/iqr_11_initial_results.jpg" alt="Video search initial results" width="29%"></a>
 </p>
 
@@ -86,7 +86,7 @@ Detector and Tracker Evaluation
 - [Object Tracking](sections/object_tracking.md)
 - [Image Enhancement and Filtering](sections/image_enhancement.md)
 - [Interactive Annotation](sections/interactive_annotation.md)
-- [Video and Image Search](sections/search_and_rapid_model_generation.md)
+- [Video and Image Query-Based Search](sections/search_and_rapid_model_generation.md)
 - [Text Query and VLM](sections/text_query_and_vlm.md)
 - [Scoring Detectors and Trackers](sections/scoring_and_evaluation.md)
 - [Registration and Mosaicing](sections/registration_and_mosaicing.md)

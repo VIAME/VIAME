@@ -54,7 +54,7 @@ _REG_ALGO_VERSION = 3
 
 def _log(msg):
     """Progress to stderr so it shows in the pipeline log (the vital logger's
-    INFO level is not surfaced by kwiver runner)."""
+    INFO level is not surfaced by the pipeline runner)."""
     print('[colmap_registration] ' + msg, file=sys.stderr, flush=True)
 
 

@@ -604,7 +604,7 @@ extract_video_frames( const std::string& video_filename,
     }
   }
 
-  std::string cmd = "kwiver";
+  std::string cmd = "viame";
 
 #ifdef WIN32
   cmd = cmd + ".exe";

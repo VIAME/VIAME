@@ -11,7 +11,7 @@
 # only the augmented frames are written (no intermediate raw-frame dump).
 # Requires temporally ordered input frames.
 #
-# The train tool drives this via 'kwiver runner' with -s overrides for
+# The train tool drives this via 'viame runner' with -s overrides for
 # input:video_filename, input:video_reader:type, downsampler:target_frame_rate
 # and image_writer:file_name_template. The writer names frames purely from the
 # template counter (frame%06d.png) so numbering is identical for video and image

@@ -23,6 +23,42 @@ for generating full frame classifiers is using the search and rapid model
 generation to perform it during video search. When there are lots of full
 frame labels, the deep learning method generally yields the best performance.
 
+**Where this can be done:**
+
+- **DIVE Desktop** and **VIAME Web** (DIVE in a web browser): label frames with the utility
+  pipelines, then train and run the classifier, as described next.
+- **Command line:** ``viame train`` and ``viame run``, or the scripts in this folder.
+
+******************************************
+Training a Frame Classifier in the DIVE UI
+******************************************
+
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Run-Pipeline-Utilities.jpg
+   :width: 70%
+   :align: center
+   :alt: The DIVE Run Pipeline menu with the Utilities category open
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Run-Pipeline-Utilities.jpg
+
+A frame classifier can be trained entirely from DIVE:
+
+1. Open the dataset in DIVE, click **Run Pipeline**, and run ``empty frame lbls fixed
+   interval`` from the **Utilities** category. It adds whole-frame tracks, each covering
+   a fixed number of frames (10 by default, set from its gear icon); ``empty frame lbls
+   auto`` instead starts a new track at each detected shot change.
+2. Set the type of each whole-frame track to the class of the frames it covers, such as
+   ``sand`` or ``rock``. Tracks over frames of no interest can be deleted or given a
+   background class.
+3. On DIVE Desktop, open the **Training** tab (on DIVE Web, select the datasets and
+   click **Run Training**), name the model and choose a frame classifier configuration:
+   ``train_frame_classifier_default`` for plenty of labeled frames, or
+   ``train_frame_classifier_libsvm_svm`` for only a few.
+4. Add the datasets and click **Train on (N) Datasets**. When the job finishes, the
+   classifier is listed under **Trained** in the **Run Pipeline** menu.
+
+********************************
+Training from the Command Line
+********************************
+
 Training data must be supplied in a similar format to object detector training,
 that is the below directory structure (where '...' indicates a subdirectory):
 

@@ -61,7 +61,7 @@ echo.
 
 REM Run the query pipeline. It reads the default file-backed index in the
 REM 'database' folder directly, so no database server is needed.
-kwiver.exe runner "%VIAME_INSTALL%\configs\pipelines\query_from_track.pipe" ^
+viame.exe "%VIAME_INSTALL%\configs\pipelines\query_from_track.pipe" ^
   -s input:video_filename=%INPUT_LIST% ^
   -s track_reader:file_name=%INPUT_TRACKS% ^
   -s track_writer:file_name=%OUTPUT_FILE%
