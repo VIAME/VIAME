@@ -1,0 +1,33 @@
+# =============================================================================
+# Title: Common - Default Fish Box Detector, Raw Output
+#
+# Description: The detector processes of common_fish_detector_box_only.pipe
+# without its detector_output, for pipelines that refine the detections before
+# producing their own: DEIMv2 trained on FishTrack, run on a 1024x1024 resize
+# of each frame. Feed detector_input.image; read detector.detected_object_set.
+# =============================================================================
+
+process detector_input
+  :: image_filter
+  :filter:type                                 vxl_convert_image
+
+  block filter:vxl_convert_image
+    :format                                    byte
+    :force_three_channel                       true
+  endblock
+
+process detector
+  :: image_object_detector
+  :detector:type                               onnx
+
+  block detector:onnx
+    relativepath model =                       models/fish_deim_v2_1024.zip
+    :device                                    cuda
+    :score_thresh                              0.10
+    :nms_thresh                                0.50
+  endblock
+
+connect from detector_input.image
+        to   detector.image
+
+# -- end of file --

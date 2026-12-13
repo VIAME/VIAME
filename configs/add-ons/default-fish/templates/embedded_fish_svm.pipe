@@ -1,34 +1,11 @@
 # =============================================================================
-# Title: ResNet Classifier on Fish Detections
+# Title: SVM Classifier on Fish Detections
 #
-# Description: ResNet Classifier on Fish Detections
+# Description: SVM classifier over the default fish box detector's
+# detections (common_fish_detector_box_raw.pipe).
 # =============================================================================
 
-process detector_input
-  :: image_filter
-  :filter:type                                 vxl_convert_image
-
-  block filter:vxl_convert_image
-    :format                                    byte
-    :force_three_channel                       true
-  endblock
-
-process fish_detector
-  :: image_object_detector
-  :detector:type                               rf_detr
-
-  block detector:rf_detr
-    :model_size                                large
-    :device                                    auto
-    :weight $ENV{VIAME_INSTALL}/configs/pipelines/models/fish_rf_detr_box_1728.pth
-    :num_channels                              3
-    :segmentation                              false
-    :resolution                                960x1728
-    :threshold                                 0.10
-  endblock
-
-connect from detector_input.image
-        to   fish_detector.image
+include $ENV{VIAME_INSTALL}/configs/pipelines/common_fish_detector_box_raw.pipe
 
 # =============================================================================
 
@@ -56,7 +33,7 @@ connect from detector_input.image
 connect from detector_input.image
         to   nms_refiner.image
 
-connect from fish_detector.detected_object_set
+connect from detector.detected_object_set
         to   descriptor.detected_object_set
 connect from descriptor.detected_object_set
         to   svm_refiner.detected_object_set

@@ -487,8 +487,9 @@ class NetHarnTrainer( TrainDetector ):
             det_cfg = detector.get_configuration()
             # Point the detector at the model file using whichever key the
             # selected implementation exposes (netharn: "deployed",
-            # rf_detr: "weight").
-            for model_key in ( "deployed", "weight", "net_config", "model_file" ):
+            # rf_detr: "weight", onnx: "model").
+            for model_key in ( "deployed", "weight", "net_config", "model_file",
+                               "model" ):
                 if det_cfg.has_value( model_key ):
                     det_cfg.set_value( model_key, self._detector_model )
                     break
