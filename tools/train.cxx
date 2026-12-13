@@ -226,6 +226,10 @@ static kv::config_block_sptr default_config()
     "Name for the generated tracker pipeline file." );
   config->set_value( "output_pipeline_name", "detector.pipe",
     "Name for the generated output pipeline file." );
+  config->set_value( "bundle_dependencies", "false",
+    "Copy every file the generated pipelines read from the install (detector "
+    "and descriptor models, included pipe files) into the trained model, so it "
+    "runs the same after the install's copies change or are removed." );
 
   kv::get_nested_algo_configuration< kv::algo::detected_object_set_input >
     ( "groundtruth_reader", config, kv::algo::detected_object_set_input_sptr() );
@@ -1257,6 +1261,59 @@ static void process_trainer_output(
   }
 
   std::cout << std::endl;
+}
+
+// =======================================================================================
+// Fold everything the generated pipelines read from the install into the
+// output directory (see bundle_pipeline_dependencies), so the trained model
+// keeps working when the install's copies change or go away.
+static void bundle_output_pipelines( const std::string& output_directory )
+{
+  const char* install = std::getenv( "VIAME_INSTALL" );
+
+  if( !install || !*install )
+  {
+    std::cerr << "Warning: VIAME_INSTALL is not set, so the trained model's "
+              << "pipelines still read their dependencies from the install"
+              << std::endl;
+    return;
+  }
+
+  const std::string folder = output_directory.empty() ? "." : output_directory;
+  std::vector< std::string > pipes;
+
+  std::error_code ec;
+
+  for( filesystem::directory_iterator it( folder, ec ), end; !ec && it != end;
+       it.increment( ec ) )
+  {
+    if( filesystem::is_regular_file( it->path() ) &&
+        it->path().extension() == ".pipe" )
+    {
+      pipes.push_back( it->path().string() );
+    }
+  }
+
+  for( const auto& pipe : pipes )
+  {
+    std::vector< std::string > warnings;
+
+    if( viame::bundle_pipeline_dependencies( pipe, install, warnings ) )
+    {
+      std::cout << "Bundled the install files " << pipe << " uses into "
+                << folder << std::endl;
+    }
+    else
+    {
+      std::cerr << "Warning: could not bundle the dependencies of " << pipe
+                << std::endl;
+    }
+
+    for( const auto& warning : warnings )
+    {
+      std::cerr << "Warning: " << pipe << ": " << warning << std::endl;
+    }
+  }
 }
 
 // =======================================================================================
@@ -2626,6 +2683,8 @@ train_applet
     config->get_value< std::string >( "output_tracker_pipeline_name" );
   std::string output_pipeline_name =
     config->get_value< std::string >( "output_pipeline_name" );
+  const bool bundle_dependencies =
+    config->get_value< bool >( "bundle_dependencies", false );
 
   // Start the training monitor once the output location is known. Under LLM
   // supervision the supervisor already logs the training output, so the
@@ -4841,6 +4900,12 @@ train_applet
       validation_data.push_back( all_data[i] );
       validation_truth.push_back( i < all_truth.size() ? all_truth[i] : std::string() );
     }
+  }
+
+  // Before evaluation, so the evaluation runs the pipeline as it ships
+  if( bundle_dependencies && !training_failed && !training_interrupted )
+  {
+    bundle_output_pipelines( output_directory );
   }
 
   if( ( !validation_data.empty() || !test_data.empty() ) &&

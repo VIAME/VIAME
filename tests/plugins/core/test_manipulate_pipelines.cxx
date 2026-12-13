@@ -8,6 +8,7 @@
 #include "utilities_file.h"
 
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <vector>
@@ -124,4 +125,105 @@ TEST( manipulate_pipelines, tracker_impl_skips_special_keys )
   ASSERT_TRUE( viame::replace_keywords_in_template_to_string( template_path,
     { { "[-DETECTOR-IMPL-]", "block detector\n  endblock" } }, rendered ) );
   EXPECT_NE( rendered.find( "  [-TRACKER-IMPL-]\n" ), std::string::npos );
+}
+
+namespace {
+
+std::string read_all( const std::string& path )
+{
+  std::ifstream in( path );
+  return std::string( std::istreambuf_iterator< char >( in ),
+                      std::istreambuf_iterator< char >() );
+}
+
+void write_all( const std::string& path, const std::string& text )
+{
+  std::ofstream( path ) << text;
+}
+
+} // end anonymous namespace
+
+TEST( manipulate_pipelines, bundle_copies_install_dependencies )
+{
+  namespace fs = std::filesystem;
+  const fs::path root = fs::path( testing::TempDir() ) / "viame_bundle_test";
+  fs::remove_all( root );
+  const fs::path install = root / "install";
+  const fs::path pipelines = install / "configs" / "pipelines";
+  const fs::path model = root / "trained_model";
+  fs::create_directories( pipelines / "models" );
+  fs::create_directories( model );
+
+  write_all( ( pipelines / "models" / "detector.zip" ).string(), "detector" );
+  write_all( ( pipelines / "models" / "descriptor.pth" ).string(), "descriptor" );
+  write_all( ( pipelines / "common_inner.pipe" ).string(),
+    "process inner\n"
+    "  :: inner_process\n"
+    "  relativepath model_path =    models/descriptor.pth\n"
+    "  relativepath work_dir = .\n"
+    "  relativepath output = not_a_file.csv\n" );
+  write_all( ( pipelines / "common_descriptor.pipe" ).string(),
+    "# descriptor\n"
+    "include common_inner.pipe\n" );
+  write_all( ( model / "category.svm" ).string(), "svm" );
+
+  const std::string pipe = ( model / "detector.pipe" ).string();
+  write_all( pipe,
+    "process detector\n"
+    "  :: image_object_detector\n"
+    "  block detector:onnx\n"
+    "    :model $ENV{VIAME_INSTALL}/configs/pipelines/models/detector.zip\n"
+    "    :device                                    cuda\n"
+    "  endblock\n"
+    "\n"
+    "include $ENV{VIAME_INSTALL}/configs/pipelines/common_descriptor.pipe\n"
+    "\n"
+    "process svm\n"
+    "  relativepath refiner:svm_refiner:model_dir =         .\n"
+    "  :missing $ENV{VIAME_INSTALL}/configs/pipelines/models/gone.pth\n" );
+
+  std::vector< std::string > warnings;
+  ASSERT_TRUE( viame::bundle_pipeline_dependencies( pipe, install.string(), warnings ) );
+
+  const std::string out = read_all( pipe );
+
+  // Install files are copied beside the pipeline and referenced relatively
+  EXPECT_EQ( read_all( ( model / "models" / "detector.zip" ).string() ), "detector" );
+  EXPECT_EQ( read_all( ( model / "models" / "descriptor.pth" ).string() ), "descriptor" );
+  EXPECT_NE( out.find( "    relativepath model = models/detector.zip\n" ), std::string::npos );
+  EXPECT_NE( out.find( "  relativepath model_path = models/descriptor.pth\n" ), std::string::npos );
+
+  // Nested includes are folded in; nothing reads from the install any more
+  EXPECT_EQ( out.find( "include" ), std::string::npos );
+  EXPECT_NE( out.find( "process inner\n" ), std::string::npos );
+  EXPECT_EQ( out.find( "$ENV{VIAME_INSTALL}/configs/pipelines/models/detector.zip" ),
+             std::string::npos );
+
+  // The pipeline's own relative paths and plain values are untouched
+  EXPECT_NE( out.find( "  relativepath refiner:svm_refiner:model_dir =         .\n" ),
+             std::string::npos );
+  EXPECT_NE( out.find( "    :device                                    cuda\n" ),
+             std::string::npos );
+
+  // An included file's folder is pinned to its absolute path, not copied
+  EXPECT_NE( out.find( "  relativepath work_dir = " +
+                       pipelines.lexically_normal().generic_string() ),
+             std::string::npos );
+  EXPECT_NE( out.find( "  relativepath output = not_a_file.csv\n" ), std::string::npos );
+
+  // A missing install file is left in place and reported
+  EXPECT_NE( out.find( ":missing $ENV{VIAME_INSTALL}" ), std::string::npos );
+  bool reported_missing = false;
+  for( const auto& w : warnings )
+  {
+    reported_missing |= w.find( "gone.pth" ) != std::string::npos;
+  }
+  EXPECT_TRUE( reported_missing );
+
+  // Bundling again changes nothing
+  std::vector< std::string > again;
+  ASSERT_TRUE( viame::bundle_pipeline_dependencies( pipe, install.string(), again ) );
+  EXPECT_EQ( read_all( pipe ), out );
+
+  fs::remove_all( root );
 }

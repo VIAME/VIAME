@@ -10,6 +10,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace viame {
 
@@ -57,6 +58,28 @@ VIAME_CORE_EXPORT
 std::string generate_tracker_impl_replacement(
     const std::map< std::string, std::string >& output_map,
     const std::string& pipeline_template );
+
+/// Make a generated pipeline independent of the install it was trained on.
+///
+/// Every include is replaced by the included file's contents, and every file
+/// the pipeline reads from the install -- a "$ENV{VIAME_INSTALL}/..." value,
+/// or a relativepath value of an included file -- is copied next to
+/// pipeline_file and referenced there by a relativepath. A file under
+/// install_dir/configs/pipelines keeps its path below that folder (e.g.
+/// models/detector.zip), one elsewhere in the install its path below
+/// install_dir. relativepath values of pipeline_file itself already name the
+/// trained model's own files and are left alone. The pipeline then runs the
+/// same way after the install's copies change or go away.
+///
+/// pipeline_file is rewritten in place. Problems that leave a reference
+/// pointing at the install (a missing file, a value form it does not know)
+/// are appended to warnings; false is returned only when pipeline_file
+/// cannot be read or written.
+VIAME_CORE_EXPORT
+bool bundle_pipeline_dependencies(
+    const std::string& pipeline_file,
+    const std::string& install_dir,
+    std::vector< std::string >& warnings );
 
 } // end namespace viame
 

@@ -6,7 +6,9 @@
 #include "utilities_file.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
+#include <regex>
 #include <sstream>
 #include <vector>
 
@@ -280,6 +282,233 @@ std::string generate_tracker_impl_replacement(
 {
   return generate_impl_replacement(
     output_map, pipeline_template, "[-TRACKER-IMPL-]", "track_objects" );
+}
+
+// =============================================================================
+namespace {
+
+namespace fs = std::filesystem;
+
+const std::string install_token = "$ENV{VIAME_INSTALL}";
+
+struct bundler
+{
+  fs::path out_dir;
+  fs::path install_dir;
+  fs::path pipelines_dir;
+  std::vector< std::string >& warnings;
+
+  // A path's place in the bundle: below configs/pipelines when it is there,
+  // else below the install, else just its name.
+  fs::path bundle_location( const fs::path& source ) const
+  {
+    for( const auto& root : { pipelines_dir, install_dir } )
+    {
+      const fs::path rel = source.lexically_relative( root );
+
+      if( !rel.empty() && *rel.begin() != ".." )
+      {
+        return rel;
+      }
+    }
+    return source.filename();
+  }
+
+  // Copy a file into the bundle, returning its relative location there, or
+  // an empty path when it cannot be copied.
+  fs::path bundle( const fs::path& source )
+  {
+    std::error_code ec;
+    const fs::path rel = bundle_location( source.lexically_normal() );
+    const fs::path dest = out_dir / rel;
+
+    if( fs::exists( dest, ec ) )
+    {
+      return rel;
+    }
+
+    fs::create_directories( dest.parent_path(), ec );
+    fs::copy_file( source, dest, ec );
+
+    if( ec )
+    {
+      warnings.push_back( "could not copy " + source.string() + " into the "
+        "trained model: " + ec.message() );
+      return fs::path();
+    }
+    return rel;
+  }
+
+  static std::string expand( const std::string& value, const fs::path& install )
+  {
+    std::string result = value;
+    std::size_t pos;
+
+    while( ( pos = result.find( install_token ) ) != std::string::npos )
+    {
+      result.replace( pos, install_token.size(), install.string() );
+    }
+    return result;
+  }
+
+  fs::path resolve( const std::string& value, const fs::path& base ) const
+  {
+    fs::path path( expand( value, install_dir ) );
+    return path.is_absolute() ? path : base / path;
+  }
+
+  // The lines of one pipe file with its includes and install references
+  // folded in. top is the pipeline being bundled, whose own relativepath
+  // values are relative to the bundle already.
+  void process( const fs::path& file, bool top, int depth, std::ostream& out )
+  {
+    static const std::regex include_re( R"(^\s*include\s+(\S+)\s*$)" );
+    static const std::regex colon_re( R"(^(\s*):(\S+)\s+(\S+)\s*$)" );
+    static const std::regex equals_re(
+      R"(^(\s*)(relativepath\s+)?(\S+?)\s*=\s*(\S+)\s*$)" );
+
+    std::ifstream in( file );
+    const fs::path base = file.parent_path();
+    std::string line;
+
+    while( std::getline( in, line ) )
+    {
+      if( !line.empty() && line.back() == '\r' )
+      {
+        line.pop_back();
+      }
+
+      const std::size_t first = line.find_first_not_of( " \t" );
+
+      if( first == std::string::npos || line[first] == '#' )
+      {
+        out << line << "\n";
+        continue;
+      }
+
+      std::smatch m;
+
+      if( std::regex_match( line, m, include_re ) )
+      {
+        const fs::path target = resolve( m[1], base );
+
+        if( depth < 32 && fs::is_regular_file( target ) )
+        {
+          out << "# --- bundled from " << m[1].str() << " ---\n";
+          process( target, false, depth + 1, out );
+          out << "# --- end of " << m[1].str() << " ---\n";
+        }
+        else
+        {
+          warnings.push_back( "include not found, left as is: " + m[1].str() );
+          out << line << "\n";
+        }
+        continue;
+      }
+
+      // key and value, in either the ":key value" or "key = value" form
+      std::string indent, key, value;
+      bool relative = false;
+
+      if( std::regex_match( line, m, colon_re ) )
+      {
+        indent = m[1]; key = m[2]; value = m[3];
+      }
+      else if( std::regex_match( line, m, equals_re ) )
+      {
+        indent = m[1]; relative = m[2].matched; key = m[3]; value = m[4];
+      }
+
+      const bool from_install = value.find( install_token ) != std::string::npos;
+
+      if( key.empty() || ( !from_install && ( top || !relative ) ) )
+      {
+        if( line.find( install_token ) != std::string::npos )
+        {
+          warnings.push_back( "install path in an unrecognised line, left "
+            "as is: " + line.substr( first ) );
+        }
+        else if( !top && key.empty() &&
+                 line.compare( first, 12, "relativepath" ) == 0 )
+        {
+          warnings.push_back( "relativepath in an unrecognised line of " +
+            file.string() + ", left as is: " + line.substr( first ) );
+        }
+        out << line << "\n";
+        continue;
+      }
+
+      // Either an install path, or a relativepath of an included file
+      const fs::path source = resolve( value, base );
+      std::error_code ec;
+
+      if( !fs::exists( source, ec ) )
+      {
+        if( from_install )
+        {
+          warnings.push_back( "not found, left pointing at the install: " +
+            source.string() );
+        }
+        out << line << "\n";
+        continue;
+      }
+
+      // A folder (a working directory, say) is not copied; it is pinned to
+      // its absolute path, so an included file's relative one still resolves.
+      if( fs::is_directory( source, ec ) )
+      {
+        warnings.push_back( "folder left in the install: " + source.string() );
+        out << indent << "relativepath " << key << " = "
+            << source.lexically_normal().generic_string() << "\n";
+        continue;
+      }
+
+      const fs::path rel = bundle( source );
+
+      if( rel.empty() )
+      {
+        out << line << "\n";
+        continue;
+      }
+      out << indent << "relativepath " << key << " = "
+          << rel.generic_string() << "\n";
+    }
+  }
+};
+
+} // end anonymous namespace
+
+// =============================================================================
+bool bundle_pipeline_dependencies(
+    const std::string& pipeline_file,
+    const std::string& install_dir,
+    std::vector< std::string >& warnings )
+{
+  namespace fs = std::filesystem;
+
+  const fs::path file( pipeline_file );
+
+  if( !fs::is_regular_file( file ) )
+  {
+    return false;
+  }
+
+  const fs::path install = fs::absolute( fs::path( install_dir ) ).lexically_normal();
+
+  bundler b{ fs::absolute( file ).parent_path(), install,
+             install / "configs" / "pipelines", warnings };
+
+  std::ostringstream out;
+  b.process( fs::absolute( file ), true, 0, out );
+
+  std::ofstream rewritten( file, std::ios::binary | std::ios::trunc );
+
+  if( !rewritten )
+  {
+    return false;
+  }
+  rewritten << out.str();
+  return static_cast< bool >( rewritten );
 }
 
 } // end namespace viame
