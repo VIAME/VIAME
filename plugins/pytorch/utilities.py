@@ -843,21 +843,23 @@ def find_rfdetr_seed_weights(model_cls, search_dirs=()):
     return None
 
 
-def download_rfdetr_seed(url, seed_path):
+def download_rfdetr_seed(url, seed_path, cache_dir=None, tag='RFDETRTrainer'):
     """Fetch ``url`` for a missing ``seed_path``. The file lands beside where
     the config expected it when that folder is writable, otherwise in
-    rfdetr's own cache (RF_HOME or ~/.roboflow/models). Returns the path."""
+    ``cache_dir`` (by default rfdetr's own cache, RF_HOME or
+    ~/.roboflow/models). Returns the path."""
     import shutil
     import tempfile
     import urllib.request
     target_dir = os.path.dirname(os.path.abspath(seed_path))
     if not os.access(target_dir, os.W_OK):
-        target_dir = os.environ.get('RF_HOME') or os.path.join(os.path.expanduser('~'), '.roboflow', 'models')
+        target_dir = cache_dir or os.environ.get('RF_HOME') or os.path.join(
+            os.path.expanduser('~'), '.roboflow', 'models')
         os.makedirs(target_dir, exist_ok=True)
     target = os.path.join(target_dir, os.path.basename(seed_path))
     if os.path.exists(target):
         return target
-    print(f"[RFDETRTrainer] Downloading seed weights from {url} to {target}", flush=True)
+    print(f"[{tag}] Downloading seed weights from {url} to {target}", flush=True)
     handle, partial = tempfile.mkstemp(prefix=os.path.basename(seed_path) + '.', dir=target_dir)
     os.close(handle)
     try:

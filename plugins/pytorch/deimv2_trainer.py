@@ -15,6 +15,7 @@ import scriptconfig as scfg
 import ubelt as ub
 
 from viame.pytorch.utilities import (
+    download_rfdetr_seed,
     report_cuda_errors,
     vital_config_update,
     parse_bool,
@@ -28,6 +29,23 @@ from viame.pytorch.utilities import (
 VARIANTS = ('atto', 'femto', 'pico', 'n', 's', 'm', 'l', 'x')
 
 
+def resolve_deimv2_seed(seed_model, seed_model_url_fallback):
+    """The weights a run starts from: ``seed_model`` when it exists, or a copy
+    fetched from ``seed_model_url_fallback`` when that is a URL. A set but
+    missing ``seed_model`` without a URL is an error; empty stays empty."""
+    seed = str(seed_model or '').strip()
+    if not seed or os.path.isfile(seed):
+        return seed
+    fallback = str(seed_model_url_fallback or '').strip()
+    if not fallback.lower().startswith(('http://', 'https://')):
+        raise RuntimeError(
+            f"seed_model = {seed} does not exist. Install the DEIMv2 add-on, "
+            f"or set seed_model_url_fallback to a URL to fetch it from.")
+    return download_rfdetr_seed(
+        fallback, seed, tag="DEIMv2Trainer",
+        cache_dir=os.path.join(os.path.expanduser("~"), ".cache", "viame", "deimv2"))
+
+
 class DEIMv2TrainerConfig(scfg.DataConfig):
     """
     The configuration for :class:`DEIMv2Trainer`.
@@ -38,8 +56,14 @@ class DEIMv2TrainerConfig(scfg.DataConfig):
         'Local DEIMv2 weights to fine-tune from: an upstream or VIAME-trained '
         'checkpoint (.pth) or a Hugging Face release (.safetensors) of the '
         'same variant. Class-head weights that do not fit are re-initialised. '
-        'Nothing is downloaded at train time; empty trains from random '
-        'weights.'))
+        'Empty trains from random weights.'))
+    seed_model_url_fallback = scfg.Value('', help=(
+        'What to do when seed_model is set but the file is missing: empty or '
+        'false fails, and a URL fetches the file from there, beside seed_model '
+        'when that folder is writable and otherwise in ~/.cache/viame/deimv2. '
+        'The training configs point seed_model at the DEIMv2 add-on\'s copy of '
+        'the COCO weights and set this to their Hugging Face release, so an '
+        'install without the add-on downloads them.'))
     resume = scfg.Value(False, help=(
         'Continue from last.pth in the training directory when it exists.'))
 
@@ -269,11 +293,7 @@ class DEIMv2Trainer(TrainDetector):
         if resolution <= 0 or resolution % 32:
             raise ValueError(f"resolution must be a multiple of 32, not {resolution}")
 
-        seed_model = str(self._seed_model).strip()
-        if seed_model and not os.path.isfile(seed_model):
-            raise RuntimeError(
-                f"seed_model = {seed_model} does not exist. Weights are not "
-                f"downloaded at train time.")
+        seed_model = resolve_deimv2_seed(self._seed_model, self._seed_model_url_fallback)
         if not seed_model:
             print("[DEIMv2Trainer] WARNING: no seed_model, training from random weights")
 

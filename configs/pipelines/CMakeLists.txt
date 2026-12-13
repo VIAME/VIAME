@@ -29,19 +29,6 @@ if( VIAME_DOWNLOAD_MODELS )
       c2a966ee5b48cb123ff6e3739c00b9bf
       ${VIAME_DOWNLOAD_DIR}/models-pytorch_descriptors-v1.3.zip
       ${CMAKE_CURRENT_SOURCE_DIR} )
-
-    # DEIMv2-X COCO weights, the seed of the DEIMv2 training configurations
-    if( VIAME_DOWNLOAD_MODELS-DEIMV2 )
-      if( VIAME_ENABLE_PYTORCH-DEIMV2 )
-        DownloadFile(
-          https://huggingface.co/Intellindust/DEIMv2_DINOv3_X_COCO/resolve/b1d81486dce5686b2afcd38a231d086d142c996d/model.safetensors
-          ${CMAKE_CURRENT_SOURCE_DIR}/models/deimv2_dinov3_x_coco.safetensors
-          5baff04c42e15106ca7d6535d66816b9 )
-      else()
-        message( FATAL_ERROR
-          "VIAME_DOWNLOAD_MODELS-DEIMV2 requires VIAME_ENABLE_PYTORCH-DEIMV2" )
-      endif()
-    endif()
   endif()
 
   # EfficientNetV2-M classifier train seed, carried in no model pack
@@ -250,11 +237,6 @@ if( VIAME_ENABLE_PYTORCH-RF-DETR )
     train_detector_rf_detr_l_seg_720.conf
     train_detector_rf_detr_l_1024.conf
     train_detector_rf_detr_l_1728.conf
-    train_detector_rf_detr_l_1728_video.conf
-    train_detector_rf_detr_l_1728_video_control.conf
-    train_detector_rf_detr_l_1728_video_long.conf
-    train_detector_rf_detr_l_1728_video_context_grad.conf
-    train_detector_rf_detr_l_1728_video_1s2s.conf
     train_detector_rf_detr_l_1728_mot_opt.conf
     train_detector_rf_detr_l_seg_1728.conf
     train_detector_rf_detr_l_seg_1728_mot_all.conf

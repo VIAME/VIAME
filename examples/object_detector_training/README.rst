@@ -489,9 +489,9 @@ one per GPU, and exports the best checkpoint as an ONNX package, so the generate
 are resized to a square input without keeping their aspect.
 
 Pretrained weights: the configurations fine-tune from the COCO-pretrained DEIMv2-X
-weights. The build downloads them into ``configs/pipelines/models/`` when
-``VIAME_DOWNLOAD_MODELS-DEIMV2`` is on (the default once ``VIAME_ENABLE_PYTORCH-DEIMV2``
-is on). Nothing is downloaded at train time, so for another size put its file where
+weights. The DEIMv2 add-on installs them into ``configs/pipelines/models/``; without
+it they are downloaded from their Hugging Face release the first time a configuration
+needs them (``deimv2:seed_model_url_fallback``). For another size put its file where
 ``deimv2:seed_model`` points; an upstream ``.pth`` checkpoint, a Hugging Face
 ``.safetensors`` release (https://huggingface.co/Intellindust) or the
 ``trained_detector.pth`` of an earlier run are all accepted.

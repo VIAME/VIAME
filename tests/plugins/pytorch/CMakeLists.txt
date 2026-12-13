@@ -53,6 +53,17 @@ if( VIAME_ENABLE_PYTHON )
     WORKING_DIRECTORY "${VIAME_INSTALL_DIR}"
   )
 
+  # The DEIMv2 trainer fetches a missing seed_model from its fallback URL;
+  # loads the resolver alone, with the download faked.
+  viame_add_pytest_test(
+    NAME viame_plugins:pytorch:deimv2_seed_fallback
+    TARGET "${CMAKE_CURRENT_SOURCE_DIR}/test_deimv2_seed_fallback.py"
+    LABELS UNIT PYTORCH
+    TIMEOUT 60
+    SOURCE_SETUP
+    WORKING_DIRECTORY "${VIAME_INSTALL_DIR}"
+  )
+
   # The RF-DETR plateau learning-rate schedule's settings and callbacks, in a
   # small PyTorch-Lightning fit on the CPU; skips without torch and Lightning.
   viame_add_pytest_test(
