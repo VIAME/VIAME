@@ -59,7 +59,7 @@ Building an Index
 .. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Query-Index.jpg
    :width: 80%
    :align: center
-   :alt: The Index view of the DIVE Desktop Query page with two datasets ready to index
+   :alt: The Index view of the DIVE Desktop Query page with nine SEFSC videos indexed by detection and tracking and two more ready to index
    :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Query-Index.jpg
 
 Open the Query tab, or select datasets in the Library and click Index. Add the datasets to be
@@ -89,8 +89,24 @@ A query starts from one of:
   of DIVE Desktop or as described on the `VIAME Add-Ons wiki <https://github.com/VIAME/VIAME/wiki/Installing-Add-Ons>`__; see `text query and
   VLM`_
 
-Results come back as a grid of cropped images, ranked by similarity. Mark results correct or
-incorrect and press Refine to re-rank them, repeating until the results are as wanted.
+Results come back as a grid of cropped images, ranked by similarity. Below, a box drawn around a
+fish on one frame of a SEFSC video searches nine indexed videos:
+
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Query-Results.jpg
+   :width: 80%
+   :align: center
+   :alt: Results of a video frame query on SEFSC videos, a grid of fish crops ranked by similarity
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Query-Results.jpg
+
+Mark results correct or incorrect with the buttons on each result and press Refine to re-rank
+them, repeating until the results are as wanted. Marked results are outlined in green or red, and
+the counts beside Refine show how many of each there are:
+
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Query-Review.jpg
+   :width: 80%
+   :align: center
+   :alt: The same results with four marked as correct matches, two marked incorrect and the rest not yet reviewed
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Query-Review.jpg
 
 Saving a Model and Annotations
 ------------------------------
