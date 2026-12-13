@@ -5,7 +5,28 @@
 # frame.
 # =============================================================================
 
-include common_fish_detector_box_raw.pipe
+process detector_input
+  :: image_filter
+  :filter:type                                 vxl_convert_image
+
+  block filter:vxl_convert_image
+    :format                                    byte
+    :force_three_channel                       true
+  endblock
+
+process detector
+  :: image_object_detector
+  :detector:type                               onnx
+
+  block detector:onnx
+    relativepath model =                       models/fish_deim_v2_1024.zip
+    :device                                    cuda
+    :score_thresh                              0.10
+    :nms_thresh                                0.50
+  endblock
+
+connect from detector_input.image
+        to   detector.image
 
 process detector_output
   :: merge_detection_sets

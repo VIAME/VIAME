@@ -2,10 +2,32 @@
 # Title: SVM Classifier on Fish Detections
 #
 # Description: SVM classifier over the default fish box detector's
-# detections (common_fish_detector_box_raw.pipe).
+# detections (common_fish_detector_box_only.pipe).
 # =============================================================================
 
-include $ENV{VIAME_INSTALL}/configs/pipelines/common_fish_detector_box_raw.pipe
+process detector_input
+  :: image_filter
+  :filter:type                                 vxl_convert_image
+
+  block filter:vxl_convert_image
+    :format                                    byte
+    :force_three_channel                       true
+  endblock
+
+# The default fish box detector (common_fish_detector_box_only.pipe)
+process fish_detector
+  :: image_object_detector
+  :detector:type                               onnx
+
+  block detector:onnx
+    :model $ENV{VIAME_INSTALL}/configs/pipelines/models/fish_deim_v2_1024.zip
+    :device                                    cuda
+    :score_thresh                              0.10
+    :nms_thresh                                0.50
+  endblock
+
+connect from detector_input.image
+        to   fish_detector.image
 
 # =============================================================================
 
@@ -33,7 +55,7 @@ connect from detector_input.image
 connect from detector_input.image
         to   nms_refiner.image
 
-connect from detector.detected_object_set
+connect from fish_detector.detected_object_set
         to   descriptor.detected_object_set
 connect from descriptor.detected_object_set
         to   svm_refiner.detected_object_set
