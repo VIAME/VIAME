@@ -123,6 +123,7 @@ set( CORE_PIPELINE_FILES
   train_aug_add_optical_flow.pipe
   train_aug_add_optical_flow_adaptive.pipe
   train_aug_all_motion.pipe
+  train_aug_double_motion_and_flow.pipe
   train_aug_enhance_and_add_motion.pipe
   train_aug_hue_shifting_only.pipe
   train_aug_intensity_color_freq_motion.pipe
