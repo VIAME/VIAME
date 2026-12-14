@@ -27,12 +27,8 @@ else()
   list( APPEND VIAME_PYTHON_BASIC_DEPS "setuptools>=75.3.0,<76" "wheel>=0.45.0" )
 endif()
 
-# Numpy versioning
-if( Python_VERSION VERSION_GREATER_EQUAL "3.12" )
-  list( APPEND VIAME_PYTHON_BASIC_DEPS "numpy>=2.1.0,<=2.2.6" )
-else()
-  list( APPEND VIAME_PYTHON_BASIC_DEPS "numpy>=1.26.0,<=2.0.2" )
-endif()
+# Numpy versioning, set in add_project_fletch (installed ahead of fletch)
+list( APPEND VIAME_PYTHON_BASIC_DEPS "${VIAME_PYTHON_NUMPY_REQ}" )
 
 # Testing infrastructure
 if( VIAME_ENABLE_TESTS )
@@ -176,6 +172,10 @@ if( VIAME_ENABLE_OPENCV OR VIAME_ENABLE_PYTORCH-NETHARN OR
     list( APPEND VIAME_PYTHON_BASIC_DEPS "networkx>=3.2,<=3.4" "pandas>=2.1.0,<=2.2.3" )
     list( APPEND VIAME_PYTHON_BASIC_DEPS "imageio>=2.34.0" )
   endif()
+
+  # Tracker trainers score candidate parameters with it (tracker_param_search),
+  # and skip the search without it. It also uses pandas and scipy.
+  list( APPEND VIAME_PYTHON_BASIC_DEPS "motmetrics==1.4.0" "xmltodict" )
 
   if( VIAME_ENABLE_PYTORCH-ULTRALYTICS )
     list( APPEND VIAME_PYTHON_BASIC_DEPS "seaborn>=0.13.2" "py-cpuinfo" )
@@ -392,7 +392,14 @@ endif()
 
 if( VIAME_ENABLE_PYTORCH )
   if( VIAME_ENABLE_CUDA )
-    set( TORCH_CUDA_VER_STR "cu${CUDA_VERSION_MAJOR}${CUDA_VERSION_MINOR}" )
+    # Chosen in CMakeLists.txt, the newest index the local CUDA can run.
+    # From-source torch builds leave it empty; their torchvision wheel, if
+    # any, comes from the index named for the local CUDA.
+    if( VIAME_TORCH_CUDA_INDEX )
+      set( TORCH_CUDA_VER_STR "${VIAME_TORCH_CUDA_INDEX}" )
+    else()
+      set( TORCH_CUDA_VER_STR "cu${CUDA_VERSION_MAJOR}${CUDA_VERSION_MINOR}" )
+    endif()
   else()
     set( TORCH_CUDA_VER_STR "cpu" )
   endif()
@@ -415,6 +422,8 @@ if( VIAME_ENABLE_PYTORCH AND
   if( VIAME_ENABLE_PYTORCH-VISION AND NOT VIAME_BUILD_TORCHVISION_FROM_SOURCE )
     if( VIAME_PYTORCH_VERSION VERSION_EQUAL "2.12.1" )
       set( TORCHVISION_CMD "torchvision==0.27.1" )
+    elseif( VIAME_PYTORCH_VERSION VERSION_EQUAL "2.7.1" )
+      set( TORCHVISION_CMD "torchvision==0.22.1" )
     elseif( VIAME_PYTORCH_VERSION VERSION_EQUAL "1.13.1" )
       set( TORCHVISION_CMD "torchvision==0.13.0" )
     else()

@@ -13,6 +13,53 @@ if( VIAME_ENABLE_PYTHON )
   FormatPassdowns( "Python" VIAME_PYTHON_FLAGS )
 endif()
 
+# The numpy every python package in VIAME is built against, also used by
+# add_project_python_deps
+if( Python_VERSION VERSION_GREATER_EQUAL "3.12" )
+  set( VIAME_PYTHON_NUMPY_REQ "numpy>=2.1.0,<=2.2.6" )
+else()
+  set( VIAME_PYTHON_NUMPY_REQ "numpy>=1.26.0,<=2.0.2" )
+endif()
+
+# fletch's OpenCV python bindings compile against numpy's headers, which it
+# looks for in VIAME's site-packages and then in the build python. numpy is
+# put there by python-deps, but python-deps depends on fletch, so with an
+# external python that lacks numpy the bindings fail to build
+# ("numpy/ndarrayobject.h: No such file or directory"). Install the pinned
+# numpy ahead of fletch the same way python-deps does; a python built from
+# source by fletch brings its own.
+set( VIAME_FLETCH_DEPS )
+
+if( VIAME_ENABLE_PYTHON AND NOT VIAME_BUILD_PYTHON_FROM_SOURCE )
+  set( _numpy_pip_cmd ${Python_EXECUTABLE} -m pip install --user )
+  if( VIAME_BUILD_NO_CACHE_DIR )
+    list( APPEND _numpy_pip_cmd --no-cache-dir )
+  endif()
+  list( APPEND _numpy_pip_cmd "${VIAME_PYTHON_NUMPY_REQ}" )
+  string( REPLACE ";" "----" _numpy_cmd_str "${_numpy_pip_cmd}" )
+  string( REPLACE ";" "----" _numpy_env_str "${PYTHON_DEP_ENV_VARS}" )
+
+  ExternalProject_Add( python-numpy
+    PREFIX ${VIAME_BUILD_PREFIX}
+    SOURCE_DIR ${VIAME_CMAKE_DIR}
+    USES_TERMINAL_BUILD 1
+    CONFIGURE_COMMAND ""
+    BUILD_COMMAND ${CMAKE_COMMAND}
+      -DPKG_NAME:STRING=python-numpy
+      -DHASH_INPUT:STRING=${VIAME_PYTHON_NUMPY_REQ}
+      -DHASH_FILE:PATH=${VIAME_BUILD_PREFIX}/src/python-numpy-hash.txt
+      -DPIP_INSTALL_CMD:STRING=${_numpy_cmd_str}
+      -DENV_VARS:STRING=${_numpy_env_str}
+      -P ${VIAME_CMAKE_DIR}/custom_pip_check_install.cmake
+    INSTALL_COMMAND ""
+    LIST_SEPARATOR "----"
+    )
+  set_property( TARGET python-numpy APPEND PROPERTY
+    ADDITIONAL_CLEAN_FILES "${VIAME_BUILD_PREFIX}/src/python-numpy-hash.txt" )
+
+  list( APPEND VIAME_FLETCH_DEPS python-numpy )
+endif()
+
 if( VIAME_ENABLE_CUDA )
   FormatPassdowns( "CUDA" VIAME_CUDA_FLAGS )
 endif()
@@ -257,6 +304,7 @@ else()
 endif()
 
 ExternalProject_Add(fletch
+  DEPENDS ${VIAME_FLETCH_DEPS}
   PREFIX ${VIAME_BUILD_PREFIX}
   SOURCE_DIR ${VIAME_PACKAGES_DIR}/fletch
   BINARY_DIR ${VIAME_BUILD_FLETCH_DIR}

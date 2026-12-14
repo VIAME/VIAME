@@ -175,7 +175,8 @@ endif()
 ##
 if( VIAME_ENABLE_PYTORCH )
   set( VIAME_PYTORCH_VERSION 2.12.1 CACHE STRING "PyTorch version to use" )
-  set_property( CACHE VIAME_PYTORCH_VERSION PROPERTY STRINGS "1.13.1" "2.12.1" )
+  # 2.7.1 is the last release with CUDA 11.8 wheels
+  set_property( CACHE VIAME_PYTORCH_VERSION PROPERTY STRINGS "1.13.1" "2.7.1" "2.12.1" )
   mark_as_advanced( VIAME_PYTORCH_VERSION )
 
   set( PYTORCH_INTERNAL_VERSION 2.12.1 CACHE INTERNAL "Internal pytorch version" )
@@ -256,6 +257,17 @@ if( VIAME_ENABLE_PYTORCH )
   endif()
   if( NOT VIAME_ENABLE_PYTORCH-VISION )
     set( VIAME_BUILD_TORCHVISION_FROM_SOURCE  OFF CACHE BOOL "Forced off" FORCE )
+  endif()
+
+  # The torchvision submodule matches PYTORCH_INTERNAL_VERSION. Against any
+  # other torch wheel its sources do not compile (2.7.1 lacks the headers
+  # torchvision 0.27 includes), so take the matching torchvision wheel. Only
+  # for this configure: the cache keeps the choice for when versions agree.
+  if( VIAME_BUILD_TORCHVISION_FROM_SOURCE AND NOT VIAME_BUILD_PYTORCH_FROM_SOURCE AND
+      NOT VIAME_PYTORCH_VERSION VERSION_EQUAL PYTORCH_INTERNAL_VERSION )
+    message( STATUS "TorchVision sources are for PyTorch ${PYTORCH_INTERNAL_VERSION}, "
+      "not ${VIAME_PYTORCH_VERSION}; installing the matching TorchVision wheel" )
+    set( VIAME_BUILD_TORCHVISION_FROM_SOURCE OFF )
   endif()
 endif()
 
@@ -868,22 +880,48 @@ if( VIAME_ENABLE_PYTORCH )
     endif()
   endif()
   if( VIAME_ENABLE_CUDA )
-    if( VIAME_PYTORCH_VERSION VERSION_EQUAL "2.12.1" AND
-        NOT VIAME_BUILD_PYTORCH_FROM_SOURCE AND
-        NOT ( CUDA_VERSION VERSION_EQUAL "12.6" OR
-              CUDA_VERSION VERSION_EQUAL "13.0" OR
-              CUDA_VERSION VERSION_EQUAL "13.2" ) )
-      message( FATAL_ERROR "CUDA 12.6, 13.0 or 13.2 is required for VIAME_ENABLE_PYTORCH "
-        "with VIAME_BUILD_PYTORCH_FROM_SOURCE off and using PyTorch 2.12.1. Either modify "
-        "VIAME_PYTORCH_VERSION, modify CUDA version, or enable internal pytorch build." )
-    elseif( VIAME_PYTORCH_VERSION VERSION_EQUAL "1.13.1" AND
-        NOT VIAME_BUILD_PYTORCH_FROM_SOURCE AND
-        NOT ( CUDA_VERSION VERSION_EQUAL "11.6" OR
-              CUDA_VERSION VERSION_EQUAL "11.7" ) )
-      message( FATAL_ERROR "CUDA 11.7, or 11.6 is required for VIAME_ENABLE_PYTORCH "
-        "with VIAME_BUILD_PYTORCH_FROM_SOURCE off and using PyTorch 1.13.1. Either modify "
-        "VIAME_PYTORCH_VERSION, modify CUDA version, or enable internal pytorch build." )
-    elseif( CUDA_VERSION VERSION_LESS "${PYTORCH_MIN_CUDA_BLD}" AND
+    # PyTorch publishes each release for a few CUDA versions only, and a wheel
+    # runs on any newer toolkit of the same major version. Use the newest
+    # index at or below the local CUDA: e.g. CUDA 13.5 takes cu132, as there
+    # is no cu135 index. Indexes per release (download.pytorch.org), oldest first.
+    set( VIAME_TORCH_CUDA_INDEX "" CACHE INTERNAL "PyTorch wheel index for this CUDA" )
+
+    if( NOT VIAME_BUILD_PYTORCH_FROM_SOURCE )
+      if( VIAME_PYTORCH_VERSION VERSION_EQUAL "2.12.1" )
+        set( _torch_cuda_indexes 12.9 13.0 13.2 )
+      elseif( VIAME_PYTORCH_VERSION VERSION_EQUAL "2.7.1" )
+        set( _torch_cuda_indexes 11.8 12.6 12.8 )
+      elseif( VIAME_PYTORCH_VERSION VERSION_EQUAL "1.13.1" )
+        set( _torch_cuda_indexes 11.6 11.7 )
+      else()
+        set( _torch_cuda_indexes "${CUDA_VERSION_MAJOR}.${CUDA_VERSION_MINOR}" )
+      endif()
+
+      set( _torch_cuda_index "" )
+      foreach( _index IN LISTS _torch_cuda_indexes )
+        string( REPLACE "." ";" _index_parts "${_index}" )
+        list( GET _index_parts 0 _index_major )
+        if( _index_major EQUAL CUDA_VERSION_MAJOR AND
+            NOT _index VERSION_GREATER "${CUDA_VERSION_MAJOR}.${CUDA_VERSION_MINOR}" )
+          string( REPLACE "." "" _torch_cuda_index "cu${_index}" )
+        endif()
+      endforeach()
+
+      if( NOT _torch_cuda_index )
+        string( REPLACE ";" ", " _torch_cuda_indexes "${_torch_cuda_indexes}" )
+        message( FATAL_ERROR "PyTorch ${VIAME_PYTORCH_VERSION} wheels need CUDA "
+          "${_torch_cuda_indexes} or a newer release of the same major version, not "
+          "${CUDA_VERSION_MAJOR}.${CUDA_VERSION_MINOR}. Either modify "
+          "VIAME_PYTORCH_VERSION, modify CUDA version, or enable internal pytorch build." )
+      endif()
+
+      set( VIAME_TORCH_CUDA_INDEX "${_torch_cuda_index}" CACHE INTERNAL
+        "PyTorch wheel index for this CUDA" )
+      message( STATUS "Using PyTorch ${VIAME_PYTORCH_VERSION} ${_torch_cuda_index} "
+        "wheels with CUDA ${CUDA_VERSION_MAJOR}.${CUDA_VERSION_MINOR}" )
+    endif()
+
+    if( CUDA_VERSION VERSION_LESS "${PYTORCH_MIN_CUDA_BLD}" AND
             ( VIAME_BUILD_PYTORCH_FROM_SOURCE OR VIAME_BUILD_TORCHVISION_FROM_SOURCE ) )
       message( FATAL_ERROR "A CUDA version >= ${PYTORCH_MIN_CUDA_BLD} is required for "
         "an internal build of PyTorch. Either disable VIAME_BUILD_PYTORCH_FROM_SOURCE or "
@@ -905,8 +943,15 @@ endif()
 
 if( VIAME_ENABLE_OPENCV )
   set( VIAME_OPENCV_VERSION 4.9.0 CACHE STRING "Version of OpenCV to use" )
-  set_property( CACHE VIAME_OPENCV_VERSION PROPERTY STRINGS "3.4.0" "4.2.0" "4.9.0" )
+  set_property( CACHE VIAME_OPENCV_VERSION PROPERTY STRINGS "4.2.0" "4.9.0" )
   mark_as_advanced( VIAME_OPENCV_VERSION )
+
+  # OpenCV 3 is deprecated: kwiver uses the enum types OpenCV 4 introduced, so
+  # a 3.x build would only fail later, deep in kwiver's arrows
+  if( VIAME_OPENCV_VERSION VERSION_LESS "4.0" )
+    message( FATAL_ERROR "OpenCV ${VIAME_OPENCV_VERSION} is no longer supported; "
+      "set VIAME_OPENCV_VERSION to 4.9.0 (or 4.2.0)" )
+  endif()
 
   if( CMAKE_COMPILER_IS_GNUCC AND
       CMAKE_CXX_COMPILER_VERSION VERSION_GREATER 12.0 AND
