@@ -27,7 +27,7 @@ trackers fit scalars rather than a network -- one clip evaluates in about a
 second -- and it needs nothing the trainer does not already hold.
 
 IDF1 is the objective rather than HOTA. HOTA needs the C++ scorer, while
-IDF1 is available in process from the bundled motmetrics, and over 28
+IDF1 is available in process from motmetrics (a python dependency), and over 28
 configurations measured on SEFSC the two agreed on rank with a Spearman
 correlation of 0.992; selecting on IDF1 picked a configuration 0.0009 HOTA
 from the true optimum. That is well inside the spread of the top group.
@@ -41,6 +41,12 @@ import itertools
 import os
 
 import numpy as np
+
+# motmetrics 1.4.0, the latest release, calls np.asfarray in its IoU matrix;
+# NumPy 2 removed it, so without this every search fails and the trainers
+# silently keep their estimated parameters.
+if not hasattr( np, "asfarray" ):
+    np.asfarray = lambda a, dtype=np.float64: np.asarray( a, dtype=dtype )
 
 from viame.core.training_data import (
     build_sequence_maps,
