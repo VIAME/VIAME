@@ -2508,6 +2508,26 @@ train_applet
     config->set_value( "detector_trainer:type", first_detector );
   }
 
+  // A config that names a tracker trainer and no detector trainer, such as
+  // train_tracker_tree_link.conf, asks for that tracker. Without --tracker it
+  // failed with a bare "Configuration not valid.", since only --tracker
+  // turned tracker training on and the run was then checked as a detector run.
+  if( !train_trackers &&
+      config->get_value< std::string >( "detector_trainer:type", "" ).empty() )
+  {
+    const std::string config_tracker =
+      config->get_value< std::string >( "tracker_trainer:type", "" );
+
+    if( !config_tracker.empty() )
+    {
+      string_to_vector( config_tracker, training_trackers, "," );
+      train_trackers = !training_trackers.empty();
+
+      std::cout << "Training tracker " << config_tracker
+                << ", which the configuration names" << std::endl;
+    }
+  }
+
   // `-c train_tracker_x.conf --tracker x` is one config and so counted as one
   // detector model, which turned the detector_trainer requirement back on and
   // failed the run with "Configuration not valid." A config that names no
@@ -2739,6 +2759,22 @@ train_applet
       !kv::check_nested_algo_configuration< kv::algo::train_detector >(
         "detector_trainer", config ) )
   {
+    if( config->get_value< std::string >( "detector_trainer:type", "" ).empty() )
+    {
+      std::cerr << "Error: nothing to train. The configuration sets neither "
+                << "detector_trainer:type nor tracker_trainer:type; give "
+                << "--detector, --tracker, or a config that sets one, such "
+                << "as train_detector_default.conf or "
+                << "train_tracker_default.conf." << std::endl;
+    }
+    else
+    {
+      std::cerr << "Error: detector_trainer:type "
+                << config->get_value< std::string >( "detector_trainer:type" )
+                << " is unknown or misconfigured; check that its plugin is "
+                << "built and its settings are valid." << std::endl;
+    }
+
     valid_config = false;
   }
 
