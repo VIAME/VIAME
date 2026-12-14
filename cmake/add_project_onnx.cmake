@@ -1,6 +1,6 @@
 # Install the onnxruntime C++ runtime libs. The matching Python package
-# (onnxruntime / onnxruntime-gpu, pinned per interpreter in
-# add_project_python_deps: 1.23.2, or 1.24.1 on python 3.14) is installed alongside
+# (onnxruntime / onnxruntime-gpu, chosen per CUDA major and interpreter in
+# add_project_python_deps) is installed alongside
 # the rest of the pinned wheels by add_project_python_deps; that pip
 # install is what `python-deps` ultimately provides, so we depend on it
 # here to ordering: the libs are unpacked into the same site-packages
@@ -10,7 +10,7 @@
 # Note the version mismatch is intentional: the prebuilt C++ libs are
 # upstream's 1.12.1 build (a stable headers/.so set used
 # by mmdetection's ONNX export tooling), while the Python wheel tracks
-# the newer 1.23/1.24 line for CUDA 12 inference.
+# the newer 1.23+ line for GPU inference.
 #
 # The upstream release archives are gone (github.com/microsoft/onnxruntime
 # returns 404 as of 2026-11), so pull the identical 1.12.1 build from its

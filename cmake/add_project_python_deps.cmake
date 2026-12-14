@@ -233,11 +233,34 @@ if( VIAME_ENABLE_ONNX )
     set( VIAME_ONNXRUNTIME_PIN "==1.23.2" )
   endif()
 
+  # Each onnxruntime-gpu wheel is built for one CUDA major and its CUDA
+  # provider fails to load under any other, leaving inference on the CPU.
+  # On PyPI, releases up to 1.26 are CUDA 12 builds and 1.27 on are CUDA 13
+  # (1.27.0's [cuda] extra names a package that does not exist, so 1.28.0),
+  # and every CUDA 13 release needs python 3.11 or later. CUDA 11 builds are
+  # only on ORT's own feed. Where no GPU build fits, install the CPU package
+  # rather than one whose GPU provider cannot load.
+  set( VIAME_ONNXRUNTIME_PACKAGE "onnxruntime" )
+
   if( VIAME_ENABLE_CUDA )
-    list( APPEND VIAME_PYTHON_BASIC_DEPS "onnxruntime-gpu${VIAME_ONNXRUNTIME_PIN}" )
-  else()
-    list( APPEND VIAME_PYTHON_BASIC_DEPS "onnxruntime${VIAME_ONNXRUNTIME_PIN}" )
+    if( CUDA_VERSION_MAJOR EQUAL 12 )
+      set( VIAME_ONNXRUNTIME_PACKAGE "onnxruntime-gpu" )
+    elseif( CUDA_VERSION_MAJOR EQUAL 13 AND
+            Python_VERSION VERSION_GREATER_EQUAL "3.11" )
+      set( VIAME_ONNXRUNTIME_PACKAGE "onnxruntime-gpu" )
+      set( VIAME_ONNXRUNTIME_PIN "==1.28.0" )
+    elseif( CUDA_VERSION_MAJOR EQUAL 13 )
+      message( WARNING "onnxruntime has no CUDA 13 build for python "
+        "${Python_VERSION} (CUDA 13 builds need 3.11 or later); installing "
+        "the CPU onnxruntime" )
+    else()
+      message( WARNING "onnxruntime-gpu on PyPI is built for CUDA 12 or 13, "
+        "not ${CUDA_VERSION}; installing the CPU onnxruntime" )
+    endif()
   endif()
+
+  list( APPEND VIAME_PYTHON_BASIC_DEPS
+    "${VIAME_ONNXRUNTIME_PACKAGE}${VIAME_ONNXRUNTIME_PIN}" )
 endif()
 
 if( VIAME_ENABLE_PYTORCH AND
