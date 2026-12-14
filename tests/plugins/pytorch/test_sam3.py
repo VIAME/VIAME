@@ -265,7 +265,7 @@ class TestSAM3Utilities:
         config = SAM3BaseConfig()
         assert config.sam_model_id is not None
         assert config.device == 'cuda'
-        assert config.detection_threshold == 0.3
+        assert config.detection_threshold == 0.1
         assert config.text_threshold == 0.25
         assert config.output_type == 'polygon'
 
@@ -480,7 +480,7 @@ class TestSAM3VitalAlgorithms:
         config = SAM3TextQueryConfig()
         assert config.checkpoint == ''
         assert config.device == 'cuda'
-        assert config.detection_threshold == 0.3
+        assert config.detection_threshold == 0.1
         assert config.max_detections == 10
 
     def test_shared_model_cache_import(self):

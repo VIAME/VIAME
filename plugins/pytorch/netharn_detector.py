@@ -41,7 +41,7 @@ class NetharnDetector(ImageObjectDetector):
         # kwiver configuration variables
         self._kwiver_config = {
             'deployed': "",
-            'thresh': 0.01,
+            'thresh': 0.1,
             'xpu': "0",
             'batch_size': "auto",
             'input_string': ""

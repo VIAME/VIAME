@@ -25,7 +25,7 @@ class LitDetDetectorConfig(scfg.DataConfig):
     config_path = scfg.Value(None, help='Path to the Hydra config directory (optional)')
     config_name = scfg.Value('train.yaml', help='Name of the config file to use')
     device = scfg.Value('auto', help='Device to run on: auto, cpu, cuda, or cuda:N')
-    threshold = scfg.Value(0.5, help='Detection confidence threshold')
+    threshold = scfg.Value(0.1, help='Detection confidence threshold')
     batch_size = scfg.Value(1, help='Batch size for inference')
     num_classes = scfg.Value(None, help='Number of classes (auto-detected from checkpoint if not set)')
 

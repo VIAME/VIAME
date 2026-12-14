@@ -125,7 +125,7 @@ class DEIMv2TrainerConfig(scfg.DataConfig):
         '1.25x of resolution). 0 trains at resolution only.'))
 
     # Output
-    score_thresh = scfg.Value(0.3, help='Default score threshold of the exported model')
+    score_thresh = scfg.Value(0.1, help='Default score threshold of the exported model')
     nms_thresh = scfg.Value(0.5, help='Default NMS IoU of the exported model')
     onnx_opset = scfg.Value(17, help='ONNX opset of the exported model')
 

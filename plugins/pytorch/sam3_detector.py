@@ -38,7 +38,7 @@ class SAM3DetectorConfig(scfg.DataConfig):
     text_query = scfg.Value(
         'fish', help='Text query; comma-separate several to detect each, '
                      'labeled with its query')
-    threshold = scfg.Value(0.3, help='Detection score threshold')
+    threshold = scfg.Value(0.1, help='Detection score threshold')
     max_detections = scfg.Value(100, help='Maximum detections per query')
     output_masks = scfg.Value(True, help='Attach instance masks')
     device = scfg.Value('auto', help='Device: auto, cpu, cuda, or cuda:N')

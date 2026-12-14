@@ -41,7 +41,7 @@ class RFDETRDetectorConfig(scfg.DataConfig):
         'load correctly; recovered from the checkpoint when present, otherwise '
         'this value.'))
     device = scfg.Value('auto', help='Device to run on: auto, cpu, cuda, or cuda:N')
-    threshold = scfg.Value(0.5, help='Detection confidence threshold')
+    threshold = scfg.Value(0.1, help='Detection confidence threshold')
     optimize_inference = scfg.Value(True, help=(
         'Run an inference-only snapshot of the model in RF-DETR\'s export-mode '
         'forward instead of the training-mode network.'))

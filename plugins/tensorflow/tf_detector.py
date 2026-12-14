@@ -34,7 +34,7 @@ class TFDetector(ImageObjectDetector):
         self.model_file = "model_file"
         self.norm_image_type = ""
         self.fixed_range = 7000
-        self.confidence_thresh = 0.5
+        self.confidence_thresh = 0.1
         self.memory_usage = 1.0
         self.category_name = "detection"
 

@@ -34,7 +34,7 @@ class HuggingFaceZeroShotDetectorConfig(scfg.DataConfig):
     )
     classes = scfg.Value("[foreground object]", help="A YAML list of text prompts")
     threshold = scfg.Value(
-        0.25,
+        0.1,
         help="Threshold to keep object detection predictions based on confidence score",
     )
     text_threshold = scfg.Value(
