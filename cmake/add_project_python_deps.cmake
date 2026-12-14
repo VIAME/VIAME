@@ -27,8 +27,12 @@ else()
   list( APPEND VIAME_PYTHON_BASIC_DEPS "setuptools>=75.3.0,<76" "wheel>=0.45.0" )
 endif()
 
-# Numpy versioning, set in add_project_fletch (installed ahead of fletch)
-list( APPEND VIAME_PYTHON_BASIC_DEPS "${VIAME_PYTHON_NUMPY_REQ}" )
+# Numpy versioning
+if( Python_VERSION VERSION_GREATER_EQUAL "3.12" )
+  list( APPEND VIAME_PYTHON_BASIC_DEPS "numpy>=2.1.0,<=2.2.6" )
+else()
+  list( APPEND VIAME_PYTHON_BASIC_DEPS "numpy>=1.26.0,<=2.0.2" )
+endif()
 
 # Testing infrastructure
 if( VIAME_ENABLE_TESTS )
