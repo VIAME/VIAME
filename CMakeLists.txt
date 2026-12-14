@@ -888,7 +888,7 @@ if( VIAME_ENABLE_PYTORCH )
 
     if( NOT VIAME_BUILD_PYTORCH_FROM_SOURCE )
       if( VIAME_PYTORCH_VERSION VERSION_EQUAL "2.12.1" )
-        set( _torch_cuda_indexes 12.9 13.0 13.2 )
+        set( _torch_cuda_indexes 12.6 12.9 13.0 13.2 )
       elseif( VIAME_PYTORCH_VERSION VERSION_EQUAL "2.7.1" )
         set( _torch_cuda_indexes 11.8 12.6 12.8 )
       elseif( VIAME_PYTORCH_VERSION VERSION_EQUAL "1.13.1" )
