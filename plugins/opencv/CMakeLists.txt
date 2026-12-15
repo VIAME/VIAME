@@ -199,6 +199,7 @@ if( VIAME_ENABLE_PYTHON )
     fft_filter_based_on_ref
     multimodal_registration
     prior_coverage_opencv
+    registration_learned
     registration_refine
     registration_utils
     stereo_algos

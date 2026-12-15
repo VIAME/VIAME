@@ -131,6 +131,14 @@ class ColmapRegistration(KwiverProcess):
             'Several times faster on a site, with the same refined result on '
             'the 2024 rig sites it was measured on.')
         _add_declare_config(
+            self, 'refine_matcher', 'sift',
+            'Source of image correspondences for global_refine: sift, '
+            'aliked_lightglue (learned keypoints and matcher) or '
+            'sift+aliked_lightglue (both pooled). The learned matcher finds '
+            'more links between repeat passes and between rig cameras; it '
+            'needs the lightglue python package and a GPU to be practical, '
+            'and sift is used when the package is missing.')
+        _add_declare_config(
             self, 'gps_chain_reconcile', 'true',
             'Correct per-frame GPS positions that disagree with the image '
             'registration chain before placing frames (hybrid method). Fixes '
@@ -251,6 +259,8 @@ class ColmapRegistration(KwiverProcess):
                                    'true', '1', 'yes', 'on')
         self._gps_start = (self.config_value('gps_start')
                            or 'false').lower() in ('true', '1', 'yes', 'on')
+        self._refine_matcher = (self.config_value('refine_matcher')
+                                or 'sift').strip().lower()
         self._cache = self.config_value('cache') or None
         self._export_homogs = self.config_value('export_homogs') or None
         self._export_height = self.config_value('export_height') or None
@@ -435,6 +445,8 @@ class ColmapRegistration(KwiverProcess):
             # Appended only when on, so caches written without the joint
             # refinement keep their key.
             blob += f'|refine=1|gps_start={self._gps_start}'
+            if self._refine_matcher != 'sift':
+                blob += f'|matcher={self._refine_matcher}'
         return hashlib.sha1(blob.encode('utf-8', 'replace')).hexdigest()
 
     @staticmethod
@@ -510,7 +522,9 @@ class ColmapRegistration(KwiverProcess):
             reg_overrides={'gps_chain_reconcile': self._gps_chain_reconcile,
                            'chain_anchored_placement': self._chain_anchored,
                            'global_refine': self._global_refine,
-                           'gps_start': self._gps_start})
+                           'gps_start': self._gps_start,
+                           'refine_options': {
+                               'matcher': self._refine_matcher}})
         by_name = {}
         n_geo = 0
         for rel, info in homogs.items():

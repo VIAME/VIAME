@@ -937,6 +937,11 @@ def main():
                     help='Refine the chain/GPS placement jointly: sequential, '
                          'cross-camera and revisit pairs are matched and all '
                          'frames solved together')
+    ap.add_argument('--refine-matcher', default='sift',
+                    choices=['sift', 'aliked_lightglue',
+                             'sift+aliked_lightglue'],
+                    help='Correspondences for --global-refine; the learned '
+                         'matcher needs the lightglue package')
     ap.add_argument('--gps-start', action='store_true',
                     help='With --global-refine, start it from the GPS '
                          'footprints and skip the registration chains (needs '
@@ -947,6 +952,7 @@ def main():
     ap.add_argument('--cross-cam-trials', type=int, default=15)
     ap.add_argument('--xcam-cluster-tol', type=float, default=300.0)
     args = ap.parse_args()
+    args.refine_options = {'matcher': args.refine_matcher}
 
     sites = list(args.sites)
     if args.all:
