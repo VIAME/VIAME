@@ -1401,7 +1401,8 @@ write_tracker_detections(
   const std::string& pipeline,
   const std::vector< std::string >& data_items,
   const std::vector< const sequence_frames* >& splits,
-  const std::string& output_dir )
+  const std::string& output_dir,
+  double frame_rate )
 {
   if( !create_folder( output_dir ) )
   {
@@ -1463,7 +1464,12 @@ write_tracker_detections(
   cmd = cmd + " runner " + add_quotes( pipeline ) + " ";
   cmd = cmd + "-s input:video_filename=" + add_quotes( list_file ) + " ";
   cmd = cmd + "-s input:video_reader:type=image_list ";
-  cmd = cmd + "-s downsampler:target_frame_rate=" + std::to_string( 1e9 ) + " ";
+  cmd = cmd + "-s downsampler:target_frame_rate=-1 ";
+  if( frame_rate > 0.0 )
+  {
+    // The list carries no rate of its own; time-based filters need one.
+    cmd = cmd + "-s input:frame_time=" + std::to_string( 1.0 / frame_rate ) + " ";
+  }
   cmd = cmd + "-s detector_writer:file_name=" + add_quotes( combined );
 
   std::cout << "Running " << pipeline << " over " << owners.size()
@@ -1820,9 +1826,9 @@ evaluate_split( const split_evaluation_inputs& in )
 
     // Work out how the pipeline reads this item and at what rate. Videos
     // follow the truth's rate so frame ids line up; image lists keep every
-    // frame.
+    // frame (downsampler off) but tell the reader their real rate.
     std::string video_filename, reader_type;
-    double rate = 1e9;
+    double rate = 0.0;
     std::vector< std::string > images;
 
     if( ends_with_extension( item, in.video_exts ) )
@@ -1876,11 +1882,8 @@ evaluate_split( const split_evaluation_inputs& in )
       continue;
     }
 
-    if( reader_type == "vidl_ffmpeg" )
-    {
-      const double truth_rate = get_file_frame_rate( truth );
-      rate = ( truth_rate > 0 ? truth_rate : in.default_frame_rate );
-    }
+    const double truth_rate = get_file_frame_rate( truth );
+    rate = ( truth_rate > 0 ? truth_rate : in.default_frame_rate );
 
     const std::string computed = append_path( computed_dir, stem + ".csv" );
 
@@ -1893,7 +1896,19 @@ evaluate_split( const split_evaluation_inputs& in )
     cmd = cmd + " runner " + add_quotes( in.pipeline ) + " ";
     cmd = cmd + "-s input:video_filename=" + add_quotes( video_filename ) + " ";
     cmd = cmd + "-s input:video_reader:type=" + reader_type + " ";
-    cmd = cmd + "-s downsampler:target_frame_rate=" + std::to_string( rate ) + " ";
+
+    if( reader_type == "vidl_ffmpeg" )
+    {
+      cmd = cmd + "-s downsampler:target_frame_rate=" + std::to_string( rate ) + " ";
+    }
+    else
+    {
+      cmd = cmd + "-s downsampler:target_frame_rate=-1 ";
+      if( rate > 0.0 )
+      {
+        cmd = cmd + "-s input:frame_time=" + std::to_string( 1.0 / rate ) + " ";
+      }
+    }
     cmd = cmd + "-s detector_writer:file_name=" + add_quotes( computed );
 
     std::cout << "Running trained detector on " << item << std::endl;
@@ -3640,7 +3655,7 @@ train_applet
     {
       ctx.preaug_frames = augment_image_sequence( ctx.image_files, pipeline_file,
         augmented_cache, get_filename_no_path( ctx.data_item ), !regenerate_cache,
-        preserve_bit_depth, frame_format );
+        preserve_bit_depth, frame_format, ctx.frame_rate );
 
       if( ctx.preaug_frames.size() != ctx.image_files.size() )
       {
@@ -3766,6 +3781,14 @@ train_applet
       }
 
       double file_frame_rate = get_file_frame_rate( ctx.gt_files[0] );
+      ctx.frame_rate = ( file_frame_rate > 0 ? file_frame_rate : frame_rate );
+    }
+    else
+    {
+      // Image sequences keep every frame, but time-based augmentation filters
+      // still need their real rate: the truth's, else the configured default.
+      double file_frame_rate =
+        ctx.gt_files.empty() ? 0.0 : get_file_frame_rate( ctx.gt_files[0] );
       ctx.frame_rate = ( file_frame_rate > 0 ? file_frame_rate : frame_rate );
     }
   }
@@ -5037,7 +5060,7 @@ train_applet
         // The trainers read detections for their training sequences only,
         // through the training manifest
         written = write_tracker_detections( detection_pipeline, all_data,
-          { &train_sequences }, tracker_detections_dir );
+          { &train_sequences }, tracker_detections_dir, frame_rate );
 
         if( written == 0 )
         {

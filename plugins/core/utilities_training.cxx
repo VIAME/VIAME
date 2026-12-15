@@ -555,7 +555,8 @@ extract_video_frames( const std::string& video_filename,
                       const std::string& output_subdir,
                       bool preserve_bit_depth,
                       const std::string& groundtruth_file,
-                      const std::string& frame_format )
+                      const std::string& frame_format,
+                      double source_frame_rate )
 {
   std::cout << "Extracting frames from " << video_filename
             << " at rate " << frame_rate << std::endl;
@@ -588,7 +589,8 @@ extract_video_frames( const std::string& video_filename,
 
   std::string output_path =
     append_path( output_dir, "frame%06d." + frame_ext );
-  std::string frame_rate_str = std::to_string( frame_rate );
+  // A target of 0 or less keeps every frame: -1 disables the downsampler.
+  std::string frame_rate_str = std::to_string( frame_rate > 0.0 ? frame_rate : -1.0 );
 
   if( !skip_extract_if_exists )
   {
@@ -615,6 +617,13 @@ extract_video_frames( const std::string& video_filename,
   cmd = cmd + "-s input:video_reader:type=" + reader_type + " ";
   cmd = cmd + "-s downsampler:target_frame_rate=" + frame_rate_str + " ";
   cmd = cmd + "-s image_writer:file_name_template=" + add_quotes( output_path ) + " ";
+
+  // An image list has no rate of its own: the reader reports 1 / frame_time,
+  // so give it the sequence's real rate for time-based filters downstream.
+  if( reader_type == "image_list" && source_frame_rate > 0.0 )
+  {
+    cmd = cmd + "-s input:frame_time=" + std::to_string( 1.0 / source_frame_rate ) + " ";
+  }
 
   // Write extracted frames with the OpenCV image_io. The vxl writer corrupts
   // the heap over long runs (the same failure that crashes the chip writer),
@@ -674,13 +683,15 @@ extract_video_frames( const std::string& video_filename,
     std::system( cmd.c_str() );
   }
 
-  // Record the extraction rate beside the frames so trainers can convert time
-  // offsets to frame offsets. Skipped for keep-every-frame image sequences.
-  if( frame_rate > 0.0 && frame_rate < 1000.0 )
+  // Record the frames' rate beside them so trainers can convert time offsets
+  // to frame offsets: the target rate, or the source's when every frame is kept.
+  const double output_rate = ( frame_rate > 0.0 ? frame_rate : source_frame_rate );
+
+  if( output_rate > 0.0 )
   {
     std::ofstream rate_stream(
       append_path( output_directory, subdir + "_frame_rate.txt" ).c_str() );
-    rate_stream << frame_rate << std::endl;
+    rate_stream << output_rate << std::endl;
   }
 
   list_files_in_folder( output_dir, output );
@@ -694,7 +705,8 @@ augment_image_sequence( const std::vector< std::string >& image_files,
                         const std::string& output_subdir,
                         bool skip_if_exists,
                         bool preserve_bit_depth,
-                        const std::string& frame_format )
+                        const std::string& frame_format,
+                        double frame_rate )
 {
   std::vector< std::string > output;
 
@@ -732,12 +744,10 @@ augment_image_sequence( const std::vector< std::string >& image_files,
     }
   }
 
-  // No downsampling: one augmented frame per input, in order.
-  const double keep_all_rate = 1e9;
-
-  output = extract_video_frames( list_file, pipeline_filename, keep_all_rate,
+  // No downsampling (target -1): one augmented frame per input, in order.
+  output = extract_video_frames( list_file, pipeline_filename, -1.0,
     output_directory, false, 0, "image_list", output_subdir, preserve_bit_depth,
-    "", frame_format );
+    "", frame_format, frame_rate );
 
   filesystem::remove( list_file );
 

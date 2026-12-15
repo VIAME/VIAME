@@ -239,7 +239,8 @@ std::string get_augmented_filename( const std::string& name,
 ///
 /// \param video_filename Path to video file (or image-list file)
 /// \param pipeline_filename Path to extraction pipeline
-/// \param frame_rate Target frame rate
+/// \param frame_rate Target frame rate; 0 or less keeps every frame (the
+///        downsampler is disabled with -1)
 /// \param output_directory Directory to store extracted frames
 /// \param skip_extract_if_exists Skip extraction if output directory exists
 /// \param max_frame_count Maximum frames to extract (0 = unlimited)
@@ -255,6 +256,10 @@ std::string get_augmented_filename( const std::string& name,
 ///        placeholder; without a real path the reader throws and no frames are
 ///        written. When set (and the pipeline declares a track_reader) it is
 ///        passed as track_reader:file_name so extraction succeeds.
+/// \param frame_format Image format of the extracted frames
+/// \param source_frame_rate Rate of an image-list source, which carries none
+///        of its own; when above 0 it is given to the reader as frame_time so
+///        time-based filters (e.g. timed_image_filter) see the real rate
 /// \returns Vector of extracted frame file paths
 VIAME_CORE_EXPORT
 std::vector< std::string >
@@ -268,10 +273,13 @@ extract_video_frames( const std::string& video_filename,
                       const std::string& output_subdir = "",
                       bool preserve_bit_depth = false,
                       const std::string& groundtruth_file = "",
-                      const std::string& frame_format = "jpg" );
+                      const std::string& frame_format = "jpg",
+                      double source_frame_rate = 0.0 );
 
 /// Augment an ordered image sequence in a single pass via the image_list reader,
 /// producing one augmented frame per input, ordered to match image_files.
+/// frame_rate is the sequence's real rate (0 if unknown), handed to the reader
+/// so time-based filters in the pipeline see it.
 VIAME_CORE_EXPORT
 std::vector< std::string >
 augment_image_sequence( const std::vector< std::string >& image_files,
@@ -280,7 +288,8 @@ augment_image_sequence( const std::vector< std::string >& image_files,
                         const std::string& output_subdir,
                         bool skip_if_exists = false,
                         bool preserve_bit_depth = false,
-                        const std::string& frame_format = "jpg" );
+                        const std::string& frame_format = "jpg",
+                        double frame_rate = 0.0 );
 
 } // end namespace viame
 
