@@ -48,8 +48,9 @@ detectors:
    data browser and click **Run Training**.
 3. Name the model (**Output Name** on desktop, **New Model Name** on web) and pick a
    **Configuration File**. Tracker configurations start with ``train_tracker``.
-   ``train_tracker_default`` is a good place to start: it picks a tracker to suit your
-   data, as described in `Default Tracker Training <#default-tracker-training>`__.
+   If unsure, or when first starting out, use ``train_tracker_default``: it trains
+   the default TreeLink tracker, and only switches to another for a few special
+   cases, as described in `Default Tracker Training <#default-tracker-training>`__.
 4. On desktop, add datasets with the **+** button next to each one, or **Select all**. A
    labels file, a time limit and training on annotated frames only are optional.
 5. Click **Train on (N) Datasets**. Training runs as a job, which you can follow on the
@@ -113,14 +114,44 @@ Supported video formats: .mp4, .mpg, .mpeg, .avi, .wmv, .mov, .webm.
 Available Trainers
 ***********************
 
-VIAME includes trainers for three categories of tracking algorithms:
+VIAME includes trainers for four categories of tracking algorithms:
 
+#. **Learned-association trainers** -- fit a small model that scores whether a
+   track and a detection are the same object (TreeLink, the default)
 #. **Parameter-estimation trainers** -- estimate optimal Kalman filter and matching
-   parameters from groundtruth tracks (no neural network training)
+   parameters from groundtruth tracks (ByteTrack, OC-SORT; no model is trained)
 #. **Re-ID model trainers** -- train appearance-matching neural networks for
-   identifying objects across frames
+   identifying objects across frames (DeepSORT, BoT-SORT)
 #. **Deep learning tracker trainers** -- train full tracking networks (SRNN, SiamMask)
 
+If unsure which to train, or when first starting out, the easiest route is the
+default: ``train_tracker_default.conf``, described in `Default Tracker Training
+<#default-tracker-training>`__, which trains TreeLink. Each trainer below can also
+be run on its own, and trying a second one on the same data only costs a training
+run; compare them with the track metrics in `scoring and evaluation
+<https://viame.github.io/VIAME/sections/scoring_and_evaluation.html>`__.
+
+
+TreeLink
+--------
+
+TreeLink is the default tracker. It replaces the hand-set association cost with a learned one. The trainer
+builds (track, detection) pairs from a detector's output over the training clips,
+labels them with the groundtruth track ids, and fits a gradient-boosted tree
+ensemble giving the probability that a pair is the same object. The tracker's
+gates are then searched by tracking held-out clips.
+
+- **No GPU required** -- needs scikit-learn to fit; the tracker runs on numpy alone
+- Uses box geometry and motion only, no appearance
+- Give it detector output over the same clips with ``computed_detections`` (one
+  VIAME CSV per clip, named after it); without that it is fitted on groundtruth
+  boxes and keeps default gates
+- Outputs ``tree_link_model.npz`` and ``tree_link_params.json``
+
+Training::
+
+    viame train -i training_data --tracker tree_link --threshold 0.0 \
+      -s tracker_trainer:tree_link:computed_detections=detector_output
 
 ByteTrack
 ----------
@@ -146,33 +177,11 @@ estimates all ByteTrack parameters plus an additional VDC weight based on direct
 change statistics in the groundtruth tracks.
 
 - **No GPU required** -- parameter estimation with direction analysis
-- Better than ByteTrack when objects frequently change direction
 - Outputs ``ocsort_params.json`` with tuned parameters
 
 Training::
 
     viame train -i training_data --tracker ocsort --threshold 0.0
-
-TreeLink
---------
-
-TreeLink replaces the hand-set association cost with a learned one. The trainer
-builds (track, detection) pairs from a detector's output over the training clips,
-labels them with the groundtruth track ids, and fits a gradient-boosted tree
-ensemble giving the probability that a pair is the same object. The tracker's
-gates are then searched by tracking held-out clips.
-
-- **No GPU required** -- needs scikit-learn to fit; the tracker runs on numpy alone
-- Uses box geometry and motion only, no appearance
-- Give it detector output over the same clips with ``computed_detections`` (one
-  VIAME CSV per clip, named after it); without that it is fitted on groundtruth
-  boxes and keeps default gates
-- Outputs ``tree_link_model.npz`` and ``tree_link_params.json``
-
-Training::
-
-    viame train -i training_data --tracker tree_link --threshold 0.0 \
-      -s tracker_trainer:tree_link:computed_detections=detector_output
 
 DeepSORT
 ---------
@@ -218,9 +227,7 @@ The SRNN trainer runs a complex multi-stage training pipeline involving:
 5. Combined SRNN model training
 
 This is the most data-intensive tracker trainer, requiring 100+ annotated tracks
-with long track lengths and many concurrent objects. It is the best choice for
-complex tracking scenarios with frequent occlusions, interacting targets, and
-dense scenes.
+with long track lengths and many concurrent objects.
 
 - **GPU required** -- multi-stage deep learning pipeline
 - Needs substantial data (100+ annotated tracks recommended)
@@ -253,9 +260,14 @@ Training::
 Default Tracker Training
 ****************************
 
-``train_tracker_default.conf`` trains ByteTrack unless the groundtruth clearly
-calls for frame registration. It measures how groundtruth boxes carry from one
-state to the next, three ways:
+``train_tracker_default.conf`` trains TreeLink, the default tracker, unless the
+groundtruth clearly calls for frame registration. It is the easiest place to start.
+The same choice is made when a detector is trained with
+``train_detector_default.conf`` on groundtruth that contains tracks: a TreeLink
+tracker is trained over that detector's output in the same run.
+
+To tell whether registration is needed, it measures how groundtruth boxes carry from
+one state to the next, three ways:
 
 - **iou**: the previous box as-is
 - **motion**: the previous box moved by its constant-velocity prediction
@@ -270,8 +282,13 @@ registration must also beat the constant-velocity prediction by 0.2. Then:
 - targets that stay put (under a quarter of a box size) train **homog_iou**, a
   pure registration IoU tracker for high-resolution, low-frame-rate imagery of
   fixed ground targets
-- everything else trains ByteTrack, which is also the fallback if the chosen
-  trainer fails
+- everything else trains **TreeLink**. ByteTrack is the fallback if the chosen
+  trainer fails, for example when scikit-learn is missing
+
+TreeLink is fit against a detector's output over the training frames, so that it
+learns from the misses and false alarms it will meet in use. Train the detector in
+the same run, or point ``tracker_detection_pipeline`` at an existing detection
+pipeline.
 
 Objects that all swim or fly the same way look like camera motion to this
 test, since it only sees the boxes. Registration also needs textured imagery;
@@ -314,7 +331,7 @@ Training Scripts
     Train a SiamMask visual tracking network.
 
 ``train_default.sh`` / ``.bat``
-    Train ByteTrack, or a registration tracker when the data needs one.
+    Train TreeLink, or a registration tracker when the data needs one.
 
 ``train_st_tracker_viame_csv.sh`` / ``.bat``
     Legacy SiamMask training script (calls trainer directly).
@@ -330,9 +347,24 @@ broken or spurious tracks. See `improving model scores <https://viame.github.io/
 detection documentation; as there, the most frequent fix is training data from a
 larger variety of sequences.
 
-**2. More varied track annotations.** Tracker parameters are fit to how objects move
-between frames. Annotate tracks in sequences with different object speeds, densities,
-camera motion and frame rates, not many tracks from one sequence.
+**2. Improve the track groundtruth.** A tracker is fit to how the annotated
+objects move and overlap between frames, so errors in the tracks are learned as
+if they were real:
+
+- **Variety.** Annotate tracks in sequences with different object speeds, densities,
+  camera motion and frame rates, not many tracks from one sequence.
+- **Complete tracks.** Annotate each object on every frame it is visible, with one
+  track id from start to end. Tracks cut in two, or boxes missing on some frames,
+  teach the tracker that objects vanish.
+- **Every object in the annotated frames.** An object left unannotated beside
+  annotated ones counts as a false alarm when the detector finds it.
+- **No identity swaps.** Check tracks that cross or pass behind each other; an id
+  that jumps from one animal to another is the hardest error to train around.
+- **Hard cases on purpose.** Include occlusions, objects leaving and re-entering
+  the frame, and crowded frames. Easy, well separated tracks say little about
+  where trackers actually fail.
+- **Consistent boxes.** Keep boxes the same tightness from frame to frame;
+  interpolated boxes should be checked against the object, not left as drawn.
 
 **3. Species classification from tracks.** The tracking pipelines average the
 category scores of the detections along each track (the ``track_classifier``
@@ -344,9 +376,6 @@ fusion model.
 
 Other things worth checking:
 
-- **Complete, consistent tracks.** Annotate each object on every frame it is
-  visible, with one track id from start to end. Tracks cut in two, or boxes missing
-  on some frames, teach the tracker that objects vanish.
 - **Frame rate.** Train and run at the same frame rate. Objects move further
   between frames when frames are skipped, and the learned motion limits no longer
   fit.
@@ -386,6 +415,7 @@ Command line tools:
 Pipeline and configuration files:
 
 * configs/pipelines/train_tracker_default.conf
+* configs/pipelines/train_tracker_tree_link.conf
 
 Source code:
 

@@ -414,7 +414,7 @@ Training:
 viame train -i training_data -c train_detector_default.conf --threshold 0.0
 ```
 
-When the groundtruth contains tracks, a bytetrack tracker is also trained over the detector's output and written out as `tracker.pipe`.
+When the groundtruth contains tracks, a TreeLink tracker is also trained over the detector's output and written out as `tracker.pipe`.
 
 The trainer outputs a `training_data_statistics.json` file with the computed dataset statistics, including which branch was selected and why.
 

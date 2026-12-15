@@ -186,7 +186,7 @@ SiamMask can also operate as a multi-target tracker when combined with a detecto
 
 ### Default Tracker Training
 
-`train_tracker_default.conf` trains ByteTrack, unless the groundtruth clearly needs frame registration: BoT-SORT with camera motion compensation for moving targets, or the `homog_iou` registration tracker for fixed ground targets. Run with:
+`train_tracker_default.conf` trains TreeLink, unless the groundtruth clearly needs frame registration: BoT-SORT with camera motion compensation for moving targets, or the `homog_iou` registration tracker for fixed ground targets. Run with:
 
 ```bash
 viame train -i /path/to/training/data -c train_tracker_default.conf
