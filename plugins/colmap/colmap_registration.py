@@ -114,6 +114,23 @@ class ColmapRegistration(KwiverProcess):
             'low GPS spread, or high fit residual). Set false for the prior '
             'per-frame GPS placement.')
         _add_declare_config(
+            self, 'global_refine', 'false',
+            'Jointly refine every frame placement (hybrid method) from '
+            'measured image correspondences between sequential frames, rig '
+            'cameras at the same trigger, and frames that see the same '
+            'ground again on a later pass or flight line (loop closure), '
+            'with the GPS-anchored placement as the initial guess and a weak '
+            'prior. False (the default) keeps the chain/GPS placement '
+            'alone.')
+        _add_declare_config(
+            self, 'gps_start', 'false',
+            'Start the joint refinement straight from the GPS footprints '
+            'and skip the per-camera registration chains, the rig consensus '
+            'and the chain anchoring (hybrid method with global_refine, and '
+            'GPS fixes for at least 90% of the images; otherwise ignored). '
+            'Several times faster on a site, with the same refined result on '
+            'the 2024 rig sites it was measured on.')
+        _add_declare_config(
             self, 'gps_chain_reconcile', 'true',
             'Correct per-frame GPS positions that disagree with the image '
             'registration chain before placing frames (hybrid method). Fixes '
@@ -130,6 +147,18 @@ class ColmapRegistration(KwiverProcess):
             'registration is a whole-survey batch, this gives downstream '
             'streaming processes (e.g. the suppressor boundary-cutoff check) '
             'access to FUTURE frames\' homographies. Empty = disabled.')
+        _add_declare_config(
+            self, 'export_height', '',
+            'Optional path to write the terrain-height model of the joint '
+            'refinement (npz): "cell" (grid cell in pixels) and, per image '
+            'basename, "grid__<name>" (parallax per unit of camera baseline) '
+            'and "camera__<name>" (camera ground position). A pixel x of '
+            'image A maps into image B as H_B^-1( H_A(x) + grid_A(x) * '
+            '(camera_A - camera_B) ), which removes the tens of pixels by '
+            'which one flat mapping per image misplaces ground that stands '
+            'above or below the rest. Written only when the registration is '
+            'computed, not when it is reused from the cache. Empty = '
+            'disabled.')
         _add_declare_config(
             self, 'cache', '',
             'Explicit path to the full-folder registration cache file. Empty = '
@@ -217,8 +246,14 @@ class ColmapRegistration(KwiverProcess):
         self._chain_anchored = (self.config_value('chain_anchored_placement')
                                 or 'true').lower() in (
                                     'true', '1', 'yes', 'on')
+        self._global_refine = (self.config_value('global_refine')
+                               or 'false').lower() in (
+                                   'true', '1', 'yes', 'on')
+        self._gps_start = (self.config_value('gps_start')
+                           or 'false').lower() in ('true', '1', 'yes', 'on')
         self._cache = self.config_value('cache') or None
         self._export_homogs = self.config_value('export_homogs') or None
+        self._export_height = self.config_value('export_height') or None
         self._site_folder = self.config_value('site_folder') or None
         # One image-list file per camera (single file each, line-separated).
         self._image_lists = [
@@ -396,6 +431,10 @@ class ColmapRegistration(KwiverProcess):
             f'|{self._method}|{fl}|{fl_stamp}|{_REG_ALGO_VERSION}'
             f'|reconcile={self._gps_chain_reconcile}'
             f'|anchored={self._chain_anchored}')
+        if self._global_refine:
+            # Appended only when on, so caches written without the joint
+            # refinement keep their key.
+            blob += f'|refine=1|gps_start={self._gps_start}'
         return hashlib.sha1(blob.encode('utf-8', 'replace')).hexdigest()
 
     @staticmethod
@@ -463,11 +502,15 @@ class ColmapRegistration(KwiverProcess):
         _log('registering %s [%s] (method=%s, flight_log=%s) - one-time, '
              'blocks the first frame and may be slow...'
              % (site_folder, scope, self._method, self._flight_log or 'none'))
+        height = {}
         homogs = pcc.compute_frame_homographies(
             site_folder, flight_logs=self._flight_log, method=self._method,
             water_method=self._water_method, images=images,
+            height_out=height,
             reg_overrides={'gps_chain_reconcile': self._gps_chain_reconcile,
-                           'chain_anchored_placement': self._chain_anchored})
+                           'chain_anchored_placement': self._chain_anchored,
+                           'global_refine': self._global_refine,
+                           'gps_start': self._gps_start})
         by_name = {}
         n_geo = 0
         for rel, info in homogs.items():
@@ -476,6 +519,18 @@ class ColmapRegistration(KwiverProcess):
                 np.asarray(H, dtype=np.float64)
             n_geo += H is not None
         _log('%d images, %d geo-referenced' % (len(by_name), n_geo))
+        if self._export_height and height.get('grids'):
+            out = {'cell': np.array(int(height['cell_px']))}
+            for rel, g in height['grids'].items():
+                out['grid__' + os.path.basename(rel)] = g
+            for rel, v in height['camera_xy'].items():
+                out['camera__' + os.path.basename(rel)] = v
+            try:
+                np.savez(self._export_height, **out)
+                _log('exported terrain height for %d frames to %s'
+                     % (len(height['grids']), self._export_height))
+            except OSError as e:
+                _log('could not export terrain height: %s' % e)
         # Persist only whole-folder results (the reusable, higher-quality
         # geometry), and only where the data folder is writable.
         if self._use_cache and images is None:

@@ -116,6 +116,34 @@ def _transform_degenerate(T, max_aniso=6.0):
     return bool(s[1] <= 1e-12 or s[0] / s[1] > max_aniso)
 
 
+def _placement_implausible(T, width, height, gps_xy, M,
+                           max_offset_m=50.0, scale_range=(0.7, 1.45)):
+    """True when a chain-anchored CENTER placement contradicts the metadata:
+    its image centre lies further than ``max_offset_m`` from the aircraft's
+    GPS fix, or its ground sample distance differs from the calibrated one
+    (M, metres -> pixels) by more than ``scale_range``.
+
+    A chain of per-image affines drifts in scale (a slightly pitched camera
+    makes consecutive frames differ by a small along-track stretch, which
+    compounds), and frames dead-reckoned off a drifted section can land
+    hundreds of metres from their fix. Such frames are better placed from
+    their own GPS fix."""
+    c = np.asarray(T) @ np.array([width / 2.0, height / 2.0, 1.0])
+    if abs(c[2]) < 1e-12:
+        return True
+    if gps_xy is not None and not np.any(np.isnan(gps_xy)):
+        if np.linalg.norm(c[:2] / c[2] - np.asarray(gps_xy)) > max_offset_m:
+            return True
+    if M is not None:
+        dm = abs(np.linalg.det(np.asarray(M)[:2, :2]))
+        dt = abs(np.linalg.det(np.asarray(T)[:2, :2]))
+        if dm > 1e-12 and dt > 1e-12:
+            ratio = np.sqrt(dt) * np.sqrt(dm)     # (m/px) / expected (m/px)
+            if not (scale_range[0] <= ratio <= scale_range[1]):
+                return True
+    return False
+
+
 def _poly_area(poly):
     if poly is None or len(poly) < 3:
         return 0.0
@@ -420,11 +448,23 @@ def _chain_anchored_transforms(chain, fit_idx, enu, sizes, origin_off,
         return {}, None
 
     def _fit(P, G):
+        # Pixels of a camera looking down map to ENU with a NEGATIVE
+        # determinant. GPS fixes along one straight pass cannot tell the two
+        # handednesses apart (see registration_utils._fit_similarity_disp).
+        # By default the lower residual wins, as it always did (with a second
+        # equation row that is only right for chirality +1); in the corrected
+        # mode the physical one is kept unless the mirrored fit is decisively
+        # better.
+        corrected = _sr.corrected_handedness()
+        fits = {}
         best = None
         for chir in (+1.0, -1.0):
             rows = np.vstack([
                 np.column_stack([P[:, 0], -chir * P[:, 1],
                                  np.ones(len(P)), np.zeros(len(P))]),
+                np.column_stack([chir * P[:, 1], P[:, 0],
+                                 np.zeros(len(P)), np.ones(len(P))])
+                if corrected else
                 np.column_stack([P[:, 1], chir * P[:, 0],
                                  np.zeros(len(P)), np.ones(len(P))]),
             ])
@@ -432,9 +472,16 @@ def _chain_anchored_transforms(chain, fit_idx, enu, sizes, origin_off,
             (a, b, tx, ty), *_ = np.linalg.lstsq(rows, rhs, rcond=None)
             S = np.array([[a, -chir * b, tx], [b, chir * a, ty], [0, 0, 1.0]])
             r = np.linalg.norm((P @ S[:2, :2].T + S[:2, 2]) - G, axis=1)
+            fits[chir] = (S, float(np.median(r)), r)
             if best is None or np.median(r) < best[1]:
-                best = (S, float(np.median(r)), r)
-        return best
+                best = fits[chir]
+        if not corrected:
+            return best
+        if os.environ.get('VIAME_REFINE_DEBUG'):
+            print('      section handedness fit: physical residual %.2f m, '
+                  'mirrored %.2f m (n=%d)' % (fits[-1.0][1], fits[+1.0][1], len(P)))
+        return fits[+1.0] if fits[+1.0][1] < 0.5 * fits[-1.0][1] \
+            else fits[-1.0]
 
     # Chain drift is STRUCTURED (weak-texture stretches drift in scale and
     # rotation, good stretches are tight), so neither one global transform nor
@@ -688,14 +735,30 @@ class SiteRegistration:
     the registration state the coverage engine needs downstream."""
 
     __slots__ = ('observations', 'records', 'cams', 'frames_by_cam',
-                 'idx_by_cam', 'chains', 'xcam', 'cal', 'water_info', 'to_enu')
+                 'idx_by_cam', 'chains', 'xcam', 'cal', 'water_info', 'to_enu',
+                 'height')
 
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
 
 
-def _register_site(site_folder, site_id, order_start, args, to_enu,
+def _register_site(*a, **kw):
+    """Register one site (see :func:`_register_site_impl`). With the joint
+    refinement on, the initial placement is built with the corrected
+    handedness fits; without it the placement is exactly the historical
+    one."""
+    args = kw['args'] if 'args' in kw else a[3]
+    refine = (getattr(args, 'method', None) == 'hybrid'
+              and getattr(args, 'global_refine', False))
+    prev = _sr.set_corrected_handedness(refine)
+    try:
+        return _register_site_impl(*a, **kw)
+    finally:
+        _sr.set_corrected_handedness(prev)
+
+
+def _register_site_impl(site_folder, site_id, order_start, args, to_enu,
                    origin_ref, images=None):
     """Register one site: build image records, run the hybrid registration
     (within-camera affine chains + rig cross-camera consensus + GPS geo-
@@ -765,14 +828,34 @@ def _register_site(site_folder, site_id, order_start, args, to_enu,
             water_info=water_info, match_ratio=args.match_ratio,
             min_inliers=args.min_inliers, scale=args.match_scale,
             use_affine=True, consistency_filter=True)
-        print('  Computing within-camera registration chains...')
+        # GPS start: the joint refinement measures every sequential, cross-
+        # camera and revisit pair itself and only needs a starting placement
+        # good to a few hundred pixels, which the GPS footprints are.  The
+        # chains, the rig consensus and the anchoring below then add nothing
+        # but time (they are most of the run), so they are skipped when the
+        # flight log covers the site.  Measured on the 2024 rig sites the
+        # refined result from either start counts the same animals.
+        n_fix = sum(1 for r in all_rels
+                    if records.get(r, {}).get('lat') is not None)
+        gps_start = (getattr(args, 'gps_start', False)
+                     and getattr(args, 'global_refine', False)
+                     and to_enu is not None
+                     and n_fix >= 0.9 * max(1, len(all_rels)))
+        if getattr(args, 'gps_start', False) and not gps_start:
+            print('  GPS start not possible (refinement off or GPS fixes '
+                  'for under 90% of the images); using the chains')
+        if gps_start:
+            print('  GPS start: skipping the registration chains; the joint '
+                  'refinement places the frames from the GPS footprints')
         pairwise = {}
-        for cam, rels in cams.items():
+        if not gps_start:
+            print('  Computing within-camera registration chains...')
+        for cam, rels in ([] if gps_start else cams.items()):
             ch, pw = _compute_camera_chain(site_folder, rels,
                                            label=str(cam), **reg_kwargs)
             chains[cam], pairwise[cam] = ch, pw
             print(f'    {cam}: {len(ch)}/{len(rels)} frames chained')
-        if len(cams) > 1:
+        if len(cams) > 1 and not gps_start:
             print('  Computing rig cross-camera transforms...')
             xcam = _xcam_consensus(
                 site_folder, cams, chains, frames_by_cam, water_info,
@@ -788,7 +871,9 @@ def _register_site(site_folder, site_id, order_start, args, to_enu,
         # _geo_fill pads the chain with GPS dead-reckoned entries: the
         # chain-anchored fit below must only trust the measured ones.
         feat_chained = {cam: set(chains.get(cam, {})) for cam in cams}
-        if have_gps:
+        if gps_start:
+            pass
+        elif have_gps:
             print('  Geo-anchoring chains (GPS dead-reckoning fill)...')
             cal = _geo_anchor_with_cal(
                 chains, cams, poses_by_cam, pairwise,
@@ -887,12 +972,20 @@ def _register_site(site_folder, site_id, order_start, args, to_enu,
             T = None
             if args.method == 'hybrid' and cam in ('CENTER', None) \
                     and i in anchored.get(cam, {}) \
-                    and not _transform_degenerate(anchored[cam][i]):
+                    and not _transform_degenerate(anchored[cam][i]) \
+                    and not (getattr(args, 'global_refine', False)
+                             and _placement_implausible(
+                                 anchored[cam][i], w, h,
+                                 None if geo is None
+                                 else geo['enu'][i] + np.asarray(geo['off']),
+                                 cal.get(cam, {}).get('M'))):
                 # Feature-primary: the chain-anchored transform places this
                 # frame with the image-measured relative geometry. A degenerate
-                # placement (a poisoned chain link that survived to here) is
-                # skipped so the metadata/calibration fallback below gives this
-                # frame a sane similarity instead of a sliver.
+                # placement (a poisoned chain link that survived to here), or,
+                # when the joint refinement is on, one that contradicts the
+                # frame's own GPS fix or the calibrated ground sample
+                # distance, is skipped so the metadata/calibration fallback
+                # below gives this frame a sane similarity instead.
                 T = anchored[cam][i]
                 center_T[t] = T
             elif args.method == 'hybrid' and cam in ('CENTER', None) \
@@ -948,15 +1041,61 @@ def _register_site(site_folder, site_id, order_start, args, to_enu,
                 has_gps=rec.get('lat') is not None))
             order += 1
 
+    # Joint refinement: the placement above ties each frame to its neighbours
+    # by at most one measured link, places PORT/STAR through the CENTER chain
+    # and one rig-constant transform, and relates repeat passes by GPS alone.
+    # Re-solve every placement together from measured sequential, cross-
+    # camera and revisit (loop-closure) correspondences, using the placement
+    # above as the initial guess and as a weak prior.
+    height = None
+    if args.method == 'hybrid' and getattr(args, 'global_refine', False):
+        print('  Joint refinement (sequential + cross-camera + revisit '
+              'pairs)...')
+        report = _refine_observations(site_folder, observations, water_info,
+                                      getattr(args, 'refine_options', None))
+        h = (report or {}).get('height')
+        if h:
+            # Terrain height per frame, keyed by image path like the
+            # observations: see registration_refine._height_grids.
+            height = {
+                'cell_px': h['cell_px'],
+                'grids': {observations[k].rel: g
+                          for k, g in h['grids'].items()},
+                'camera_xy': {observations[k].rel: v
+                              for k, v in h['camera_xy'].items()}}
+
     return SiteRegistration(
         observations=observations, records=records, cams=cams,
         frames_by_cam=frames_by_cam, idx_by_cam=idx_by_cam, chains=chains,
-        xcam=xcam, cal=cal, water_info=water_info, to_enu=to_enu)
+        xcam=xcam, cal=cal, water_info=water_info, to_enu=to_enu,
+        height=height)
+
+
+def _refine_observations(site_folder, observations, water_info, options=None):
+    """Run registration_refine.refine_placements over a site's observations
+    and write the refined transforms back into them. A failure here never
+    loses the registration: the initial placements are kept."""
+    from viame.opencv import registration_refine as _rr
+    frames = [{
+        'rel': o.rel, 'cam': o.cam, 'timestep': o.timestep, 'T': o.T_enu,
+        'width': o.width, 'height': o.height, 'is_water': bool(o.is_water),
+        'label': (water_info or {}).get(o.rel, {}).get('label', '')}
+        for o in observations]
+    try:
+        refined, report = _rr.refine_placements(
+            site_folder, frames, _rr.RefineOptions(**(options or {})))
+    except Exception as e:                      # keep the initial placement
+        print(f'    refine: failed ({e}); keeping the initial placement')
+        return None
+    for o, T in zip(observations, refined):
+        if T is not None:
+            o.T_enu = T
+    return report
 
 
 def compute_frame_homographies(site_folder, flight_logs=None, method='hybrid',
                                water_method='auto', reg_overrides=None,
-                               images=None):
+                               images=None, height_out=None):
     """Register one site and return per-image pixel->reference homographies,
     for callers (e.g. the VIAME registration node) that want the geometry
     without the coverage CSV/visualization.
@@ -978,6 +1117,12 @@ def compute_frame_homographies(site_folder, flight_logs=None, method='hybrid',
       'timestep'  shared trigger index across cameras
       'width', 'height', 'is_water'
 
+    `height_out` (optional dict) receives the terrain-height model of the
+    joint refinement when it produced one: 'cell_px', and per image path
+    'grids' (parallax per unit of camera baseline on a coarse pixel grid) and
+    'camera_xy' (camera ground position), with which a pixel x of image A
+    maps into image B as  H_B^-1( H_A(x) + grid_A(x) * (cam_A - cam_B) ).
+
     method='metadata' skips image registration (footprints straight from GPS +
     altitude; fast). Without any metadata, method='hybrid' still returns
     pseudo-ENU transforms from the registration chains.
@@ -986,7 +1131,8 @@ def compute_frame_homographies(site_folder, flight_logs=None, method='hybrid',
         method=method, water_method=water_method, flight_logs=flight_logs,
         match_ratio=0.80, match_scale=0.5, min_inliers=10,
         cross_cam_trials=15, xcam_cluster_tol=300.0, xcam_offset_frac=0.9,
-        gps_chain_reconcile=True, chain_anchored_placement=True)
+        gps_chain_reconcile=True, chain_anchored_placement=True,
+        global_refine=False, gps_start=False)
     for k, v in (reg_overrides or {}).items():
         setattr(args, k, v)
     reg = _register_site(site_folder, 0, 0, args, None,
@@ -998,4 +1144,6 @@ def compute_frame_homographies(site_folder, flight_logs=None, method='hybrid',
             'H': None if o.T_enu is None else np.asarray(o.T_enu, np.float64),
             'cam': o.cam, 'frame': o.frame, 'timestep': o.timestep,
             'width': o.width, 'height': o.height, 'is_water': o.is_water}
+    if height_out is not None and reg.height:
+        height_out.update(reg.height)
     return out
