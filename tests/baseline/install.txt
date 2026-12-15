@@ -149,7 +149,6 @@ configs/pipelines/stereo_measure_current_annots_template.pipe
 configs/pipelines/templates
 configs/pipelines/templates/detector_16bit.pipe
 configs/pipelines/templates/detector_default.pipe
-configs/pipelines/templates/detector_fish_svm.pipe
 configs/pipelines/templates/detector_frame_svm.pipe
 configs/pipelines/templates/detector_generic_netharn.pipe
 configs/pipelines/templates/detector_generic_svm.pipe
@@ -160,11 +159,11 @@ configs/pipelines/templates/detector_netharn_wtf.pipe
 configs/pipelines/templates/detector_onnx.pipe
 configs/pipelines/templates/detector_rf_detr_all_motion.pipe
 configs/pipelines/templates/detector_rf_detr_motion.pipe
+configs/pipelines/templates/detector_rf_detr_motion_flow.pipe
 configs/pipelines/templates/detector_rf_detr_optical_flow.pipe
 configs/pipelines/templates/detector_rf_detr_optical_flow_adaptive.pipe
 configs/pipelines/templates/embedded_16bit.pipe
 configs/pipelines/templates/embedded_default.pipe
-configs/pipelines/templates/embedded_fish_svm.pipe
 configs/pipelines/templates/embedded_frame_svm.pipe
 configs/pipelines/templates/embedded_generic_netharn.pipe
 configs/pipelines/templates/embedded_generic_svm.pipe
@@ -174,6 +173,7 @@ configs/pipelines/templates/embedded_netharn_motion.pipe
 configs/pipelines/templates/embedded_netharn_wtf.pipe
 configs/pipelines/templates/embedded_rf_detr_all_motion.pipe
 configs/pipelines/templates/embedded_rf_detr_motion.pipe
+configs/pipelines/templates/embedded_rf_detr_motion_flow.pipe
 configs/pipelines/templates/embedded_rf_detr_optical_flow.pipe
 configs/pipelines/templates/embedded_rf_detr_optical_flow_adaptive.pipe
 configs/pipelines/templates/embedded_tracker.pipe
@@ -188,6 +188,7 @@ configs/pipelines/train_aug_add_motion_and_color_freq.pipe
 configs/pipelines/train_aug_add_optical_flow.pipe
 configs/pipelines/train_aug_add_optical_flow_adaptive.pipe
 configs/pipelines/train_aug_all_motion.pipe
+configs/pipelines/train_aug_double_motion_and_flow.pipe
 configs/pipelines/train_aug_enhance_and_add_motion.pipe
 configs/pipelines/train_aug_equalize_via_percentiles.pipe
 configs/pipelines/train_aug_equalize_via_percentiles_npy.pipe
@@ -1418,6 +1419,7 @@ lib/python3.10/site-packages/viame/measurement/onnx/run_epipolar_onnx.py
 lib/python3.10/site-packages/viame/measurement/onnx/triangulate.py
 lib/python3.10/site-packages/viame/measurement/prior_coverage_opencv.py
 lib/python3.10/site-packages/viame/measurement/projection.py
+lib/python3.10/site-packages/viame/measurement/registration_refine.py
 lib/python3.10/site-packages/viame/measurement/stereo/__init__.py
 lib/python3.10/site-packages/viame/measurement/stereo/fast_foundation_stereo.py
 lib/python3.10/site-packages/viame/measurement/stereo/foundation_stereo.py

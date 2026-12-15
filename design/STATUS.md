@@ -21,6 +21,32 @@ dino3) until each is forked at its next bump. Each main merge now merges the
 fork's `viame/main` into `viame/main-lite` for every fork that has both.
 `baseline:fork_cv2` still fails on the 52 known imports in other forks.
 
+## December 15 merge from main
+
+`origin/main` at `491fcddcd` (24 commits since `ea6872845`) merged in
+`a85bc4703`. `registration_refine` (main's optional joint refinement of survey
+registration) lands in `library/measurement` and is ported off cv2: VIAME's
+SIFT, 2-NN `matching.nearest`, `geometry.estimate_affine_2d`, CLAHE, area
+resize, and the box and median kernels; at half scale a JPEG is still decoded
+at half size, through PIL's draft mode. `registration_utils` keeps its
+cv2-free matching and gains main's per-image feature cache. `register.py`
+takes main's move onto `_register_site`. The DEIMv2 enable default now follows
+RF-DETR in `cmake/viame_options.cmake`, and its seed weights come from the
+`DEIMV2` row of `download_viame_addons.csv`. `darknet_detector` takes main's
+0.1 score cutoff. Two main-only APIs the auto-merge carried in were replaced:
+`VIAME_CORE_EXPORT` (now `VIAME_UTILITIES_EXPORT`) and `kwiversys` (now
+`std::filesystem`). `query_service` loads plugins through `viame.modules`.
+
+Baselines moved for main's changes only: `install.txt` loses the two fish SVM
+templates (now in the default-fish add-on) and gains the RF-DETR motion-flow
+pipelines and `registration_refine.py`; `pipes.json` records
+`embedded_fish_svm`'s detector as the add-on's `onnx` model and adds the three
+new pipelines. `baseline:fork_cv2` fails as it did before the merge (56
+vendored imports in sam3, sleap-nn, detectron2 and other forks); the merge
+moves no fork. Six shipped pipelines from earlier main merges still use the
+pre-rename implementation names (`rename_impls.py --check`); left for a
+separate change, since moving them moves `pipes.json` too.
+
 ## December 10 merge from main
 
 `origin/main` at `f22d96013` (72 commits since `200072d26`) merged in

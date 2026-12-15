@@ -10776,6 +10776,12 @@
     "processes": {},
     "algos": {}
   },
+  "configs/pipelines/templates/detector_rf_detr_motion_flow.pipe": {
+    "status": "error",
+    "message": "Found unexpected token \"[\" at /home/local/KHQ/matt.dawkins/Dev/viame-lite/build/install/configs/pipelines/templates/detector_rf_detr_motion_flow.pipe:128",
+    "processes": {},
+    "algos": {}
+  },
   "configs/pipelines/templates/detector_rf_detr_optical_flow.pipe": {
     "status": "error",
     "message": "Found unexpected token \"[\" at /home/local/KHQ/matt.dawkins/Dev/viame-lite/build/install/configs/pipelines/templates/detector_rf_detr_optical_flow.pipe:54",
@@ -10825,7 +10831,7 @@
         "type": "image_object_detector",
         "algos": {
           "detector:type": {
-            "impl": "rf_detr",
+            "impl": "onnx",
             "resolved": true
           }
         }
@@ -11243,6 +11249,12 @@
   "configs/pipelines/templates/embedded_rf_detr_motion.pipe": {
     "status": "error",
     "message": "Found unexpected token \"[\" at /home/local/KHQ/matt.dawkins/Dev/viame-lite/build/install/configs/pipelines/templates/embedded_rf_detr_motion.pipe:95",
+    "processes": {},
+    "algos": {}
+  },
+  "configs/pipelines/templates/embedded_rf_detr_motion_flow.pipe": {
+    "status": "error",
+    "message": "Found unexpected token \"[\" at /home/local/KHQ/matt.dawkins/Dev/viame-lite/build/install/configs/pipelines/templates/embedded_rf_detr_motion_flow.pipe:117",
     "processes": {},
     "algos": {}
   },
@@ -15105,6 +15117,123 @@
         }
       },
       "variance_to_byte": {
+        "type": "image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "convert_image",
+            "resolved": true
+          }
+        }
+      }
+    },
+    "algos": {}
+  },
+  "configs/pipelines/train_aug_double_motion_and_flow.pipe": {
+    "status": "ok",
+    "message": "",
+    "processes": {
+      "downsampler": {
+        "type": "downsample",
+        "algos": {}
+      },
+      "float_to_byte1": {
+        "type": "image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "convert_image",
+            "resolved": true
+          }
+        }
+      },
+      "float_to_byte2": {
+        "type": "image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "convert_image",
+            "resolved": true
+          }
+        }
+      },
+      "flow_filter": {
+        "type": "image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "ocv_optical_flow",
+            "resolved": true
+          }
+        }
+      },
+      "image_merger1": {
+        "type": "merge_images",
+        "algos": {
+          "merge_images:type": {
+            "impl": "ocv",
+            "resolved": true
+          }
+        }
+      },
+      "image_merger2": {
+        "type": "merge_images",
+        "algos": {
+          "merge_images:type": {
+            "impl": "ocv",
+            "resolved": true
+          }
+        }
+      },
+      "image_writer": {
+        "type": "image_writer",
+        "algos": {
+          "image_writer:type": {
+            "impl": "core",
+            "resolved": true
+          }
+        }
+      },
+      "input": {
+        "type": "video_input",
+        "algos": {
+          "video_reader:image_list:image_reader:add_timestamp_from_filename:image_reader:type": {
+            "impl": "core",
+            "resolved": true
+          },
+          "video_reader:image_list:image_reader:type": {
+            "impl": "core",
+            "resolved": true
+          },
+          "video_reader:type": {
+            "impl": "image_list",
+            "resolved": true
+          }
+        }
+      },
+      "motion_filter1": {
+        "type": "timed_image_filter",
+        "algos": {
+          "filter:average_frames:type": {
+            "impl": "window",
+            "resolved": false
+          },
+          "filter:type": {
+            "impl": "average_frames",
+            "resolved": true
+          }
+        }
+      },
+      "motion_filter2": {
+        "type": "timed_image_filter",
+        "algos": {
+          "filter:average_frames:type": {
+            "impl": "window",
+            "resolved": false
+          },
+          "filter:type": {
+            "impl": "average_frames",
+            "resolved": true
+          }
+        }
+      },
+      "rgb_to_grey": {
         "type": "image_filter",
         "algos": {
           "filter:type": {
