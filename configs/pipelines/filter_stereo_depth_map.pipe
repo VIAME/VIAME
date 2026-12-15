@@ -57,7 +57,7 @@ connect from depth_map.depth_map
 process image_writer
   :: image_writer
   :file_name_template                          depth_map%06d.png  # DIVE_PARAM["Filename template", file]
-  :image_writer:type                           core
+  :image_writer:type                           vxl
 
 connect from filter.image
         to   image_writer.image

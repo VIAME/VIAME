@@ -2,18 +2,22 @@
 """Rewrite pipeline files from a replaced implementation's name to its new one.
 
 A replacement keeps the old name registered as an alias, so nothing breaks
-either way; this moves the files VIAME ships onto the new names so the aliases
-are only carrying add-ons and other people's pipelines.
+either way.
+
+The pipelines VIAME ships keep main's names, not the new ones: the same file
+then runs on main and on main-lite, and a merge from main brings pipelines
+over without a rewrite. December 15 put the 102 files this script had moved
+back to main's text. Run it only on pipelines meant for main-lite alone.
 
 Add-ons are deliberately left alone: they arrive as zips from
 `cmake/download_viame_addons.csv` and are not ours to edit, so they keep
-resolving through the aliases. That is the point of keeping the aliases.
+resolving through the aliases.
 
 Usage:
     rename_impls.py [--check] [PATH ...]
 
-With no paths it rewrites `configs/pipelines`, `configs/gui-params` and
-`examples`. `--check` reports what would change without writing.
+`--check` reports what would change without writing. Paths are required:
+the shipped directories are not a default any more.
 """
 
 import argparse
@@ -39,12 +43,6 @@ RENAMES = {
 # write `key = value`, so both separators are accepted.
 IMAGE_IO_OLD = "vxl"
 IMAGE_IO_NEW = "core"
-
-DEFAULT_PATHS = (
-    "configs/pipelines",
-    "configs/gui-params",
-    "examples",
-)
 
 # Never rewritten: not ours to edit.
 EXCLUDED = ("configs/add-ons",)
@@ -93,7 +91,7 @@ def files(paths):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("paths", nargs="*", default=None)
+    parser.add_argument("paths", nargs="+")
     parser.add_argument("--check", action="store_true",
                         help="report without writing")
     args = parser.parse_args()
@@ -101,7 +99,7 @@ def main():
     changed = 0
     substitutions = 0
 
-    for path in files(args.paths or DEFAULT_PATHS):
+    for path in files(args.paths):
         with open(path) as handle:
             text = handle.read()
 

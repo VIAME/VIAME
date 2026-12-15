@@ -88,7 +88,7 @@ connect from scale_warped.image
 
 process fused_writer
   :: image_writer
-  :image_writer:type                                    core
+  :image_writer:type                                    vxl
 
   # The fused image has the optical channels plus the warped thermal channel,
   # which JPEG cannot hold, so keep the optical file name but write a TIFF.

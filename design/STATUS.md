@@ -37,6 +37,17 @@ RF-DETR in `cmake/viame_options.cmake`, and its seed weights come from the
 `VIAME_CORE_EXPORT` (now `VIAME_UTILITIES_EXPORT`) and `kwiversys` (now
 `std::filesystem`). `query_service` loads plugins through `viame.modules`.
 
+Afterwards, shipped pipelines went back to main's implementation names
+(`vxl_convert_image`, `vxl_average`, `vxl_color_commonality`,
+`vxl_homography_guided`, image IO `vxl`), which lite still registers as
+aliases: 101 files are main's text again, and `interactive_segmenter_watershed.conf`
+keeps only its lite module path. The same pipeline now runs on both branches and
+a merge from main needs no rewrite. `pipes.json` moved in 177 entries, every
+change a name (504 lines, no status changed). `rename_impls.py` no longer
+defaults to the shipped directories. The cu13 locks take main's onnxruntime
+choice (`onnxruntime-gpu` 1.28.0 on 3.12, the CPU package on 3.10), and every
+lock is on torch 2.12.1 / torchvision 0.27.1, as the `.in` files already said.
+
 Baselines moved for main's changes only: `install.txt` loses the two fish SVM
 templates (now in the default-fish add-on) and gains the RF-DETR motion-flow
 pipelines and `registration_refine.py`; `pipes.json` records
