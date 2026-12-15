@@ -513,9 +513,11 @@ Other things worth checking:
 After all of the above, the remaining errors are sometimes a limitation of the
 models themselves. Detection models are not perfect: small, blurred, heavily
 occluded or camouflaged objects, and categories that differ only in fine detail,
-can stay difficult however much data is added. The models are still improving, so
-it is worth retraining on the same annotations when a new VIAME release adds newer
-model configurations.
+can stay difficult however much data is added. This is true of the field as a
+whole, not only of VIAME: the models here come from the broader open source
+computer vision community, where detection methods are still improving year to
+year. As newer ones are released they are added to VIAME, so it is worth
+retraining on the same annotations when a new release adds model configurations.
 
 
 .. dive-crosslink
