@@ -315,7 +315,7 @@ These add-ons can be installed via the VIAME add-on manager. Once installed, the
 
 ## Improving Model Scores
 
-When a trained detector does not score well enough, these are the things to try, roughly in the order they tend to pay off. Measure each change on annotated sequences that were not used for training, as described in [scoring and evaluation](https://viame.github.io/VIAME/sections/scoring_and_evaluation.html).
+When a trained detector does not score well enough, these are the things to try. Which of them helps most depends on the problem, so they are not listed in any order of importance. Measure each change on annotated sequences that were not used for training, as described in [scoring and evaluation](https://viame.github.io/VIAME/sections/scoring_and_evaluation.html).
 
 **1. More varied training data.** By far the most frequent cause of poor detection performance is training data drawn from too few sequences. Annotating more frames of the same video adds little; annotating a larger variety of sequences adds a lot. Aim to cover the different backgrounds, object orientations and distances, and conditions (lighting, water clarity, depth, season, camera and platform) the model will meet in use.
 

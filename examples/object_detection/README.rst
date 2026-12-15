@@ -450,9 +450,9 @@ detection pipelines become available both on the command line and in the GUI.
 Improving Model Scores
 **********************
 
-When a trained detector does not score well enough, these are the things to try,
-roughly in the order they tend to pay off. Measure each change on annotated
-sequences that were not used for training, as described in `scoring and
+When a trained detector does not score well enough, these are the things to try.
+Which of them helps most depends on the problem, so they are not listed in any
+order of importance. Measure each change on annotated sequences that were not used for training, as described in `scoring and
 evaluation <https://viame.github.io/VIAME/sections/scoring_and_evaluation.html>`__.
 
 **1. More varied training data.** By far the most frequent cause of poor detection
