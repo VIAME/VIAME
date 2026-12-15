@@ -510,6 +510,13 @@ Other things worth checking:
 - **Starting weights.** Fine-tuning from a model trained on similar imagery usually
   beats starting from generic weights when annotations are limited.
 
+After all of the above, the remaining errors are sometimes a limitation of the
+models themselves. Detection models are not perfect: small, blurred, heavily
+occluded or camouflaged objects, and categories that differ only in fine detail,
+can stay difficult however much data is added. The models are still improving, so
+it is worth retraining on the same annotations when a new VIAME release adds newer
+model configurations.
+
 
 .. dive-crosslink
 

@@ -337,6 +337,8 @@ Other things worth checking:
 - **Score threshold.** Detections are written with low scores included. Pick the threshold used for counting from the precision-recall curve on held-out data, per category if needed.
 - **Starting weights.** Fine-tuning from a model trained on similar imagery usually beats starting from generic weights when annotations are limited.
 
+After all of the above, the remaining errors are sometimes a limitation of the models themselves. Detection models are not perfect: small, blurred, heavily occluded or camouflaged objects, and categories that differ only in fine detail, can stay difficult however much data is added. The models are still improving, so it is worth retraining on the same annotations when a new VIAME release adds newer model configurations.
+
 ## DIVE Documentation
 
 Detection pipelines are grouped in the DIVE menus by the first word of the pipeline file name, and the canned detectors available on web and desktop are listed in [DIVE pipelines and training](https://viame.github.io/VIAME/sections/dive/Pipeline-Documentation.html). Detector output lands as editable annotations; see the [DIVE annotation quickstart](https://viame.github.io/VIAME/sections/dive/Annotation-QuickStart.html) for correcting it and [DIVE scoring](https://viame.github.io/VIAME/sections/dive/Scoring.html) for comparing a detector against ground truth.
