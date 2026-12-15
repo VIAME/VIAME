@@ -1622,6 +1622,26 @@ adaptive_tracker_trainer
       }
     }
 
+    // The training tool hands the detector's output over the training frames,
+    // and the manifests saying which frames are which sequence, to the trainer
+    // it was asked for. That is this one, so pass them on: without them the
+    // chosen trainer fits on groundtruth boxes alone and skips its parameter
+    // search. A value the nested block sets for itself is kept.
+    const std::string nested_prefix = trainer_key + ":" +
+      config->get_value< std::string >( trainer_key + ":type" ) + ":";
+
+    for( const std::string key :
+         { "computed_detections", "sequence_manifest", "validation_manifest" } )
+    {
+      const std::string value = config->get_value< std::string >( key, "" );
+
+      if( !value.empty() &&
+          config->get_value< std::string >( nested_prefix + key, "" ).empty() )
+      {
+        config->set_value( nested_prefix + key, value );
+      }
+    }
+
     // Nested trainer
     kv::algo::train_tracker_sptr trainer;
     kv::set_nested_algo_configuration<kv::algo::train_tracker>( trainer_key, config, trainer );
