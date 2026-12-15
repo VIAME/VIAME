@@ -50,6 +50,10 @@ process suppressor :: multicam_homog_det_suppressor
   min_suppr_region_area_frac = 0.001  # DIVE_PARAM["Drop suppression regions smaller than this fraction of the frame", double]
   min_suppr_region_fill_ratio = 0.15  # DIVE_PARAM["Drop suppression regions filling less than this fraction of their box (warped slivers)", double]
   boundary_threshold = 1.0
+  # Cut-off detections keep their type and count; they only get a link to
+  # their best other view. Excluding them as well as applying the region rule
+  # counted about 3% of animals zero times (2024 rig sites vs analyst truth).
+  boundary_exclude = false
 
 connect from stabilizer.homog1
         to suppressor.homog1
