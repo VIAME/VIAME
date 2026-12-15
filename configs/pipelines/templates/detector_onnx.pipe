@@ -46,7 +46,7 @@ process detector1
   block detector:onnx
     :model                                     [-MODEL-]
     :device                                    cpu
-    :score_thresh                              0.30
+    :score_thresh                              0.10
     :nms_thresh                                0.50
   endblock
 

@@ -51,7 +51,7 @@ class MMDetDetector(ImageObjectDetector):
         _Option("_net_config", "net_config", "", str),
         _Option("_weight_file", "weight_file", "", str),
         _Option("_class_names", "class_names", "", str),
-        _Option("_thresh", "thresh", 0.01, float),
+        _Option("_thresh", "thresh", 0.1, float),
         _Option("_gpu_index", "gpu_index", "0", str),
         _Option("_num_classes", "num_classes", 1, int),
         _Option("_use_learn", "use_learn", False, strtobool),

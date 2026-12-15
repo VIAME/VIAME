@@ -1,0 +1,159 @@
+# =============================================================================
+# Title: Training - Aug Double Motion And Flow (three motion channels, no RGB)
+#
+# Description: Source-driven augmentation that reads directly from the
+# common_default_input source, so the same pipeline handles both videos and
+# image sequences in a single pass. Each downsampled frame is replaced by three
+# motion channels and no intensity:
+#
+#     [ motion over 1 s, optical-flow magnitude, motion over 6 s ]
+#
+# The two temporal-variance channels are exactly those of
+# train_aug_add_double_motion; only its grey middle channel is replaced, by a
+# background-compensated optical-flow magnitude. Requires temporally ordered
+# input frames.
+#
+# The train tool drives this via 'viame runner' with -s overrides for
+# input:video_filename, input:video_reader:type, downsampler:target_frame_rate
+# and image_writer:file_name_template.
+# =============================================================================
+
+config _pipeline:_edge
+  :capacity                                    5
+
+config _scheduler
+  :type                                        pythread_per_process
+
+# ============================= FRAME SOURCE =================================
+# video_input; reader switches between vidl_ffmpeg (video) and image_list
+# (image sequence) via -s input:video_reader:type at run time.
+
+include common_default_input_with_downsampler.pipe
+
+# ============================ MOTION AUGMENTATION ============================
+
+process rgb_to_grey
+  :: image_filter
+  :filter:type                                 convert_image
+
+  block filter:convert_image
+    :format                                    byte
+    :single_channel                            true
+  endblock
+
+connect from downsampler.output_1
+        to   rgb_to_grey.image
+
+# ======================= OPTICAL-FLOW MOTION CHANNEL =========================
+# Background-compensated Farneback flow magnitude between consecutive frames,
+# the shortest baseline of the three channels and the only one that measures
+# displacement rather than a change in brightness. Magnitude, not the (dx, dy)
+# vector, so flips stay valid. Adaptive scaling maps each frame's own 99th
+# percentile to full scale, floored at 0.5 px so still footage stays dark.
+process flow_filter
+  :: image_filter
+  :filter:type                                 ocv_optical_flow
+
+  block filter:ocv_optical_flow
+    :output                                    magnitude
+    :normalize                                 adaptive
+    :adaptive_percentile                       99.0
+    :adaptive_min_scale                        0.5
+    :scale                                     8.0
+    :compensate_background                     true
+  endblock
+
+connect from rgb_to_grey.image
+        to   flow_filter.image
+
+process motion_filter1
+  :: timed_image_filter
+  :filter:type                                 average_frames
+  :window_seconds                              1.0
+
+  block filter:average_frames
+    :type                                      window
+    :round                                     false
+    :output_variance                           true
+  endblock
+
+connect from rgb_to_grey.image
+        to   motion_filter1.image
+connect from downsampler.frame_rate
+        to   motion_filter1.frame_rate
+
+process float_to_byte1
+  :: image_filter
+  :filter:type                                 convert_image
+
+  block filter:convert_image
+    :format                                    byte
+    :scale_factor                              0.50
+  endblock
+
+connect from motion_filter1.image
+        to   float_to_byte1.image
+
+process motion_filter2
+  :: timed_image_filter
+  :filter:type                                 average_frames
+  :window_seconds                              6.0
+
+  block filter:average_frames
+    :type                                      window
+    :round                                     false
+    :output_variance                           true
+  endblock
+
+connect from rgb_to_grey.image
+        to   motion_filter2.image
+connect from downsampler.frame_rate
+        to   motion_filter2.frame_rate
+
+process float_to_byte2
+  :: image_filter
+  :filter:type                                 convert_image
+
+  block filter:convert_image
+    :format                                    byte
+    :scale_factor                              0.50
+  endblock
+
+connect from motion_filter2.image
+        to   float_to_byte2.image
+
+# =============================================================================
+
+process image_merger1
+  :: merge_images
+  :merge_images:type                           ocv
+
+connect from float_to_byte1.image
+        to   image_merger1.image1
+connect from flow_filter.image
+        to   image_merger1.image2
+
+process image_merger2
+  :: merge_images
+  :merge_images:type                           ocv
+
+connect from image_merger1.image
+        to   image_merger2.image1
+connect from float_to_byte2.image
+        to   image_merger2.image2
+
+# ================================== OUTPUT ===================================
+# Frame names come solely from the template counter (set by the train tool), so
+# numbering is identical whether the source is a video or an image list, and the
+# original images are never overwritten.
+
+process image_writer
+ :: image_writer
+ :file_name_template                            frame%06d.png
+ :image_writer:type                             core
+ :image_writer:core:split_channels               false
+
+connect from image_merger2.image
+        to   image_writer.image
+
+# -- end of file --

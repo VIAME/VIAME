@@ -339,6 +339,26 @@ def _write_session_pipes(index_dir: str, port: Optional[int],
     return outer_path
 
 
+_plugins_loaded = False
+
+
+def _load_plugins() -> None:
+    """Register every plugin, Python ones included, once per process.
+
+    With Python as the host, the plugin manager's Python discovery only sees
+    implementation classes already imported, so the Python plugin modules
+    (SPROKIT_PYTHON_MODULES) are imported first. Without this, rf_detr, the
+    query pipeline's generic detector, is not found and the pipeline fails
+    its configuration check."""
+    global _plugins_loaded
+    if not _plugins_loaded:
+        from viame.modules import modules as vital_modules
+        from viame.modules import module_loader
+        module_loader.load_python_modules()
+        vital_modules.load_known_modules()
+        _plugins_loaded = True
+
+
 # --------------------------------------------------------------------------
 # Query session: one open index + embedded pipeline + evolving IQR model
 # --------------------------------------------------------------------------
@@ -351,6 +371,8 @@ class QuerySession:
         # Import lazily so --help etc. work without a full VIAME environment.
         from viame.adapters import adapter_data_set, embedded_pipeline
         from viame import types as kvt
+
+        _load_plugins()
 
         self._ads = adapter_data_set
         self._kvt = kvt

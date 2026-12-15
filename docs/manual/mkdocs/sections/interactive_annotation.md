@@ -14,7 +14,7 @@ They work well together. Running an existing model, a text query or an image or 
 ## Search by Image or Video Example
 
 <p align="center">
-<a href="../_static/images/DIVE-Query-Index.jpg"><img src="../_static/images/DIVE-Query-Index.jpg" alt="The Index view of the DIVE Desktop Query page with two datasets ready to index" width="70%"></a>
+<a href="../_static/images/DIVE-Query-Index.jpg"><img src="../_static/images/DIVE-Query-Index.jpg" alt="The Index view of the DIVE Desktop Query page with nine SEFSC videos indexed by detection and tracking and two more ready to index" width="70%"></a>
 </p>
 
 Search by example finds objects that look like one you show it. The datasets to search are first indexed, on the **Query** page of DIVE Desktop or from the command line with `viame index`. A query then starts from an image, a frame of a video, or an annotation already in a dataset, and returns the most similar objects as a grid. Marking results as correct or incorrect re-ranks them, and the refined result can be saved as a model, which runs like any other detector, or as annotations. DIVE Web searches and refines, but saving models and annotations needs DIVE Desktop or the command line.

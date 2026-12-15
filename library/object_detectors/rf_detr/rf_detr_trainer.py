@@ -1979,6 +1979,9 @@ class RFDETRTrainer(TrainDetector):
         output[algo + ":model_size"] = str(self._model_size)
         output[algo + ":num_channels"] = str(int(self._num_channels))
         output[algo + ":segmentation"] = str(parse_bool(self._segmentation))
+        # Written out so the model keeps low-scoring boxes on installs whose
+        # detector default is still the old 0.5; DIVE filters at 0.1 itself
+        output[algo + ":threshold"] = "0.1"
         if resolution_is_set(self._resolution):
             output[algo + ":resolution"] = format_resolution(self._resolution)
 

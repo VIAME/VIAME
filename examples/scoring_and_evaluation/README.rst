@@ -49,6 +49,114 @@ details. The rest of this page describes the ``viame score`` command and the met
 reports.
 
 -----------------------------
+Using Scoring Results in DIVE
+-----------------------------
+
+The images in this section come from scoring the default fish detector and tracker on nine
+SEFSC videos from the FishTrack23 test set against their annotated ground truth. The ground
+truth names each species, while the detector finds only fish, so a **Class synonyms** line
+in **Parameters** (``fish: calamus, epinephelus_morio, ...``) scores every species as fish.
+Two runs are stored: the tracker with its default confidence thresholds, and the same
+detections tracked with lower thresholds. **Previous runs** lists both, and selecting one
+shows its results.
+
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Scoring-Summary.jpg
+   :width: 80%
+   :align: center
+   :alt: The Summary tab of a scoring run on nine SEFSC videos, with precision, recall, F1, AP, MOTA, IDF1 and HOTA, and tables of detection, localization, tracking and dataset metrics
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Scoring-Summary.jpg
+
+**Summary** gives the headline numbers and the full metric tables. **Classes** and
+**Confusion** break them down by class when there is more than one, and **Export** saves the
+run as JSON, CSV tables or a PDF report.
+
+Choosing Detector and Tracker Thresholds
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Scoring-Curves.jpg
+   :width: 80%
+   :align: center
+   :alt: The Curves tab with the precision-recall curve and the detection ROC curve, and precision, recall and F1 read at a confidence threshold of 0.22
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Scoring-Curves.jpg
+
+A model reports a confidence for everything it finds, and the threshold below which results
+are dropped trades misses against false alarms. **Curves** shows that trade-off. The
+precision-recall curve and the detection ROC curve, probability of detection against false
+alarms per frame, are each traced over every threshold. Moving the **Threshold** slider, or
+clicking a point on a curve, reads the precision, recall and F1 at that threshold, and **Use
+as confidence filter** saves it as the confidence filter of the scored datasets, so DIVE
+hides results below it.
+
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Scoring-Sweep.jpg
+   :width: 80%
+   :align: center
+   :alt: The Sweep tab plotting MOTA, IDF1, precision and recall, and the true positive, false positive and false negative counts, against the confidence threshold, with the recommended confidence filter for each class
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Scoring-Sweep.jpg
+
+**Sweep** rescores the run at every threshold, which matters most for trackers: a threshold
+changes which detections are linked into tracks, so tracking metrics such as MOTA and IDF1
+cannot be read off a single curve. The dashed lines mark the thresholds with the best IDF1
+and the best MOTA, here 0.18 and 0.22, and **Recommended confidence filters** turns them
+into one filter per class, which **Apply as confidence filters** writes to the datasets.
+
+Comparing runs is as useful as the sweep within one. The default tracker settings start a
+track only above confidence 0.80, and on this footage they found 39% of the annotated fish,
+with an F1 of 0.56. With lower tracker thresholds, and results kept above 0.22 where MOTA
+peaks, the tracker found 68% at 93% precision, an F1 of 0.79. The thresholds of a tracker
+pipeline itself are set in its pipeline file, or tuned from annotated data by training a
+tracker.
+
+False Alarm Rates and Corrected Counts
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A total counted by a model is its true positives plus its false positives, while the true
+total is the true positives plus the misses, so a raw count is off by the difference between
+false alarms and misses. The count plot of **Sweep** shows both against the threshold. At
+0.22 the tracker reports 11,497 fish detections against 15,547 annotated: 10,637 correct,
+860 false alarms and 4,910 misses, an undercount of 26%. Precision and recall from scoring
+correct for this:
+
+- Estimated true count = model count × precision / recall = 11,497 × 0.9252 / 0.6842 ≈
+  15,547.
+- Expected false alarms = false alarms per frame × frames processed, with the false alarm
+  rate read from the detection ROC curve at the chosen threshold.
+
+On the scored data the correction returns the annotated total exactly. Its use is on new
+footage from the same cameras and conditions, which the model has processed but nobody has
+annotated: score a representative annotated subset once, then correct the counts of
+everything else with its precision and recall.
+
+To count individual animals rather than detections, use the track metrics of the Summary
+instead: Track Pd, the fraction of fish found at least once, and Track FA, the fraction of
+tracks that match no fish. A fish split across several tracks is counted more than once,
+though, so check Fragmentations before relying on track counts.
+
+Uncertainty Analysis
+~~~~~~~~~~~~~~~~~~~~
+
+.. image:: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Scoring-Errors.jpg
+   :width: 80%
+   :align: center
+   :alt: The Errors tab charting false positives and misses on each frame of one sequence, above a list of every error with its frame, track ids, class and confidence
+   :target: https://raw.githubusercontent.com/VIAME/VIAME/main/docs/manual/_static/images/DIVE-Scoring-Errors.jpg
+
+**Errors** lists every false positive and miss, with its frame, track ids, class and
+confidence, and charts them along a sequence, so clusters stand out: a school passing, a
+fish against the cage bars, poor visibility. Opening an error in the viewer shows what went
+wrong, and which errors are mistakes in the ground truth instead.
+
+A precision or recall from one scoring run is an estimate, and a count corrected with it
+carries that uncertainty:
+
+- Score sequences or groups of them separately, for example by site, camera or season, and
+  use the spread of their precision and recall as the uncertainty of a corrected count.
+  Score each group as its own run, or export the matches and group them yourself.
+- Treat videos or tracks, not frames, as the independent samples: consecutive frames of one
+  fish are not independent, so frame-level numbers overstate how certain the estimate is.
+- Check that the scored footage resembles the footage being counted. Rates measured in clear
+  water do not hold in turbid water, and a correction is only as good as that match.
+
+-----------------------------
 Scoring from the Command Line
 -----------------------------
 

@@ -1,18 +1,9 @@
 # =============================================================================
-# Title: Detector Fish Svm Template
+# Title: SVM Classifier on Fish Detections
 #
-# Description: Standalone counterpart of embedded_fish_svm.pipe, runnable directly on
-# input imagery from disk.
+# Description: SVM classifier over the default fish box detector's
+# detections (common_fish_detector_box_only.pipe).
 # =============================================================================
-
-config _pipeline:_edge
-  :capacity                                    5
-
-config _scheduler
-  :type                                        pythread_per_process
-
-# Standard image or video input plus downsampler
-include $ENV{VIAME_INSTALL}/configs/pipelines/common_default_input_with_downsampler.pipe
 
 process detector_input
   :: image_filter
@@ -23,18 +14,16 @@ process detector_input
     :force_three_channel                       true
   endblock
 
+# The default fish box detector (common_fish_detector_box_only.pipe)
 process fish_detector
   :: image_object_detector
-  :detector:type                               rf_detr
+  :detector:type                               onnx
 
-  block detector:rf_detr
-    :model_size                                large
-    :device                                    auto
-    :weight $ENV{VIAME_INSTALL}/configs/pipelines/models/fish_rf_detr_box_1728.pth
-    :num_channels                              3
-    :segmentation                              false
-    :resolution                                960x1728
-    :threshold                                 0.10
+  block detector:onnx
+    :model $ENV{VIAME_INSTALL}/configs/pipelines/models/fish_deim_v2_1024.zip
+    :device                                    cuda
+    :score_thresh                              0.10
+    :nms_thresh                                0.50
   endblock
 
 connect from detector_input.image
@@ -80,20 +69,3 @@ process detector_output
 
 connect from nms_refiner.detected_object_set
         to   detector_output.detected_object_set1
-
-connect from downsampler.output_1
-        to   detector_input.image
-
-# =============================================================================
-
-process detector_writer
-  :: detected_object_output
-  :file_name                                   computed_detections.csv
-  :writer:type                                 viame_csv
-
-connect from detector_output.detected_object_set
-        to   detector_writer.detected_object_set
-connect from downsampler.output_2
-        to   detector_writer.image_file_name
-connect from downsampler.timestamp
-        to   detector_writer.timestamp

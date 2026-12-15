@@ -51,7 +51,7 @@ class Detectron2DetectorConfig(scfg.DataConfig):
         checkpoint_fpath: Path to Detectron2 checkpoint file or model zoo name
         base: Base model configuration (e.g., 'COCO-Detection/faster_rcnn_R_50_FPN_3x.yaml')
         cfg: Optional custom configuration overrides (YAML string or path)
-        score_thresh: Minimum confidence score for detections (default 0.0)
+        score_thresh: Minimum confidence score for detections (default 0.1)
         nms_thresh: Non-maximum suppression threshold (default 0.0, meaning no NMS)
         device: Device to run inference on ('auto', 'cpu', 'cuda', 'cuda:N')
         class_names: Comma-separated list of class names (optional, for enriching model)
@@ -69,7 +69,7 @@ class Detectron2DetectorConfig(scfg.DataConfig):
         help='Custom config overrides as YAML string or path to config file'
     )
     score_thresh = scfg.Value(
-        0.0,
+        0.1,
         help='Minimum detection confidence threshold'
     )
     nms_thresh = scfg.Value(

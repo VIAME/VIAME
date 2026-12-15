@@ -14,6 +14,7 @@ NOTE: ``numpy`` is imported lazily via :func:`import_dependencies`
 before the packages are present. Call ``import_dependencies()`` once at startup.
 """
 
+import collections
 import os
 import sys
 import math
@@ -321,6 +322,48 @@ def _read_or_none(path):
         return None
 
 
+# Per-image SIFT features, kept across calls. Chain building, boosted retries,
+# cross-camera consensus and link verification match each image against many
+# others with the same settings; without this every pair re-decodes and
+# re-extracts both full-resolution images.
+_FEATURE_CACHE = collections.OrderedDict()
+_FEATURE_CACHE_MAX = 64
+
+
+def _pair_features(img_path, scale, nfeatures, use_clahe, always_clahe,
+                   sift_contrast, clahe_clip, root_sift):
+    """(keypoints, descriptors, (height, width)) for one image at the given
+    matching settings, or None if the image cannot be read."""
+    key = (img_path, scale, nfeatures, use_clahe, always_clahe, sift_contrast,
+           clahe_clip, root_sift)
+    hit = _FEATURE_CACHE.get(key)
+    if hit is not None:
+        _FEATURE_CACHE.move_to_end(key)
+        return hit
+    img = _read_or_none(img_path)
+    if img is None:
+        return None
+    h, w = img.shape[:2]
+    small = image_kernels.resize(img, int(w * scale), int(h * scale))
+    gray = image_kernels.to_gray(small)
+    if use_clahe:
+        # Adaptive unless always_clahe: only low-contrast images are equalised
+        if always_clahe or gray.std() < 20:
+            gray = image_kernels.clahe(np.ascontiguousarray(gray),
+                                       clahe_clip, 8, 8)
+    kp, des = features.sift(np.ascontiguousarray(gray),
+                            n_features=nfeatures,
+                            contrast_threshold=sift_contrast)
+    if des is not None and len(des) and root_sift:
+        # Root-SIFT normalization (L1 normalize then sqrt)
+        des = np.sqrt(des / (des.sum(axis=1, keepdims=True) + 1e-7))
+    out = (kp, des, (h, w))
+    _FEATURE_CACHE[key] = out
+    while len(_FEATURE_CACHE) > _FEATURE_CACHE_MAX:
+        _FEATURE_CACHE.popitem(last=False)
+    return out
+
+
 def _compute_homography_at_scale(img1_path, img2_path, scale, nfeatures,
                                    use_clahe, match_ratio, min_inliers,
                                    min_inlier_ratio, ransac_thresh,
@@ -329,51 +372,17 @@ def _compute_homography_at_scale(img1_path, img2_path, scale, nfeatures,
                                    root_sift=False, use_affine=False,
                                    sift_contrast=0.04, clahe_clip=4.0):
     """Internal: compute homography at a single scale."""
-    try:
-        img1 = imageops.read_image(img1_path)
-        img2 = imageops.read_image(img2_path)
-    except OSError:
+    f1 = _pair_features(img1_path, scale, nfeatures, use_clahe, always_clahe,
+                        sift_contrast, clahe_clip, root_sift)
+    f2 = _pair_features(img2_path, scale, nfeatures, use_clahe, always_clahe,
+                        sift_contrast, clahe_clip, root_sift)
+    if f1 is None or f2 is None:
         return None, None
-
-    h1, w1 = img1.shape[:2]
-    h2, w2 = img2.shape[:2]
-    small1 = image_kernels.resize(img1, int(w1 * scale), int(h1 * scale))
-    small2 = image_kernels.resize(img2, int(w2 * scale), int(h2 * scale))
-
-    gray1 = image_kernels.to_gray(small1)
-    gray2 = image_kernels.to_gray(small2)
-
-    if use_clahe:
-        def equalise(gray):
-            return image_kernels.clahe(np.ascontiguousarray(gray),
-                                       clahe_clip, 8, 8)
-
-        if always_clahe:
-            gray1 = equalise(gray1)
-            gray2 = equalise(gray2)
-        else:
-            # Adaptive: only apply if image has low contrast
-            if gray1.std() < 20:
-                gray1 = equalise(gray1)
-            if gray2.std() < 20:
-                gray2 = equalise(gray2)
-
-    kp1, des1 = features.sift(np.ascontiguousarray(gray1),
-                             n_features=nfeatures,
-                             contrast_threshold=sift_contrast)
-    kp2, des2 = features.sift(np.ascontiguousarray(gray2),
-                             n_features=nfeatures,
-                             contrast_threshold=sift_contrast)
+    kp1, des1, (h1, w1) = f1
+    kp2, des2, _ = f2
 
     if des1 is None or des2 is None or len(kp1) < 10 or len(kp2) < 10:
         return None, None
-
-    # Optional: Root-SIFT normalization (L1 normalize then sqrt)
-    if root_sift:
-        des1 = des1 / (des1.sum(axis=1, keepdims=True) + 1e-7)
-        des1 = np.sqrt(des1)
-        des2 = des2 / (des2.sum(axis=1, keepdims=True) + 1e-7)
-        des2 = np.sqrt(des2)
 
     # The `matcher` argument is kept for callers that pass it and no longer
     # selects anything: FLANN was an approximate index seeded from the clock
@@ -892,33 +901,80 @@ def _rot2(deg):
     c, s = math.cos(t), math.sin(t)
     return np.array([[c, -s], [s, c]])
 
+# Handedness of the heading-frame-metres -> pixels map for a camera looking
+# DOWN at the ground: image x (right) and image y (down) form a left-handed
+# pair against (right-of-travel, forward), so the map always has a negative
+# determinant, whatever the mounting rotation.
+_PHYSICAL_CHIRALITY = -1
+
+# Whether the handedness fits below use the corrected equations and prefer
+# the physical handedness. Off by default, which keeps the placements of the
+# chain/GPS registration exactly as they were; the joint refinement
+# (prior_coverage_opencv._register_site with global_refine) turns it on for
+# its initial placement.
+_CORRECTED_HANDEDNESS = False
+
+
+def corrected_handedness():
+    return _CORRECTED_HANDEDNESS
+
+
+def set_corrected_handedness(on):
+    """Set the handedness mode; returns the previous one."""
+    global _CORRECTED_HANDEDNESS
+    prev = _CORRECTED_HANDEDNESS
+    _CORRECTED_HANDEDNESS = bool(on)
+    return prev
+
+
 def _fit_similarity_disp(G, F, force_chir=None):
     """Fit M (2x2 rotation+scale, both chiralities) with F = M @ G. Robust to
     near-collinear G (single-direction flight) unlike a free 2x2.
 
-    ``force_chir`` (+1/-1) restricts the fit to one handedness. The rig cameras
-    are one rigid body imaging the ground with a single physical handedness, so
-    letting each camera pick its own chirality by residual lets a camera over
-    ambiguous terrain (e.g. repetitive tussock grass) lock onto the MIRRORED
-    solution -- its footprints then draw flipped along-track relative to the
-    other cameras. :func:`_geo_anchor_cameras` votes a rig-consensus chirality
-    and refits dissenters with it via this argument."""
+    The displacements are expressed in the aircraft heading frame, so they
+    all point (nearly) straight ahead: mirroring about the flight axis leaves
+    them unchanged and the two handednesses fit equally well. The data cannot
+    choose, and the mirrored map places everything consistently along one
+    straight pass but rotates the wrong way wherever the heading changes - on
+    a curved track, and between passes that cross (CLUBBING ROCKS SOUTH: the
+    imagery shows the second pass rotated -42 degrees relative to the first,
+    the mirrored placement had +44).
+
+    By default the handedness with the lower residual is taken, as it always
+    was; the second equation row of that fit is only right for chirality +1.
+    With :func:`set_corrected_handedness` on, the row is correct for both and
+    the physical handedness is used unless the mirrored fit is decisively
+    better.
+
+    ``force_chir`` (+1/-1) restricts the fit to one handedness, which
+    :func:`_geo_anchor_cameras` uses to keep the rig cameras consistent."""
     gx, gy = G[:, 0], G[:, 1]
     fx, fy = F[:, 0], F[:, 1]
+    corrected = _CORRECTED_HANDEDNESS
+    fits = {}
     best = None
     chiralities = (force_chir,) if force_chir in (+1, -1) else (+1, -1)
     for chir in chiralities:
         rows = np.vstack([
             np.column_stack([gx, -chir * gy]),   # fx = a*gx - chir*b*gy
-            np.column_stack([gy,  chir * gx]),    # fy = b*gx + chir*a*gy
+            (np.column_stack([chir * gy, gx])    # fy = b*gx + chir*a*gy
+             if corrected else np.column_stack([gy, chir * gx])),
         ])
         rhs = np.concatenate([fx, fy])
         (a, b), *_ = np.linalg.lstsq(rows, rhs, rcond=None)
         M = np.array([[a, -chir * b], [b, chir * a]])
         r = float(np.median(np.linalg.norm(G @ M.T - F, axis=1)))
+        fits[chir] = (M, r)
         if best is None or r < best[1]:
             best = (M, r)
-    return best
+    if not corrected or len(fits) == 1:
+        return best
+    mirrored = fits[-_PHYSICAL_CHIRALITY]
+    physical = fits[_PHYSICAL_CHIRALITY]
+    if os.environ.get('VIAME_REFINE_DEBUG'):
+        print('      handedness fit: physical residual %.1f, mirrored %.1f (n=%d)'
+              % (physical[1], mirrored[1], len(G)))
+    return mirrored if mirrored[1] < 0.5 * physical[1] else physical
 
 def _geo_calibrate(chain, cam_images, poses, pairwise_H, force_chir=None):
     """Calibrate the constant camera-mounting map M (heading-frame metres ->

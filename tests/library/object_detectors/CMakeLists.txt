@@ -104,6 +104,17 @@ if( VIAME_ENABLE_PYTHON )
     WORKING_DIRECTORY "${VIAME_BUILD_INSTALL_PREFIX}"
   )
 
+  # The DEIMv2 trainer fetches a missing seed_model from its fallback URL;
+  # loads the resolver alone, with the download faked.
+  viame_add_test(
+    NAME    "unit:object_detectors:deimv2_seed_fallback"
+    TARGET  "${CMAKE_CURRENT_SOURCE_DIR}/test_deimv2_seed_fallback.py"
+    LABELS  UNIT
+    TIMEOUT 60
+    SOURCE_SETUP
+    WORKING_DIRECTORY "${VIAME_BUILD_INSTALL_PREFIX}"
+  )
+
   viame_add_test(
     NAME "unit:object_detectors:rfdetr_seed_weights"
     TARGET "${CMAKE_CURRENT_SOURCE_DIR}/test_rfdetr_seed_weights.py"

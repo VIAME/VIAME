@@ -50,6 +50,7 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <memory>
 #include <iterator>
 #include <cstdlib>
 #include <memory>
@@ -220,8 +221,25 @@ static kv::config_block_sptr default_config()
     "own pipe so the detector pipeline keeps its usual shape." );
   config->set_value( "output_tracker_pipeline_name", "tracker.pipe",
     "Name for the generated tracker pipeline file." );
+  config->set_value( "tracker_detection_pipeline", "",
+    "Detection pipeline run over the training frames to give tracker trainers "
+    "the output of the detector they will run behind. Defaults to the detector "
+    "trained in the same run; required for a tracker-only run unless each "
+    "tracker sets its own computed_detections." );
+  config->set_value( "tracker_detections_directory", "tracker_detections",
+    "Where that detector output is written, one csv per training sequence." );
+  config->set_value( "tracker_training_split", "auto",
+    "Which split trackers are fit on. validation: the detector's validation "
+    "split, which the detector did not train on, so its output there is what "
+    "the tracker will see in use; the training split is then the tracker's "
+    "validation data. train: the detector's training split. auto: validation "
+    "when a detector is trained in the same run, else train." );
   config->set_value( "output_pipeline_name", "detector.pipe",
     "Name for the generated output pipeline file." );
+  config->set_value( "bundle_dependencies", "false",
+    "Copy every file the generated pipelines read from the install (detector "
+    "and descriptor models, included pipe files) into the trained model, so it "
+    "runs the same after the install's copies change or are removed." );
 
   kv::get_nested_algo_configuration< kv::algo::detected_object_set_input >
     ( "groundtruth_reader", config, kv::algo::detected_object_set_input_sptr() );
@@ -1256,6 +1274,59 @@ static void process_trainer_output(
 }
 
 // =======================================================================================
+// Fold everything the generated pipelines read from the install into the
+// output directory (see bundle_pipeline_dependencies), so the trained model
+// keeps working when the install's copies change or go away.
+static void bundle_output_pipelines( const std::string& output_directory )
+{
+  const char* install = std::getenv( "VIAME_INSTALL" );
+
+  if( !install || !*install )
+  {
+    std::cerr << "Warning: VIAME_INSTALL is not set, so the trained model's "
+              << "pipelines still read their dependencies from the install"
+              << std::endl;
+    return;
+  }
+
+  const std::string folder = output_directory.empty() ? "." : output_directory;
+  std::vector< std::string > pipes;
+
+  std::error_code ec;
+
+  for( filesystem::directory_iterator it( folder, ec ), end; !ec && it != end;
+       it.increment( ec ) )
+  {
+    if( filesystem::is_regular_file( it->path() ) &&
+        it->path().extension() == ".pipe" )
+    {
+      pipes.push_back( it->path().string() );
+    }
+  }
+
+  for( const auto& pipe : pipes )
+  {
+    std::vector< std::string > warnings;
+
+    if( viame::bundle_pipeline_dependencies( pipe, install, warnings ) )
+    {
+      std::cout << "Bundled the install files " << pipe << " uses into "
+                << folder << std::endl;
+    }
+    else
+    {
+      std::cerr << "Warning: could not bundle the dependencies of " << pipe
+                << std::endl;
+    }
+
+    for( const auto& warning : warnings )
+    {
+      std::cerr << "Warning: " << pipe << ": " << warning << std::endl;
+    }
+  }
+}
+
+// =======================================================================================
 train_applet
 ::train_applet()
 {
@@ -1298,6 +1369,166 @@ run_applet( const std::string& name, std::vector< std::string > args )
   context.m_result = &result;
 
   return applet->run();
+}
+
+// The name tracker trainers look a sequence's detections up by: the data
+// item's file or folder name without its extension, as read back from the
+// sequence manifest (training_data.read_sequence_manifest).
+std::string
+tracker_sequence_name( std::string item )
+{
+  while( item.size() > 1 && ( item.back() == '/' || item.back() == '\\' ) )
+  {
+    item.pop_back();
+  }
+
+  return filesystem::path( get_filename_no_path( item ) ).stem().string();
+}
+
+// Run a detection pipeline over the frames of each training sequence and write
+// one viame_csv per sequence into output_dir, named for tracker_sequence_name
+// and numbered by each frame's position in its sequence, which is how the
+// tracker trainers read computed_detections. One pipeline run covers every
+// sequence so the model loads once. Returns the number of sequence files
+// written, or -1 when the pipeline could not be run.
+int
+write_tracker_detections(
+  const std::string& pipeline,
+  const std::vector< std::string >& data_items,
+  const std::vector< const sequence_frames* >& splits,
+  const std::string& output_dir,
+  double frame_rate )
+{
+  if( !create_folder( output_dir ) )
+  {
+    std::cerr << "Unable to create " << output_dir << std::endl;
+    return -1;
+  }
+
+  // Global frame index -> ( sequence name, position within the sequence ).
+  // An item in more than one split keeps the first split's frames, which is
+  // the training split, the one whose manifest the trainers read.
+  std::vector< std::pair< std::string, size_t > > owners;
+  std::set< std::string > names;
+  std::set< size_t > claimed_items;
+  const std::string list_file = append_path( output_dir, "frames.txt" );
+  std::ofstream list( list_file );
+
+  for( const sequence_frames* split : splits )
+  {
+    for( size_t item = 0; item < data_items.size() && item < split->count.size(); ++item )
+    {
+      if( split->count[item] == 0 || claimed_items.count( item ) )
+      {
+        continue;
+      }
+      claimed_items.insert( item );
+
+      const std::string name = tracker_sequence_name( data_items[item] );
+
+      if( !names.insert( name ).second )
+      {
+        std::cout << "Warning: more than one sequence is named " << name
+                  << "; the tracker trainers cannot tell their detections "
+                  << "apart, so only the first is used" << std::endl;
+        continue;
+      }
+
+      for( size_t i = 0; i < split->count[item]; ++i )
+      {
+        list << split->images[ split->first[item] + i ] << std::endl;
+        owners.emplace_back( name, i );
+      }
+    }
+  }
+  list.close();
+
+  if( owners.empty() )
+  {
+    return 0;
+  }
+
+  const std::string combined = append_path( output_dir, "all_detections.csv" );
+
+  std::string cmd = "viame";
+
+#ifdef WIN32
+  cmd = cmd + ".exe";
+#endif
+
+  cmd = cmd + " runner " + add_quotes( pipeline ) + " ";
+  cmd = cmd + "-s input:video_filename=" + add_quotes( list_file ) + " ";
+  cmd = cmd + "-s input:video_reader:type=image_list ";
+  cmd = cmd + "-s downsampler:target_frame_rate=-1 ";
+  if( frame_rate > 0.0 )
+  {
+    // The list carries no rate of its own; time-based filters need one.
+    cmd = cmd + "-s input:frame_time=" + std::to_string( 1.0 / frame_rate ) + " ";
+  }
+  cmd = cmd + "-s detector_writer:file_name=" + add_quotes( combined );
+
+  std::cout << "Running " << pipeline << " over " << owners.size()
+            << " training frame(s) in " << names.size()
+            << " sequence(s) for tracker training" << std::endl;
+
+  if( std::system( cmd.c_str() ) != 0 || !does_file_exist( combined ) )
+  {
+    std::cerr << "The detection pipeline failed or wrote nothing" << std::endl;
+    return -1;
+  }
+
+  // Split the combined output by sequence, renumbering frames and ids
+  std::map< std::string, std::unique_ptr< std::ofstream > > outputs;
+  std::map< std::string, size_t > next_id;
+
+  for( const auto& name : names )
+  {
+    outputs[ name ].reset(
+      new std::ofstream( append_path( output_dir, name + ".csv" ) ) );
+  }
+
+  std::ifstream input( combined );
+  std::string line;
+
+  while( std::getline( input, line ) )
+  {
+    if( line.empty() || line[0] == '#' )
+    {
+      continue;
+    }
+
+    const size_t c1 = line.find( ',' );
+    const size_t c2 = ( c1 == std::string::npos ? c1 : line.find( ',', c1 + 1 ) );
+    const size_t c3 = ( c2 == std::string::npos ? c2 : line.find( ',', c2 + 1 ) );
+
+    if( c3 == std::string::npos )
+    {
+      continue;
+    }
+
+    size_t frame = 0;
+
+    try
+    {
+      frame = std::stoul( line.substr( c2 + 1, c3 - c2 - 1 ) );
+    }
+    catch( const std::exception& )
+    {
+      continue;
+    }
+
+    if( frame >= owners.size() )
+    {
+      continue;
+    }
+
+    const auto& owner = owners[ frame ];
+    *outputs[ owner.first ] << next_id[ owner.first ]++ << ","
+                            << line.substr( c1 + 1, c2 - c1 ) << owner.second
+                            << line.substr( c3 ) << std::endl;
+  }
+
+  return static_cast< int >( names.size() );
 }
 
 struct split_evaluation_inputs
@@ -1600,9 +1831,9 @@ evaluate_split( const split_evaluation_inputs& in )
 
     // Work out how the pipeline reads this item and at what rate. Videos
     // follow the truth's rate so frame ids line up; image lists keep every
-    // frame.
+    // frame (downsampler off) but tell the reader their real rate.
     std::string video_filename, reader_type;
-    double rate = 1e9;
+    double rate = 0.0;
     std::vector< std::string > images;
 
     if( ends_with_extension( item, in.video_exts ) )
@@ -1656,11 +1887,8 @@ evaluate_split( const split_evaluation_inputs& in )
       continue;
     }
 
-    if( reader_type == "vidl_ffmpeg" )
-    {
-      const double truth_rate = get_file_frame_rate( truth );
-      rate = ( truth_rate > 0 ? truth_rate : in.default_frame_rate );
-    }
+    const double truth_rate = get_file_frame_rate( truth );
+    rate = ( truth_rate > 0 ? truth_rate : in.default_frame_rate );
 
     const std::string computed = append_path( computed_dir, stem + ".csv" );
 
@@ -1673,7 +1901,19 @@ evaluate_split( const split_evaluation_inputs& in )
     cmd = cmd + " runner " + add_quotes( in.pipeline ) + " ";
     cmd = cmd + "-s input:video_filename=" + add_quotes( video_filename ) + " ";
     cmd = cmd + "-s input:video_reader:type=" + reader_type + " ";
-    cmd = cmd + "-s downsampler:target_frame_rate=" + std::to_string( rate ) + " ";
+
+    if( reader_type == "vidl_ffmpeg" )
+    {
+      cmd = cmd + "-s downsampler:target_frame_rate=" + std::to_string( rate ) + " ";
+    }
+    else
+    {
+      cmd = cmd + "-s downsampler:target_frame_rate=-1 ";
+      if( rate > 0.0 )
+      {
+        cmd = cmd + "-s input:frame_time=" + std::to_string( 1.0 / rate ) + " ";
+      }
+    }
     cmd = cmd + "-s detector_writer:file_name=" + add_quotes( computed );
 
     std::cout << "Running trained detector on " << item << std::endl;
@@ -2295,6 +2535,26 @@ train_applet
     config->set_value( "detector_trainer:type", first_detector );
   }
 
+  // A config that names a tracker trainer and no detector trainer, such as
+  // train_tracker_tree_link.conf, asks for that tracker. Without --tracker it
+  // failed with a bare "Configuration not valid.", since only --tracker
+  // turned tracker training on and the run was then checked as a detector run.
+  if( !train_trackers &&
+      config->get_value< std::string >( "detector_trainer:type", "" ).empty() )
+  {
+    const std::string config_tracker =
+      config->get_value< std::string >( "tracker_trainer:type", "" );
+
+    if( !config_tracker.empty() )
+    {
+      string_to_vector( config_tracker, training_trackers, "," );
+      train_trackers = !training_trackers.empty();
+
+      std::cout << "Training tracker " << config_tracker
+                << ", which the configuration names" << std::endl;
+    }
+  }
+
   // `-c train_tracker_x.conf --tracker x` is one config and so counted as one
   // detector model, which turned the detector_trainer requirement back on and
   // failed the run with "Configuration not valid." A config that names no
@@ -2526,6 +2786,22 @@ train_applet
       !kv::check_nested_algo_configuration< kv::algo::train_detector >(
         "detector_trainer", config ) )
   {
+    if( config->get_value< std::string >( "detector_trainer:type", "" ).empty() )
+    {
+      std::cerr << "Error: nothing to train. The configuration sets neither "
+                << "detector_trainer:type nor tracker_trainer:type; give "
+                << "--detector, --tracker, or a config that sets one, such "
+                << "as train_detector_default.conf or "
+                << "train_tracker_default.conf." << std::endl;
+    }
+    else
+    {
+      std::cerr << "Error: detector_trainer:type "
+                << config->get_value< std::string >( "detector_trainer:type" )
+                << " is unknown or misconfigured; check that its plugin is "
+                << "built and its settings are valid." << std::endl;
+    }
+
     valid_config = false;
   }
 
@@ -2639,6 +2915,8 @@ train_applet
     config->get_value< std::string >( "output_tracker_pipeline_name" );
   std::string output_pipeline_name =
     config->get_value< std::string >( "output_pipeline_name" );
+  const bool bundle_dependencies =
+    config->get_value< bool >( "bundle_dependencies", false );
 
   // Start the training monitor once the output location is known. Under LLM
   // supervision the supervisor already logs the training output, so the
@@ -3389,7 +3667,7 @@ train_applet
     {
       ctx.preaug_frames = augment_image_sequence( ctx.image_files, pipeline_file,
         augmented_cache, get_filename_no_path( ctx.data_item ), !regenerate_cache,
-        preserve_bit_depth, frame_format );
+        preserve_bit_depth, frame_format, ctx.frame_rate );
 
       if( ctx.preaug_frames.size() != ctx.image_files.size() )
       {
@@ -3515,6 +3793,14 @@ train_applet
       }
 
       double file_frame_rate = get_file_frame_rate( ctx.gt_files[0] );
+      ctx.frame_rate = ( file_frame_rate > 0 ? file_frame_rate : frame_rate );
+    }
+    else
+    {
+      // Image sequences keep every frame, but time-based augmentation filters
+      // still need their real rate: the truth's, else the configured default.
+      double file_frame_rate =
+        ctx.gt_files.empty() ? 0.0 : get_file_frame_rate( ctx.gt_files[0] );
       ctx.frame_rate = ( file_frame_rate > 0 ? file_frame_rate : frame_rate );
     }
   }
@@ -3995,46 +4281,69 @@ train_applet
   {
     const double min_track_length =
       config->get_value< double >( "auto_train_tracker_min_track_length", 2.0 );
+    const size_t min_tracks =
+      config->get_value< size_t >( "auto_train_tracker_min_tracks", 10 );
 
-    std::map< uint64_t, size_t > states_per_id;
+    // Track ids are only unique within one groundtruth file: most writers
+    // number from 0 in every file. Pooled across files, the ids of separate
+    // one-state detections in different clips merge into long fake tracks,
+    // so count states per (item, id) using which item each frame came from.
+    std::map< std::string, size_t > frame_item;
 
-    for( auto det_set : train_gt )
+    for( size_t item = 0; item < item_frame_paths.size(); ++item )
     {
-      if( det_set )
+      for( const auto& frame : item_frame_paths[item] )
       {
-        for( auto det : *det_set )
-        {
-          states_per_id[ det->index() ]++;
-        }
+        frame_item.emplace( frame, item );
       }
     }
 
-    double mean_track_length = 0.0;
+    std::map< std::pair< size_t, uint64_t >, size_t > states_per_track;
 
-    if( !states_per_id.empty() )
+    for( size_t f = 0; f < train_gt.size(); ++f )
     {
-      size_t states = 0;
-
-      for( const auto& entry : states_per_id )
+      if( !train_gt[f] )
       {
-        states += entry.second;
+        continue;
       }
 
-      mean_track_length =
-        static_cast< double >( states ) / states_per_id.size();
+      const auto found = ( f < train_image_fn.size() ?
+        frame_item.find( train_image_fn[f] ) : frame_item.end() );
+      const size_t item = ( found != frame_item.end() ?
+        found->second : item_frame_paths.size() + f );
+
+      for( auto det : *train_gt[f] )
+      {
+        states_per_track[ std::make_pair( item, det->index() ) ]++;
+      }
+    }
+
+    // A tracker can be fit from the tracks the groundtruth has, however many
+    // single-state annotations sit beside them, so count those tracks rather
+    // than averaging over every id: sparsely annotated clips have a low mean
+    // and thousands of usable tracks.
+    size_t tracks = 0;
+
+    for( const auto& entry : states_per_track )
+    {
+      if( static_cast< double >( entry.second ) >= min_track_length )
+      {
+        tracks++;
+      }
     }
 
     const bool already_requested =
       ( std::find( training_trackers.begin(), training_trackers.end(),
                    auto_tracker ) != training_trackers.end() );
 
-    if( mean_track_length >= min_track_length )
+    if( tracks >= min_tracks )
     {
       if( !already_requested )
       {
-        std::cout << "Groundtruth averages " << mean_track_length
-                  << " states per track id; also training the " << auto_tracker
-                  << " tracker" << std::endl;
+        std::cout << "Groundtruth has " << tracks << " of "
+                  << states_per_track.size() << " track ids with at least "
+                  << min_track_length << " states; also training the "
+                  << auto_tracker << " tracker" << std::endl;
 
         training_trackers.push_back( auto_tracker );
         train_trackers = true;
@@ -4042,8 +4351,8 @@ train_applet
     }
     else
     {
-      std::cout << "Groundtruth averages " << mean_track_length
-                << " states per track id, below the " << min_track_length
+      std::cout << "Groundtruth has " << tracks << " track ids with at least "
+                << min_track_length << " states, below the " << min_tracks
                 << " needed; not adding a tracker automatically" << std::endl;
     }
   }
@@ -4499,8 +4808,8 @@ train_applet
     std::vector< unsigned > train_track_items;
     std::vector< unsigned > validation_track_items;
 
-    const auto train_sequences = partition_sequences(item_frame_paths, train_image_fn);
-    const auto validation_sequences = partition_sequences(item_frame_paths, validation_image_fn);
+    auto train_sequences = partition_sequences(item_frame_paths, train_image_fn);
+    auto validation_sequences = partition_sequences(item_frame_paths, validation_image_fn);
 
     // Configure track reader
     kv::set_nested_algo_configuration< kv::algo::read_object_track_set >
@@ -4582,6 +4891,47 @@ train_applet
 
       std::cout << "Loaded " << train_tracks.size() << " training track sets, "
                 << validation_tracks.size() << " validation track sets" << std::endl;
+
+      // The tracker is fit to the output of the detector it runs behind, and a
+      // detector is more confident and better placed on frames it trained on
+      // than on anything it will see in use. So when this run trained the
+      // detector, fit the tracker on the detector's validation split, which it
+      // never trained on: that becomes the tracker's training data, the only
+      // data its trainers read detections for. The detector's training clips
+      // become the tracker's validation data, still used for statistics that
+      // do not involve the detector (motion, gaps, track lengths).
+      const std::string tracker_split =
+        config->get_value< std::string >( "tracker_training_split", "auto" );
+
+      if( tracker_split != "auto" && tracker_split != "validation" &&
+          tracker_split != "train" )
+      {
+        std::cerr << "Error: tracker_training_split must be auto, validation or "
+                  << "train, not " << tracker_split << std::endl;
+        return EXIT_FAILURE;
+      }
+
+      const bool fit_on_validation =
+        ( tracker_split == "validation" ||
+          ( tracker_split == "auto" && !trained_detectors.empty() ) );
+
+      if( fit_on_validation && validation_tracks.empty() )
+      {
+        std::cout << "Warning: no validation tracks to fit the tracker on, so it "
+                  << "is fit on the detector's training data, where the "
+                  << "detector's output is optimistic" << std::endl;
+      }
+      else if( fit_on_validation )
+      {
+        std::swap( train_sequences, validation_sequences );
+        std::swap( train_tracks, validation_tracks );
+        std::swap( train_track_items, validation_track_items );
+
+        std::cout << "Fitting the tracker on the detector's validation split ("
+                  << train_tracks.size() << " track sets); its "
+                  << validation_tracks.size() << " training track sets are the "
+                  << "tracker's validation data" << std::endl;
+      }
 
       // Every tracker estimator falls back to its compiled-in defaults when it
       // has no data, so an empty read here yields a parameter file that is
@@ -4670,6 +5020,85 @@ train_applet
     {
       std::cout << "Warning: No track reader configured, tracker training may fail"
                 << std::endl;
+    }
+
+    // A tracker's parameters describe the detector it runs behind: which of
+    // its scores are real objects and how far its boxes land from the truth.
+    // The groundtruth cannot answer either, every annotation scores 1.0, and
+    // trainers fit from it alone all fall back to the same fixed thresholds.
+    // So the trainers always get a detector's output over the training
+    // frames: the run's computed_detections when it sets one for a tracker,
+    // otherwise this run's trained detector, or tracker_detection_pipeline.
+    std::string tracker_detections_dir;
+    bool tracker_detections_missing = false;
+
+    for( const auto& tracker : training_trackers )
+    {
+      if( config->get_value< std::string >(
+            "tracker_trainer:" + tracker + ":computed_detections", "" ).empty() )
+      {
+        tracker_detections_missing = true;
+      }
+    }
+
+    if( tracker_detections_missing && !training_interrupted )
+    {
+      std::string detection_pipeline =
+        config->get_value< std::string >( "tracker_detection_pipeline", "" );
+
+      if( detection_pipeline.empty() && !trained_detectors.empty() &&
+          !opt_emb_pipe && !pipeline_template.empty() )
+      {
+        detection_pipeline = output_directory.empty()
+          ? output_pipeline_name
+          : append_path( output_directory, output_pipeline_name );
+      }
+
+      int written = -1;
+
+      if( detection_pipeline.empty() || !does_file_exist( detection_pipeline ) )
+      {
+        std::cerr << "Error: tracker training needs a detector's output over "
+                  << "the training frames, and this run has no detector to "
+                  << "produce it. Train a detector in the same run, set "
+                  << "tracker_detection_pipeline to a detection pipeline, or "
+                  << "set tracker_trainer:<type>:computed_detections." << std::endl;
+      }
+      else
+      {
+        tracker_detections_dir = config->get_value< std::string >(
+          "tracker_detections_directory", "tracker_detections" );
+
+        // The trainers read detections for their training sequences only,
+        // through the training manifest
+        written = write_tracker_detections( detection_pipeline, all_data,
+          { &train_sequences }, tracker_detections_dir, frame_rate );
+
+        if( written == 0 )
+        {
+          std::cerr << "Error: no training sequence had frames to run the "
+                    << "detector over" << std::endl;
+        }
+      }
+
+      if( written <= 0 )
+      {
+        // Not a fall back to the groundtruth: that tracker would ship with
+        // parameters that say nothing about the detector it runs behind. A
+        // detector trained in this run is still delivered without one.
+        tracker_detections_dir.clear();
+        training_trackers.clear();
+
+        if( trained_detectors.empty() )
+        {
+          training_failed = true;
+        }
+        else
+        {
+          std::cerr << "Not training a tracker; the trained detector is kept"
+                    << std::endl;
+        }
+      }
     }
 
     // Train each specified tracker
@@ -4765,6 +5194,15 @@ train_applet
           validation_manifest_file );
       }
 
+      // Before the command line overrides, which may still point a tracker
+      // at its own detections
+      if( !tracker_detections_dir.empty() )
+      {
+        tracker_config->set_value(
+          "tracker_trainer:" + current_tracker + ":computed_detections",
+          tracker_detections_dir );
+      }
+
       if( opt_continue )
       {
         apply_continue_settings( tracker_config, "tracker_trainer" );
@@ -4854,6 +5292,12 @@ train_applet
       validation_data.push_back( all_data[i] );
       validation_truth.push_back( i < all_truth.size() ? all_truth[i] : std::string() );
     }
+  }
+
+  // Before evaluation, so the evaluation runs the pipeline as it ships
+  if( bundle_dependencies && !training_failed && !training_interrupted )
+  {
+    bundle_output_pipelines( output_directory );
   }
 
   if( ( !validation_data.empty() || !test_data.empty() ) &&

@@ -39,7 +39,7 @@ class SAM3TextQueryConfig(scfg.DataConfig):
     grounding_model_id = scfg.Value('', help='Path to Grounding DINO model for text detection')
     device = scfg.Value('cuda', help='Device to run on (cuda, cpu, auto)')
 
-    detection_threshold = scfg.Value(0.3, help='Confidence threshold for text detections')
+    detection_threshold = scfg.Value(0.1, help='Confidence threshold for text detections')
     text_threshold = scfg.Value(0.25, help='Text matching threshold for grounding detection')
     max_detections = scfg.Value(10, help='Maximum detections per image')
     iou_threshold = scfg.Value(0.3, help='IoU threshold for track association')

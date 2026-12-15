@@ -1137,7 +1137,7 @@ class SAM3BaseConfig(scfg.DataConfig):
 
     # Detection thresholds
     detection_threshold = scfg.Value(
-        0.3,
+        0.1,
         help='Confidence threshold for text-based detections'
     )
     text_threshold = scfg.Value(

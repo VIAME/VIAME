@@ -188,6 +188,18 @@ else()
 
   # Run Python build if provided
   if( PYTHON_BUILD_CMD )
+    # setuptools would build in the source tree and reuse any object there
+    # that is newer than its source, even one compiled against another torch
+    # or CUDA. Point its build directory into this build tree instead, through
+    # a config file distutils reads from DIST_EXTRA_CONFIG, and empty it: a
+    # rebuild happens because the source, torch or CUDA changed.
+    get_filename_component( _setuptools_base "${HASH_FILE}" DIRECTORY )
+    set( _setuptools_base "${_setuptools_base}/${LIB_NAME}-setuptools-build" )
+    file( REMOVE_RECURSE "${_setuptools_base}" )
+    file( WRITE "${_setuptools_base}.cfg"
+      "[build]\nbuild_base = ${_setuptools_base}\n" )
+    list( APPEND ENV_VARS_LIST "DIST_EXTRA_CONFIG=${_setuptools_base}.cfg" )
+
     message( STATUS "${LIB_NAME}: Running Python build..." )
     execute_process(
       COMMAND ${CMAKE_COMMAND} -E env ${ENV_VARS_LIST} ${PYTHON_BUILD_CMD}

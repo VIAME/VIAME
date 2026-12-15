@@ -29,19 +29,6 @@ if( VIAME_DOWNLOAD_MODELS )
       c2a966ee5b48cb123ff6e3739c00b9bf
       ${VIAME_DOWNLOAD_DIR}/models-pytorch_descriptors-v1.3.zip
       ${CMAKE_CURRENT_SOURCE_DIR} )
-
-    # DEIMv2-X COCO weights, the seed of the DEIMv2 training configurations
-    if( VIAME_DOWNLOAD_MODELS-DEIMV2 )
-      if( VIAME_ENABLE_PYTORCH-DEIMV2 )
-        DownloadFile(
-          https://huggingface.co/Intellindust/DEIMv2_DINOv3_X_COCO/resolve/b1d81486dce5686b2afcd38a231d086d142c996d/model.safetensors
-          ${CMAKE_CURRENT_SOURCE_DIR}/models/deimv2_dinov3_x_coco.safetensors
-          5baff04c42e15106ca7d6535d66816b9 )
-      else()
-        message( FATAL_ERROR
-          "VIAME_DOWNLOAD_MODELS-DEIMV2 requires VIAME_ENABLE_PYTORCH-DEIMV2" )
-      endif()
-    endif()
   endif()
 
   # EfficientNetV2-M classifier train seed, carried in no model pack
@@ -135,6 +122,7 @@ set( CORE_PIPELINE_FILES
   train_aug_add_optical_flow.pipe
   train_aug_add_optical_flow_adaptive.pipe
   train_aug_all_motion.pipe
+  train_aug_double_motion_and_flow.pipe
   train_aug_enhance_and_add_motion.pipe
   train_aug_hue_shifting_only.pipe
   train_aug_intensity_color_freq_motion.pipe

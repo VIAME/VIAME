@@ -34,7 +34,7 @@ process generic_detector
     relativepath class_names = $ENV{VIAME_INSTALL}/configs/pipelines/models/generic_detector.lbl
 
     # Detector parameters
-    :thresh                                    0.010
+    :thresh                                    0.100
     :gpu_index                                 0
 
     # Image scaling parameters

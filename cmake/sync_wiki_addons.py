@@ -47,6 +47,7 @@ WIKI_SECTIONS = {
     'DEFAULT-FISH':   'Fish Detector and Tracker',
     'GENERIC':        'Generic Object Proposer',
     'RF-DETR':        'RF-DETR Seed Models',
+    'DEIMV2':         'DEIMv2 Seed Models',
     'SAM2':           'SAM2 Auto',
     'SAM3':           'SAM3 Text Query',
     'FAST-FDN-STEREO': 'Fast Foundation Stereo',

@@ -25,7 +25,7 @@ The Query page of DIVE Desktop searches many datasets at once, from an image, a 
 ### Building an Index
 
 <p align="center">
-<a href="../../docs/manual/_static/images/DIVE-Query-Index.jpg"><img src="../../docs/manual/_static/images/DIVE-Query-Index.jpg" alt="The Index view of the DIVE Desktop Query page with two datasets ready to index" width="80%"></a>
+<a href="../../docs/manual/_static/images/DIVE-Query-Index.jpg"><img src="../../docs/manual/_static/images/DIVE-Query-Index.jpg" alt="The Index view of the DIVE Desktop Query page with nine SEFSC videos indexed by detection and tracking and two more ready to index" width="80%"></a>
 </p>
 
 Open the Query tab, or select datasets in the Library and click Index. Add the datasets to be searched, choose how they are described, and press Build index:
@@ -46,7 +46,17 @@ A query starts from one of:
 - Annotation - in the annotation viewer, the Image Query panel of the context sidebar searches from the selected annotation or track
 - Text - type what to find, which is searched for with the SAM3 add-on, installed from the **Add-Ons** tab of DIVE Desktop or as described on the [VIAME Add-Ons wiki](https://github.com/VIAME/VIAME/wiki/Installing-Add-Ons); see [text query and VLM](https://viame.github.io/VIAME/sections/text_query_and_vlm.html)
 
-Results come back as a grid of cropped images, ranked by similarity. Mark results correct or incorrect and press Refine to re-rank them, repeating until the results are as wanted.
+Results come back as a grid of cropped images, ranked by similarity. Below, a box drawn around a fish on one frame of a SEFSC video searches nine indexed videos:
+
+<p align="center">
+<a href="../../docs/manual/_static/images/DIVE-Query-Results.jpg"><img src="../../docs/manual/_static/images/DIVE-Query-Results.jpg" alt="Results of a video frame query on SEFSC videos, a grid of fish crops ranked by similarity" width="80%"></a>
+</p>
+
+Mark results correct or incorrect with the buttons on each result and press Refine to re-rank them, repeating until the results are as wanted. Marked results are outlined in green or red, and the counts beside Refine show how many of each there are:
+
+<p align="center">
+<a href="../../docs/manual/_static/images/DIVE-Query-Review.jpg"><img src="../../docs/manual/_static/images/DIVE-Query-Review.jpg" alt="The same results with four marked as correct matches, two marked incorrect and the rest not yet reviewed" width="80%"></a>
+</p>
 
 ### Saving a Model and Annotations
 

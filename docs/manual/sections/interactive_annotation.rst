@@ -51,7 +51,7 @@ Search by Image or Video Example
 ********************************
 
 .. image:: ../_static/images/DIVE-Query-Index.jpg
-   :alt: The Index view of the DIVE Desktop Query page with two datasets ready to index
+   :alt: The Index view of the DIVE Desktop Query page with nine SEFSC videos indexed by detection and tracking and two more ready to index
    :width: 70%
    :align: center
 
