@@ -21,6 +21,35 @@ dino3) until each is forked at its next bump. Each main merge now merges the
 fork's `viame/main` into `viame/main-lite` for every fork that has both.
 `baseline:fork_cv2` still fails on the 52 known imports in other forks.
 
+## Forks off cv2, and the guard checks what ships (December 15)
+
+`baseline:fork_cv2` passes: 0 imports in 18 forks. It had flagged 56. 27 were
+in files no wheel installs (`tools/`, `scripts/`, DensePose, notebooks, and
+`fast-foundation-stereo`, which nothing builds), so `check_fork_cv2.py` now
+reads `INSTALLED_ROOTS`, each fork's package directories as its packaging
+declares them. A listed directory that goes missing fails the check. The other
+29 were real and are ported to VIAME's kernels:
+- **sam3, sleap-nn:** hunks appended to their `.patch` files.
+- **detectron2:** a new `detectron2.patch`.
+- **darknet2onnx, foundation-stereo's `depth_anything`:** overlays.
+- **rf-detr:** `50b7e7da` on `viame/main-lite`, which also ports
+  `sources.py`; that file reached cv2 through `streams.py`.
+- **mit-yolo:** `ac91923` on a new `viame/main-lite` branch, now named in
+  `.gitmodules`.
+
+Each replacement was compared against OpenCV 5.1. Known differences:
+- sleap-nn's flow-shift tracker follows colour video on grey, because
+  `lucas_kanade` takes one plane.
+- detectron2's `warp_affine` is off by one level on about 0.1% of uint8
+  pixels at half-pixel sample points.
+- Visualization text uses the 5x7 bitmap font.
+- rf-detr and mit-yolo streams can no longer open a webcam by index, and
+  network streams lose OpenCV's 5 s timeouts.
+- `cv2.imread`'s EXIF rotation is gone where `read_image` replaced it.
+
+OpenCV itself is still in the locks as a dependency of albumentations,
+kwimage, ultralytics, mmengine and others.
+
 ## December 15 merge from main
 
 `origin/main` at `491fcddcd` (24 commits since `ea6872845`) merged in

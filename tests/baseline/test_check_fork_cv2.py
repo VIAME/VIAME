@@ -55,6 +55,25 @@ class ForkCV2GuardTest(unittest.TestCase):
                 (self.source / 'runtime.py').write_text(source)
                 self.run_check(0)
 
+    def test_only_installed_roots_are_checked(self):
+        roots = check.__globals__['INSTALLED_ROOTS']
+        roots['example'] = ['package']
+        self.addCleanup(roots.pop, 'example')
+        (self.source / 'package').mkdir()
+        (self.source / 'scripts').mkdir()
+        (self.source / 'scripts/tool.py').write_text('import cv2\n')
+        (self.source / 'package/module.py').write_text('x = 1\n')
+        self.run_check(0)
+        (self.source / 'package/module.py').write_text('import cv2\n')
+        self.assertIn('package/module.py:1', self.run_check(1))
+
+    def test_missing_installed_root_fails(self):
+        roots = check.__globals__['INSTALLED_ROOTS']
+        roots['example'] = ['gone']
+        self.addCleanup(roots.pop, 'example')
+        (self.source / 'runtime.py').write_text('x = 1\n')
+        self.assertIn('gone is in INSTALLED_ROOTS', self.run_check(1))
+
     def test_added_file_is_checked(self):
         (self.source / 'runtime.py').write_text('x = 1\n')
         (self.patches / 'example.patch').write_text(

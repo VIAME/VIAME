@@ -1,0 +1,352 @@
+diff --git a/detectron2/data/datasets/cityscapes.py b/detectron2/data/datasets/cityscapes.py
+index 73cd0e0..5ca4369 100644
+--- a/detectron2/data/datasets/cityscapes.py
++++ b/detectron2/data/datasets/cityscapes.py
+@@ -8,18 +8,13 @@ import os
+ from itertools import chain
+ import pycocotools.mask as mask_util
+ from PIL import Image
++from viame.image_kernels import find_borders, label_components
+ 
+ from detectron2.structures import BoxMode
+ from detectron2.utils.comm import get_world_size
+ from detectron2.utils.file_io import PathManager
+ from detectron2.utils.logger import setup_logger
+ 
+-try:
+-    import cv2  # noqa
+-except ImportError:
+-    # OpenCV is an optional dependency at the moment
+-    pass
+-
+ 
+ logger = logging.getLogger(__name__)
+ 
+@@ -266,9 +261,7 @@ def _cityscapes_files_to_dict(files, from_json, to_polygons):
+             if to_polygons:
+                 # This conversion comes from D4809743 and D5171122,
+                 # when Mask-RCNN was first developed.
+-                contours = cv2.findContours(mask.copy(), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[
+-                    -2
+-                ]
++                contours = _external_contours(mask)
+                 polygons = [c.reshape(-1).tolist() for c in contours if len(c) >= 3]
+                 # opencv's can produce invalid polygons
+                 if len(polygons) == 0:
+@@ -281,6 +274,27 @@ def _cityscapes_files_to_dict(files, from_json, to_polygons):
+     return ret
+ 
+ 
++def _external_contours(mask):
++    """
++    Outer borders of the components not inside another's hole, every point
++    of each: what cv2.findContours gives under RETR_EXTERNAL and
++    CHAIN_APPROX_NONE, in its order and direction.
++
++    find_borders traces every border, holes included. An outer border starts
++    at a pixel whose left neighbour is background, and it is external when
++    that background reaches the image edge rather than being a hole.
++    """
++    mask = np.ascontiguousarray(mask, dtype=np.uint8)
++    _, gaps = label_components((mask == 0).astype(np.uint8), 4)
++    edge = np.unique(np.concatenate([gaps[0], gaps[-1], gaps[:, 0], gaps[:, -1]]))
++    contours = []
++    for points, is_hole in find_borders(mask):
++        x, y = points[0].astype(int)
++        if not is_hole and (x == 0 or (gaps[y, x - 1] != 0 and gaps[y, x - 1] in edge)):
++            contours.append(points.astype(np.int32))
++    return contours
++
++
+ def main() -> None:
+     global logger, labels
+     """
+@@ -327,8 +341,6 @@ def main() -> None:
+         img = np.array(Image.open(PathManager.open(d["file_name"], "rb")))
+         visualizer = Visualizer(img, metadata=meta)
+         vis = visualizer.draw_dataset_dict(d)
+-        # cv2.imshow("a", vis.get_image()[:, :, ::-1])
+-        # cv2.waitKey()
+         fpath = os.path.join(dirname, os.path.basename(d["file_name"]))
+         vis.save(fpath)
+ 
+diff --git a/detectron2/data/transforms/transform.py b/detectron2/data/transforms/transform.py
+index 46769a2..e8c8c22 100644
+--- a/detectron2/data/transforms/transform.py
++++ b/detectron2/data/transforms/transform.py
+@@ -17,12 +17,9 @@ from fvcore.transforms.transform import (
+     TransformList,
+ )
+ from PIL import Image
+-
+-try:
+-    import cv2  # noqa
+-except ImportError:
+-    # OpenCV is an optional dependency at the moment
+-    pass
++from viame.image_kernels import warp_affine
++from viame.utilities.geometry import rotation_matrix_2d
++from viame.utilities.imageops import INTER_LINEAR, INTER_NEAREST
+ 
+ __all__ = [
+     "ExtentTransform",
+@@ -175,14 +172,14 @@ class RotationTransform(Transform):
+             center (tuple (width, height)): coordinates of the rotation center
+                 if left to None, the center will be fit to the center of each image
+                 center has no effect if expand=True because it only affects shifting
+-            interp: cv2 interpolation method, default cv2.INTER_LINEAR
++            interp: viame.image_kernels.warp_affine interpolation name, default "bilinear"
+         """
+         super().__init__()
+         image_center = np.array((w / 2, h / 2))
+         if center is None:
+             center = image_center
+         if interp is None:
+-            interp = cv2.INTER_LINEAR
++            interp = INTER_LINEAR
+         abs_cos, abs_sin = (abs(np.cos(np.deg2rad(angle))), abs(np.sin(np.deg2rad(angle))))
+         if expand:
+             # find the new width and height bounds
+@@ -205,7 +202,12 @@ class RotationTransform(Transform):
+             return img
+         assert img.shape[:2] == (self.h, self.w)
+         interp = interp if interp is not None else self.interp
+-        return cv2.warpAffine(img, self.rm_image, (self.bound_w, self.bound_h), flags=interp)
++        dtype = img.dtype
++        if dtype not in (np.uint8, np.uint16, np.float32):
++            # warp_affine takes these three; a float64 segmentation, say, goes through float32
++            img = img.astype(np.float32)
++        img = warp_affine(img, self.rm_image, self.bound_w, self.bound_h, interpolation=interp)
++        return img.astype(dtype, copy=False)
+ 
+     def apply_coords(self, coords):
+         """
+@@ -214,19 +216,19 @@ class RotationTransform(Transform):
+         coords = np.asarray(coords, dtype=float)
+         if len(coords) == 0 or self.angle % 360 == 0:
+             return coords
+-        return cv2.transform(coords[:, np.newaxis, :], self.rm_coords)[:, 0, :]
++        return coords @ self.rm_coords[:, :2].T + self.rm_coords[:, 2]
+ 
+     def apply_segmentation(self, segmentation):
+-        segmentation = self.apply_image(segmentation, interp=cv2.INTER_NEAREST)
++        segmentation = self.apply_image(segmentation, interp=INTER_NEAREST)
+         return segmentation
+ 
+     def create_rotation_matrix(self, offset=0):
+         center = (self.center[0] + offset, self.center[1] + offset)
+-        rm = cv2.getRotationMatrix2D(tuple(center), self.angle, 1)
++        rm = rotation_matrix_2d(tuple(center), self.angle, 1)
+         if self.expand:
+             # Find the coordinates of the center of rotation in the new image
+             # The only point for which we know the future coordinates is the center of the image
+-            rot_im_center = cv2.transform(self.image_center[None, None, :] + offset, rm)[0, 0, :]
++            rot_im_center = rm[:, :2] @ (self.image_center + offset) + rm[:, 2]
+             new_center = np.array([self.bound_w / 2, self.bound_h / 2]) + offset - rot_im_center
+             # shift the rotation center to the new coordinates
+             rm[:, 2] += new_center
+diff --git a/detectron2/evaluation/sem_seg_evaluation.py b/detectron2/evaluation/sem_seg_evaluation.py
+index 582ddcc..a81c2bd 100644
+--- a/detectron2/evaluation/sem_seg_evaluation.py
++++ b/detectron2/evaluation/sem_seg_evaluation.py
+@@ -9,6 +9,7 @@ from typing import Optional, Union
+ import pycocotools.mask as mask_util
+ import torch
+ from PIL import Image
++from viame.image_kernels import erode, make_border
+ 
+ from detectron2.data import DatasetCatalog, MetadataCatalog
+ from detectron2.utils.comm import all_gather, is_main_process, synchronize
+@@ -16,13 +17,6 @@ from detectron2.utils.file_io import PathManager
+ 
+ from .evaluator import DatasetEvaluator
+ 
+-_CV2_IMPORTED = True
+-try:
+-    import cv2  # noqa
+-except ImportError:
+-    # OpenCV is an optional dependency at the moment
+-    _CV2_IMPORTED = False
+-
+ 
+ def load_image_into_numpy_array(
+     filename: str,
+@@ -92,14 +86,8 @@ class SemSegEvaluator(DatasetEvaluator):
+             assert self._num_classes == num_classes, f"{self._num_classes} != {num_classes}"
+         self._ignore_label = ignore_label if ignore_label is not None else meta.ignore_label
+ 
+-        # This is because cv2.erode did not work for int datatype. Only works for uint8.
++        # This is because the boundary masks are eroded as uint8.
+         self._compute_boundary_iou = True
+-        if not _CV2_IMPORTED:
+-            self._compute_boundary_iou = False
+-            self._logger.warn(
+-                """Boundary IoU calculation requires OpenCV. B-IoU metrics are
+-                not going to be computed because OpenCV is not available to import."""
+-            )
+         if self._num_classes >= np.iinfo(np.uint8).max:
+             self._compute_boundary_iou = False
+             self._logger.warn(
+@@ -256,10 +244,10 @@ class SemSegEvaluator(DatasetEvaluator):
+         h, w = mask.shape
+         diag_len = np.sqrt(h**2 + w**2)
+         dilation = max(1, int(round(dilation_ratio * diag_len)))
+-        kernel = np.ones((3, 3), dtype=np.uint8)
+ 
+-        padded_mask = cv2.copyMakeBorder(mask, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=0)
+-        eroded_mask_with_padding = cv2.erode(padded_mask, kernel, iterations=dilation)
++        padded_mask = make_border(mask, 1, 1, 1, 1, value=0, border="constant")
++        # `dilation` erosions by a 3x3 square are one by a (2 * dilation + 1) square
++        eroded_mask_with_padding = erode(padded_mask, "rect", 2 * dilation + 1, 2 * dilation + 1)
+         eroded_mask = eroded_mask_with_padding[1:-1, 1:-1]
+         boundary = mask - eroded_mask
+         return boundary
+diff --git a/detectron2/utils/collect_env.py b/detectron2/utils/collect_env.py
+index a4c0b1f..0155b24 100644
+--- a/detectron2/utils/collect_env.py
++++ b/detectron2/utils/collect_env.py
+@@ -205,12 +205,6 @@ def collect_env_info():
+     except (ImportError, AttributeError):
+         pass
+ 
+-    try:
+-        import cv2
+-
+-        data.append(("cv2", cv2.__version__))
+-    except (ImportError, AttributeError):
+-        data.append(("cv2", "Not found"))
+     env_str = tabulate(data) + "\n"
+     env_str += collect_torch_env()
+     return env_str
+diff --git a/detectron2/utils/colormap.py b/detectron2/utils/colormap.py
+index 14ded16..d5d21f4 100644
+--- a/detectron2/utils/colormap.py
++++ b/detectron2/utils/colormap.py
+@@ -143,7 +143,7 @@ def random_colors(N, rgb=False, maximum=255):
+ 
+ 
+ if __name__ == "__main__":
+-    import cv2
++    from PIL import Image
+ 
+     size = 100
+     H, W = 10, 10
+@@ -154,5 +154,4 @@ if __name__ == "__main__":
+             if idx >= len(_COLORS):
+                 break
+             canvas[h * size : (h + 1) * size, w * size : (w + 1) * size] = _COLORS[idx]
+-    cv2.imshow("a", canvas)
+-    cv2.waitKey(0)
++    Image.fromarray((canvas * 255).astype("uint8")).show()
+diff --git a/detectron2/utils/env.py b/detectron2/utils/env.py
+index 2e292d4..8fd4d92 100644
+--- a/detectron2/utils/env.py
++++ b/detectron2/utils/env.py
+@@ -69,16 +69,6 @@ def _configure_libraries():
+         # Disable opencl in opencv since its interaction with cuda often has negative effects
+         # This envvar is supported after OpenCV 3.4.0
+         os.environ["OPENCV_OPENCL_RUNTIME"] = "disabled"
+-        try:
+-            import cv2
+-
+-            if int(cv2.__version__.split(".")[0]) >= 3:
+-                cv2.ocl.setUseOpenCL(False)
+-        except ModuleNotFoundError:
+-            # Other types of ImportError, if happened, should not be ignored.
+-            # Because a failed opencv import could mess up address space
+-            # https://github.com/skvark/opencv-python/issues/381
+-            pass
+ 
+     def get_version(module, digit=2):
+         return tuple(map(int, module.__version__.split(".")[:digit]))
+diff --git a/detectron2/utils/visualizer.py b/detectron2/utils/visualizer.py
+index 612468d..45ab852 100644
+--- a/detectron2/utils/visualizer.py
++++ b/detectron2/utils/visualizer.py
+@@ -4,12 +4,12 @@ import logging
+ import math
+ import numpy as np
+ from enum import Enum, unique
+-import cv2
+ import matplotlib as mpl
+ import matplotlib.colors as mplc
+ import matplotlib.figure as mplfigure
+ import pycocotools.mask as mask_util
+ import torch
++from viame.image_kernels import component_stats, find_borders, label_components
+ from matplotlib.backends.backend_agg import FigureCanvasAgg
+ from PIL import Image
+ 
+@@ -117,17 +117,15 @@ class GenericMask:
+         return self._has_holes
+ 
+     def mask_to_polygons(self, mask):
+-        # cv2.RETR_CCOMP flag retrieves all the contours and arranges them to a 2-level
+-        # hierarchy. External contours (boundary) of the object are placed in hierarchy-1.
+-        # Internal contours (holes) are placed in hierarchy-2.
+-        # cv2.CHAIN_APPROX_NONE flag gets vertices of polygons from contours.
+-        mask = np.ascontiguousarray(mask)  # some versions of cv2 does not support incontiguous arr
+-        res = cv2.findContours(mask.astype("uint8"), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+-        hierarchy = res[-1]
+-        if hierarchy is None:  # empty mask
++        # find_borders traces every border, outer ones and holes, every point of
++        # each, and flags the holes: the borders cv2.findContours gives under
++        # RETR_CCOMP and CHAIN_APPROX_NONE, a border with a parent being a hole.
++        mask = np.ascontiguousarray(mask)
++        borders = find_borders(mask.astype("uint8"))
++        if not borders:  # empty mask
+             return [], False
+-        has_holes = (hierarchy.reshape(-1, 4)[:, 3] >= 0).sum() > 0
+-        res = res[-2]
++        has_holes = any(is_hole for _points, is_hole in borders)
++        res = [points.astype("int32") for points, _is_hole in borders]
+         res = [x.flatten() for x in res]
+         # These coordinates from OpenCV are integers in range [0, W-1 or H-1].
+         # We add 0.5 to turn them into real-value coordinate space. A better solution
+@@ -1261,7 +1259,8 @@ class Visualizer:
+         Find proper places to draw text given a binary mask.
+         """
+         # TODO sometimes drawn on wrong objects. the heuristics here can improve.
+-        _num_cc, cc_labels, stats, centroids = cv2.connectedComponentsWithStats(binary_mask, 8)
++        _num_cc, cc_labels = label_components(np.ascontiguousarray(binary_mask, dtype=np.uint8), 8)
++        stats, centroids = component_stats(cc_labels, _num_cc)
+         if stats[1:, -1].size == 0:
+             return
+         largest_component_id = np.argmax(stats[1:, -1]) + 1
+diff --git a/projects/PointRend/point_rend/color_augmentation.py b/projects/PointRend/point_rend/color_augmentation.py
+index cdcb051..16a1407 100644
+--- a/projects/PointRend/point_rend/color_augmentation.py
++++ b/projects/PointRend/point_rend/color_augmentation.py
+@@ -1,8 +1,8 @@
+ # Copyright (c) Facebook, Inc. and its affiliates.
+ import numpy as np
+ import random
+-import cv2
+ from fvcore.transforms.transform import Transform
++from viame.utilities.imageops import convert_colour
+ 
+ 
+ class ColorAugSSDTransform(Transform):
+@@ -81,18 +81,18 @@ class ColorAugSSDTransform(Transform):
+ 
+     def saturation(self, img):
+         if random.randrange(2):
+-            img = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
++            img = convert_colour(img, "bgr", "hsv")
+             img[:, :, 1] = self.convert(
+                 img[:, :, 1], alpha=random.uniform(self.saturation_low, self.saturation_high)
+             )
+-            return cv2.cvtColor(img, cv2.COLOR_HSV2BGR)
++            return convert_colour(img, "hsv", "bgr")
+         return img
+ 
+     def hue(self, img):
+         if random.randrange(2):
+-            img = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
++            img = convert_colour(img, "bgr", "hsv")
+             img[:, :, 0] = (
+                 img[:, :, 0].astype(int) + random.randint(-self.hue_delta, self.hue_delta)
+             ) % 180
+-            return cv2.cvtColor(img, cv2.COLOR_HSV2BGR)
++            return convert_colour(img, "hsv", "bgr")
+         return img

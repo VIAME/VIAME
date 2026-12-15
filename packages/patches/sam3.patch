@@ -48,3 +48,312 @@ index 3841724..c38067c 100644
          point = np.unravel_index(dist.argmax(), dist.shape)
          # Mark selected point as background so next point avoids it
          padded_mask[point[0], point[1]] = 0
+diff --git a/sam3/agent/agent_core.py b/sam3/agent/agent_core.py
+index 47ff212..3123fc5 100644
+--- a/sam3/agent/agent_core.py
++++ b/sam3/agent/agent_core.py
+@@ -6,8 +6,8 @@ import copy
+ import json
+ import os
+ 
+-import cv2
+ from PIL import Image
++from viame.utilities.imageops import read_image
+ 
+ from .client_llm import send_generate_request
+ from .client_sam3 import call_sam_service
+@@ -496,8 +496,7 @@ def agent_inference(
+ 
+         elif tool_call["name"] == "report_no_mask":
+             print("🔍 Calling report_no_mask tool...")
+-            # pyrefly: ignore [missing-attribute]
+-            height, width = cv2.imread(img_path).shape[:2]
++            height, width = read_image(img_path).shape[:2]
+             final_outputs = {
+                 "original_image_path": img_path,
+                 "orig_img_h": height,
+diff --git a/sam3/agent/helpers/color_map.py b/sam3/agent/helpers/color_map.py
+index ef6b615..1612769 100644
+--- a/sam3/agent/helpers/color_map.py
++++ b/sam3/agent/helpers/color_map.py
+@@ -137,7 +137,7 @@ def random_colors(N, rgb=False, maximum=255):
+ 
+ 
+ if __name__ == "__main__":
+-    import cv2
++    import matplotlib.pyplot as plt
+ 
+     size = 100
+     H, W = 10, 10
+@@ -148,5 +148,5 @@ if __name__ == "__main__":
+             if idx >= len(_COLORS):
+                 break
+             canvas[h * size : (h + 1) * size, w * size : (w + 1) * size] = _COLORS[idx]
+-    cv2.imshow("a", canvas)
+-    cv2.waitKey(0)
++    plt.imshow(canvas)
++    plt.show()
+diff --git a/sam3/agent/helpers/som_utils.py b/sam3/agent/helpers/som_utils.py
+index 81c6f63..cabe1bc 100644
+--- a/sam3/agent/helpers/som_utils.py
++++ b/sam3/agent/helpers/som_utils.py
+@@ -6,11 +6,11 @@ import colorsys
+ from dataclasses import dataclass
+ from typing import List, Tuple
+ 
+-import cv2
+ import matplotlib as mpl
+ import matplotlib.colors as mplc
+ import numpy as np
+ import pycocotools.mask as mask_utils
++from viame.image_kernels import find_borders
+ 
+ 
+ def rgb_to_hex(rgb_color):
+@@ -361,9 +361,7 @@ def draw_mask(
+         mask_img[:, :, -1] = mask_upsampled * alpha
+         ax.imshow(mask_img)
+ 
+-    *_, contours, _ = cv2.findContours(
+-        mask.astype(np.uint8).copy(), cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE
+-    )
++    contours = [points for points, _ in find_borders(mask.astype(np.uint8))]
+     upsampled_contours = [(cont + 0.5) * upsample_factor - 0.5 for cont in contours]
+     facecolor = (0, 0, 0, 0) if show_holes else color
+     if alpha > 0.8:
+@@ -372,7 +370,7 @@ def draw_mask(
+         edge_color = color
+     for cont in upsampled_contours:
+         polygon = mpl.patches.Polygon(
+-            [el[0] for el in cont],
++            cont,
+             edgecolor=edge_color,
+             linewidth=2.0,
+             facecolor=facecolor,
+diff --git a/sam3/agent/viz.py b/sam3/agent/viz.py
+index f5a7867..b539a37 100644
+--- a/sam3/agent/viz.py
++++ b/sam3/agent/viz.py
+@@ -2,10 +2,10 @@
+ 
+ # pyre-unsafe
+ 
+-import cv2
+ import numpy as np
+ import pycocotools.mask as mask_utils
+ from PIL import Image
++from viame.utilities.imageops import read_image
+ 
+ from .helpers.visualizer import Visualizer
+ from .helpers.zoom_in import render_zoom_in
+@@ -47,10 +47,7 @@ def visualize(
+         ]
+         binary_masks = [mask_utils.decode(rle) for rle in rle_masks]
+ 
+-        img_bgr = cv2.imread(img_path)
+-        if img_bgr is None:
+-            raise FileNotFoundError(f"Could not read image: {img_path}")
+-        img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
++        img_rgb = read_image(img_path)
+ 
+         viz = Visualizer(
+             img_rgb,
+@@ -95,10 +92,7 @@ def visualize(
+         rle_i = {"size": (orig_h, orig_w), "counts": input_json["pred_masks"][idx]}
+         bin_i = mask_utils.decode(rle_i)
+ 
+-        img_bgr_i = cv2.imread(img_path)
+-        if img_bgr_i is None:
+-            raise FileNotFoundError(f"Could not read image: {img_path}")
+-        img_rgb_i = cv2.cvtColor(img_bgr_i, cv2.COLOR_BGR2RGB)
++        img_rgb_i = read_image(img_path)
+ 
+         viz_i = Visualizer(
+             img_rgb_i,
+diff --git a/sam3/model/sam3_tracker_utils.py b/sam3/model/sam3_tracker_utils.py
+index 7b6047e..1156360 100644
+--- a/sam3/model/sam3_tracker_utils.py
++++ b/sam3/model/sam3_tracker_utils.py
+@@ -211,7 +211,7 @@ def sample_one_point_from_error_center_slow(gt_masks, pred_masks, padding=True):
+     - points: [B, 1, 2], dtype=torch.float, contains (x, y) coordinates of each sampled point
+     - labels: [B, 1], dtype=torch.int32, where 1 means positive clicks and 0 means negative clicks
+     """
+-    import cv2  # delay OpenCV import to avoid unnecessary dependency
++    from viame.utilities.imageops import euclidean_distance
+ 
+     if pred_masks is None:
+         pred_masks = torch.zeros_like(gt_masks)
+@@ -239,8 +239,8 @@ def sample_one_point_from_error_center_slow(gt_masks, pred_masks, padding=True):
+             fn_mask = np.pad(fn_mask, ((1, 1), (1, 1)), "constant")
+             fp_mask = np.pad(fp_mask, ((1, 1), (1, 1)), "constant")
+         # compute the distance of each point in FN/FP region to its boundary
+-        fn_mask_dt = cv2.distanceTransform(fn_mask.astype(np.uint8), cv2.DIST_L2, 0)
+-        fp_mask_dt = cv2.distanceTransform(fp_mask.astype(np.uint8), cv2.DIST_L2, 0)
++        fn_mask_dt = euclidean_distance(fn_mask)
++        fp_mask_dt = euclidean_distance(fp_mask)
+         if padding:
+             fn_mask_dt = fn_mask_dt[1:-1, 1:-1]
+             fp_mask_dt = fp_mask_dt[1:-1, 1:-1]
+diff --git a/sam3/visualization_utils.py b/sam3/visualization_utils.py
+index 0cb977a..3d28603 100644
+--- a/sam3/visualization_utils.py
++++ b/sam3/visualization_utils.py
+@@ -6,7 +6,6 @@ import os
+ import subprocess
+ from pathlib import Path
+ 
+-import cv2
+ import matplotlib.patches as patches
+ import matplotlib.pyplot as plt
+ import numpy as np
+@@ -18,6 +17,9 @@ from PIL import Image
+ from skimage.color import lab2rgb, rgb2lab
+ from sklearn.cluster import KMeans
+ from torchvision.ops import masks_to_boxes
++from viame import image_kernels
++from viame.utilities.imageops import read_image
++from viame.video_io.frames import FrameWriter
+ from tqdm import tqdm
+ 
+ 
+@@ -410,10 +412,8 @@ def render_masklet_frame(img, outputs, frame_idx=None, alpha=0.5):
+         color255 = (color * 255).astype(np.uint8)
+         mask = outputs["out_binary_masks"][i]
+         if mask.shape != img.shape[:2]:
+-            mask = cv2.resize(
+-                mask.astype(np.float32),
+-                (img.shape[1], img.shape[0]),
+-                interpolation=cv2.INTER_NEAREST,
++            mask = image_kernels.resize(
++                mask.astype(np.float32), img.shape[1], img.shape[0], "nearest"
+             )
+         mask_bool = mask > 0.5
+         for c in range(3):
+@@ -433,33 +433,23 @@ def render_masklet_frame(img, outputs, frame_idx=None, alpha=0.5):
+         y1 = int(y * height)
+         x2 = int((x + w) * width)
+         y2 = int((y + h) * height)
+-        cv2.rectangle(overlay, (x1, y1), (x2, y2), color255, 2)
++        image_kernels.draw_rect(overlay, x1, y1, x2 + 1, y2 + 1, color255, 2)
+         if prob is not None:
+             label = f"id={obj_id}, p={prob:.2f}"
+         else:
+             label = f"id={obj_id}"
+-        cv2.putText(
+-            overlay,
+-            label,
+-            (x1, max(y1 - 10, 0)),
+-            cv2.FONT_HERSHEY_SIMPLEX,
+-            0.5,
+-            color255,
+-            1,
+-            cv2.LINE_AA,
++        # draw_text places the top left corner; putText placed the baseline.
++        _, label_height = image_kernels.text_size(label, 1)
++        image_kernels.draw_text(
++            overlay, label, x1, max(y1 - 10, 0) - label_height, color255, 1
+         )
+ 
+     # Overlay frame index at the top-left corner
+     if frame_idx is not None:
+-        cv2.putText(
+-            overlay,
+-            f"Frame {frame_idx}",
+-            (10, 30),
+-            cv2.FONT_HERSHEY_SIMPLEX,
+-            1.0,
+-            (255, 255, 255),
+-            2,
+-            cv2.LINE_AA,
++        frame_label = f"Frame {frame_idx}"
++        _, label_height = image_kernels.text_size(frame_label, 2)
++        image_kernels.draw_text(
++            overlay, frame_label, 10, 30 - label_height, (255, 255, 255), 2
+         )
+ 
+     return overlay
+@@ -474,9 +464,10 @@ def save_masklet_video(video_frames, outputs, out_path, alpha=0.5, fps=10):
+     height, width = first_img.shape[:2]
+     if first_img.dtype == np.float32 or first_img.max() <= 1.0:
+         first_img = (first_img * 255).astype(np.uint8)
+-    # Use 'mp4v' for best compatibility with VSCode playback (.mp4 files)
+-    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+-    writer = cv2.VideoWriter("temp.mp4", fourcc, fps, (width, height))
++    # Use 'mp4v' for best compatibility with VSCode playback (.mp4 files).
++    # Even dimensions for yuv420p, which OpenCV's writer rounded down to too.
++    width, height = width - width % 2, height - height % 2
++    writer = FrameWriter("temp.mp4", width, height, fps, codec="mpeg4")
+ 
+     outputs_list = [
+         (video_frames[frame_idx], frame_idx, outputs[frame_idx])
+@@ -488,9 +479,9 @@ def save_masklet_video(video_frames, outputs, out_path, alpha=0.5, fps=10):
+         overlay = render_masklet_frame(
+             img, frame_outputs, frame_idx=frame_idx, alpha=alpha
+         )
+-        writer.write(cv2.cvtColor(overlay, cv2.COLOR_RGB2BGR))
++        writer.write(overlay[:height, :width])
+ 
+-    writer.release()
++    writer.close()
+ 
+     # Re-encode the video for VSCode compatibility using ffmpeg
+     subprocess.run(["ffmpeg", "-y", "-i", "temp.mp4", out_path])
+@@ -627,30 +618,24 @@ def draw_masks_to_frame(
+     masked_frame = frame
+     for mask, color in zip(masks, colors):
+         curr_masked_frame = np.where(mask[..., None], color, masked_frame)
+-        masked_frame = cv2.addWeighted(masked_frame, 0.75, curr_masked_frame, 0.25, 0)
+-
+-        if int(cv2.__version__[0]) > 3:
+-            contours, _ = cv2.findContours(
+-                np.array(mask, dtype=np.uint8).copy(),
+-                cv2.RETR_TREE,
+-                cv2.CHAIN_APPROX_NONE,
+-            )
+-        else:
+-            _, contours, _ = cv2.findContours(
+-                np.array(mask, dtype=np.uint8).copy(),
+-                cv2.RETR_TREE,
+-                cv2.CHAIN_APPROX_NONE,
+-            )
++        masked_frame = image_kernels.add_weighted(
++            masked_frame, 0.75, curr_masked_frame, 0.25, 0
++        )
+ 
+-        cv2.drawContours(
+-            masked_frame, contours, -1, (255, 255, 255), 7
+-        )  # White outer contour
+-        cv2.drawContours(
+-            masked_frame, contours, -1, (0, 0, 0), 5
+-        )  # Black middle contour
+-        cv2.drawContours(
+-            masked_frame, contours, -1, color.tolist(), 3
+-        )  # Original color inner contour
++        contours = [
++            points
++            for points, _ in image_kernels.find_borders(np.array(mask, dtype=np.uint8))
++        ]
++
++        for outline, thickness in (
++            ((255, 255, 255), 7),  # White outer contour
++            ((0, 0, 0), 5),  # Black middle contour
++            (color.tolist(), 3),  # Original color inner contour
++        ):
++            for points in contours:
++                image_kernels.draw_polyline(
++                    masked_frame, points, outline, True, thickness
++                )
+     return masked_frame
+ 
+ 
+@@ -711,9 +696,7 @@ def get_all_annotations_for_frame(
+     file_path = os.path.join(
+         get_media_dir(media_dir=media_dir, dataset=dataset), file_name
+     )
+-    frame = cv2.imread(file_path)
+-    # pyrefly: ignore [no-matching-overload]
+-    frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
++    frame = read_image(file_path)
+ 
+     # Get the masks and noun phrases annotated in this video in this frame
+     annot_df_current_video = annot_df[annot_df.video_id == video_id]

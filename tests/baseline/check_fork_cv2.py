@@ -45,6 +45,41 @@ BANNED = "cv2"
 SKIP_DIRECTORIES = ("__pycache__", "tests", "test", "checks", "demo", "demos",
                     "docs", ".mim", ".git", "build", "dist")
 
+#: The directories of each fork that its packaging installs, relative to
+#: the fork's root. A fork's `tools/`, `scripts/`, `projects/` and notebooks
+#: are not in its wheel, so an import there is not one a build installs. Each
+#: entry restates the fork's own package discovery -- change it when that does.
+#: A fork not listed is checked whole. A listed directory that is missing
+#: fails the check, so a bump that moves a package cannot hide it.
+INSTALLED_ROOTS = {
+    # setup.py (overlay): find_packages(".") finds only darknet2onnx
+    "darknet-to-pytorch-onnx": ["darknet2onnx"],
+    # setup.py installs engine/ as the deimv2 package, configs/ as data
+    "deimv2": ["engine", "configs"],
+    # setup.py (overlay): find_packages() plus three PROJECTS package_dirs
+    "detectron2": ["detectron2",
+                   "projects/PointRend/point_rend",
+                   "projects/DeepLab/deeplab",
+                   "projects/Panoptic-DeepLab/panoptic_deeplab"],
+    # Not in cmake/viame_python_forks.cmake: nothing builds or installs it.
+    # export_fast_foundation_stereo_web.py reads it by hand to make the ONNX
+    # model the measurement code runs.
+    "fast-foundation-stereo": [],
+    # setup.py: find_packages(include=core*, depth_anything*)
+    "foundation-stereo": ["core", "depth_anything"],
+    # pyproject: packages.find where = ["src"]
+    "litdet": ["src"],
+    # pyproject: packages.find include = ["yolo*"]
+    "mit-yolo": ["yolo"],
+    # pyproject: packages.find where = ["src"], include = ["rfdetr*"]
+    "rf-detr": ["src/rfdetr"],
+    # pyproject (overlay): include = ["sam3*"], scripts* and examples* excluded
+    "sam3": ["sam3"],
+    # pyproject (overlay): include = ["sleap_nn", "sleap_nn.*"]
+    "sleap-nn": ["sleap_nn"],
+}
+
+
 @contextmanager
 def patched_tree(root, patches, fork):
     """Yield the installed source view, without modifying the working tree.
@@ -171,7 +206,16 @@ def main(argv=None):
 
         try:
             with patched_tree(root, patches, fork) as installed:
-                for path in runtime_files(installed):
+                roots = [installed]
+                if fork in INSTALLED_ROOTS:
+                    roots = [os.path.join(installed, d)
+                             for d in INSTALLED_ROOTS[fork]]
+                    for missing in (r for r in roots if not os.path.isdir(r)):
+                        raise RuntimeError(
+                            "{} is in INSTALLED_ROOTS but not in the fork; "
+                            "update the table to its packaging".format(
+                                os.path.relpath(missing, installed)))
+                for path in (p for r in roots for p in runtime_files(r)):
                     checked += 1
                     relative = os.path.relpath(path, installed)
                     for line, what in imports_cv2(path):

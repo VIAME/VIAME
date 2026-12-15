@@ -87,3 +87,272 @@ index 93c3aef8..70379cb5 100644
                  if wandb.run is None:
                      wandb.init(
                          dir=(
+diff --git a/sleap_nn/evaluation.py b/sleap_nn/evaluation.py
+index d5963b2..cd6a17d 100644
+--- a/sleap_nn/evaluation.py
++++ b/sleap_nn/evaluation.py
+@@ -380,15 +380,16 @@ def _mask_to_boundary(mask: np.ndarray, dilation_ratio: float = 0.02) -> np.ndar
+     border pad makes pixels on the image edge count as boundary, matching the
+     reference Boundary-IoU implementation (arXiv:2103.16562).
+     """
+-    import cv2
++    from viame import image_kernels
+ 
+     mask = np.ascontiguousarray(mask, dtype=np.uint8)
+     h, w = mask.shape
+     d = int(round(dilation_ratio * float(np.sqrt(h * h + w * w))))
+     if d < 1:
+         d = 1
+-    padded = cv2.copyMakeBorder(mask, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=0)
+-    eroded = cv2.erode(padded, np.ones((3, 3), np.uint8), iterations=d)
++    padded = image_kernels.make_border(mask, 1, 1, 1, 1, 0, "constant")
++    # d erosions by a 3x3 square are one erosion by a (2d+1) square.
++    eroded = image_kernels.erode(padded, "rect", 2 * d + 1, 2 * d + 1)
+     eroded = eroded[1 : h + 1, 1 : w + 1]
+     return (mask - eroded).astype(bool)
+ 
+diff --git a/sleap_nn/inference/sam/backends.py b/sleap_nn/inference/sam/backends.py
+index 797767e..712d5ad 100644
+--- a/sleap_nn/inference/sam/backends.py
++++ b/sleap_nn/inference/sam/backends.py
+@@ -58,14 +58,16 @@ def _to_3ch_clahe(
+     Returns:
+         ``(H, W, 3)`` uint8 RGB array.
+     """
+-    import cv2
++    from viame import image_kernels
+ 
+     src = img_gray
+     if src.ndim == 3:
+         src = src[..., 0]
+     src = np.ascontiguousarray(src).astype(np.uint8)
+     if clahe:
+-        src = cv2.createCLAHE(clahe_clip_limit, clahe_tile_grid).apply(src)
++        src = image_kernels.clahe(
++            src, float(clahe_clip_limit), clahe_tile_grid[0], clahe_tile_grid[1]
++        )
+     return np.stack([src] * 3, axis=-1).astype(np.uint8)
+ 
+ 
+@@ -151,15 +153,15 @@ def _cleanup_speckle(
+     Returns:
+         Cleaned ``(H, W)`` boolean mask.
+     """
+-    import cv2
+     from scipy import ndimage
++    from viame import image_kernels
+ 
+     mask = np.asarray(mask, dtype=bool)
+     if not mask.any():
+         return mask
+-    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * radius + 1, 2 * radius + 1))
+-    mm = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_OPEN, k)
+-    mm = cv2.morphologyEx(mm, cv2.MORPH_CLOSE, k)
++    ksize = 2 * radius + 1
++    mm = image_kernels.morphology(mask.astype(np.uint8), "open", "ellipse", ksize, ksize)
++    mm = image_kernels.morphology(mm, "close", "ellipse", ksize, ksize)
+     labels_arr, n = ndimage.label(mm)
+     if n == 0:
+         # Opening erased everything (a very thin mask) -> keep the raw mask.
+diff --git a/sleap_nn/inference/sam/overlay.py b/sleap_nn/inference/sam/overlay.py
+index 18dab6c..25354f2 100644
+--- a/sleap_nn/inference/sam/overlay.py
++++ b/sleap_nn/inference/sam/overlay.py
+@@ -7,8 +7,8 @@ predictions before importing the ``.slp``. Harvested from #642 ``_save_overlay``
+ and repurposed for ``PredictedSegmentationMask`` (which carries scale/offset, so
+ masks are decoded to the image grid first).
+ 
+-``cv2`` is imported lazily inside the function so importing this module never
+-pulls OpenCV.
++``viame.image_kernels`` is imported lazily inside the function so importing
++this module never pulls the native kernels.
+ """
+ 
+ from __future__ import annotations
+@@ -62,7 +62,8 @@ def save_mask_overlay(
+         The written ``Path`` on success, or ``None`` if there were no frames /
+         masks to render.
+     """
+-    import cv2
++    from viame import image_kernels
++    from viame.utilities.imageops import write_image
+ 
+     from sleap_nn.inference.segmentation_convert import decode_mask_to_image_res
+ 
+@@ -97,30 +98,31 @@ def save_mask_overlay(
+ 
+         c = np.array(_COLORS[i % len(_COLORS)], dtype=np.float32)
+         rgb[mm] = 0.5 * rgb[mm] + 0.5 * c
+-        cnts, _ = cv2.findContours(
+-            mm.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+-        )
++        cnts = image_kernels.find_contours(mm.astype(np.uint8))
++        # The kernels draw on integer planes and ``rgb`` is float: draw the
++        # outline (and label) on a stencil, then paint the stencil's pixels.
++        stencil = np.zeros((H, W), np.uint8)
++        # OpenCV's thickness t covers t + 1 pixels; these are its 4 and 2.
++        thickness = 5 if low_score else 3
++        for cnt in cnts:
++            image_kernels.draw_polyline(
++                stencil, cnt.astype(np.float64), 255, True, thickness
++            )
+         if low_score:
+             # Flag for review: thicker warning-colored outline + score label so a
+             # reviewer can spot masks below the per-model nominal floor.
+-            cv2.drawContours(rgb, cnts, -1, _WARNING_COLOR, 4)
+             ys, xs = np.nonzero(mm)
+             if xs.size:
+                 cy, cx = int(ys.mean()), int(xs.mean())
+-                cv2.putText(
+-                    rgb,
+-                    f"!{score:.2f}",
+-                    (cx, cy),
+-                    cv2.FONT_HERSHEY_SIMPLEX,
+-                    0.5,
+-                    _WARNING_COLOR,
+-                    1,
+-                    cv2.LINE_AA,
+-                )
++                text = f"!{score:.2f}"
++                # Anchored at its baseline, as it was; draw_text takes the top.
++                _, text_h = image_kernels.text_size(text)
++                image_kernels.draw_text(stencil, text, cx, cy - text_h, 255)
++            rgb[stencil > 0] = _WARNING_COLOR
+         else:
+-            cv2.drawContours(rgb, cnts, -1, tuple(int(x) for x in c), 2)
++            rgb[stencil > 0] = c.astype(int)
+ 
+     out_path = Path(path).expanduser()
+     out_path.parent.mkdir(parents=True, exist_ok=True)
+-    cv2.imwrite(out_path.as_posix(), rgb[..., ::-1].astype(np.uint8))  # RGB->BGR
++    write_image(out_path, rgb.astype(np.uint8))  # RGB, as write_image takes it
+     return out_path
+diff --git a/sleap_nn/inference/segmentation.py b/sleap_nn/inference/segmentation.py
+index 09491d5..993efbf 100644
+--- a/sleap_nn/inference/segmentation.py
++++ b/sleap_nn/inference/segmentation.py
+@@ -255,13 +255,12 @@ def _clean_instance_mask(mask: np.ndarray, radius: int = 0) -> np.ndarray:
+     from scipy.ndimage import label as cc_label
+ 
+     if radius and radius > 0:
+-        import cv2
++        from viame import image_kernels
+ 
+         ksize = 2 * int(radius) + 1
+-        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (ksize, ksize))
+         u8 = mask.astype(np.uint8)
+-        u8 = cv2.morphologyEx(u8, cv2.MORPH_OPEN, k)
+-        u8 = cv2.morphologyEx(u8, cv2.MORPH_CLOSE, k)
++        u8 = image_kernels.morphology(u8, "open", "ellipse", ksize, ksize)
++        u8 = image_kernels.morphology(u8, "close", "ellipse", ksize, ksize)
+         mask = u8.astype(bool)
+ 
+     labels, n = cc_label(mask)
+diff --git a/sleap_nn/tracking/tracker.py b/sleap_nn/tracking/tracker.py
+index 44ed184..43a83a0 100644
+--- a/sleap_nn/tracking/tracker.py
++++ b/sleap_nn/tracking/tracker.py
+@@ -4,7 +4,6 @@ from typing import Any, Dict, List, Union, Deque, DefaultDict, Optional
+ from collections import defaultdict
+ import warnings
+ import attrs
+-import cv2
+ import numpy as np
+ from time import time
+ from datetime import datetime
+@@ -20,6 +19,8 @@ from rich.progress import (
+ )
+ 
+ import sleap_io as sio
++from viame import image_kernels
++from viame.utilities import imageops
+ from sleap_nn.evaluation import compute_oks
+ from sleap_nn.tracking.candidates.fixed_window import FixedWindowCandidates
+ from sleap_nn.tracking.candidates.local_queues import LocalQueueCandidates
+@@ -628,6 +629,13 @@ class Tracker:
+         return current_tracked_instances
+ 
+ 
++def _single_plane(img: np.ndarray) -> np.ndarray:
++    """An (H, W, C) uint8 image as the (H, W) plane Lucas-Kanade tracks."""
++    if img.shape[-1] == 1:
++        return np.ascontiguousarray(img[..., 0])
++    return image_kernels.to_gray(np.ascontiguousarray(img[..., :3]))
++
++
+ @attrs.define
+ class FlowShiftTracker(Tracker):
+     """Module for tracking using optical flow shift matching.
+@@ -682,21 +690,23 @@ class FlowShiftTracker(Tracker):
+     ):
+         """Compute instances on new frame using optical flow displacements."""
+         ref_img, new_img = self._preprocess_imgs(ref_img, new_img)
+-        shifted_pts, status, errs = cv2.calcOpticalFlowPyrLK(
++        shifted_pts, status = image_kernels.lucas_kanade(
+             ref_img,
+             new_img,
+             (np.concatenate(ref_pts, axis=0)).astype("float32") * self.img_scale,
+-            None,
+-            winSize=(self.of_window_size, self.of_window_size),
+-            maxLevel=self.of_max_levels,
+-            criteria=(cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 30, 0.01),
++            self.of_window_size,
++            self.of_window_size,
++            self.of_max_levels,
++            30,
++            0.01,
+         )
+         shifted_pts /= self.img_scale
+-        return shifted_pts, status, errs
++        # The tracking error is not reported, and nothing here reads it.
++        return shifted_pts, status, None
+ 
+     def _preprocess_imgs(self, ref_img: np.ndarray, new_img: np.ndarray):
+         """Pre-process images for optical flow."""
+-        # Convert to uint8 for cv2.calcOpticalFlowPyrLK
++        # Convert to uint8 for Lucas-Kanade
+         if np.issubdtype(ref_img.dtype, np.floating):
+             ref_img = ref_img.astype("uint8")
+         if np.issubdtype(new_img.dtype, np.floating):
+@@ -709,13 +719,21 @@ class FlowShiftTracker(Tracker):
+ 
+         # Convert RGB to grayscale.
+         if ref_img.ndim > 2 and ref_img.shape[0] == 3:
+-            ref_img = cv2.cvtColor(ref_img, cv2.COLOR_BGR2GRAY)
+-            new_img = cv2.cvtColor(new_img, cv2.COLOR_BGR2GRAY)
++            ref_img = imageops.convert_colour(ref_img, "bgr", "gray")
++            new_img = imageops.convert_colour(new_img, "bgr", "gray")
++
++        # Lucas-Kanade takes a single plane: drop a singleton channel, and
++        # reduce colour (RGB, as sleap-io decodes it) to grey.
++        if ref_img.ndim == 3:
++            ref_img = _single_plane(ref_img)
++            new_img = _single_plane(new_img)
+ 
+         # Input image scaling.
+         if self.img_scale != 1:
+-            ref_img = cv2.resize(ref_img, None, None, self.img_scale, self.img_scale)
+-            new_img = cv2.resize(new_img, None, None, self.img_scale, self.img_scale)
++            h, w = ref_img.shape[:2]
++            size = (round(w * self.img_scale), round(h * self.img_scale))
++            ref_img = imageops.resize(ref_img, *size, imageops.INTER_LINEAR)
++            new_img = imageops.resize(new_img, *size, imageops.INTER_LINEAR)
+ 
+         return ref_img, new_img
+ 
+@@ -746,7 +764,6 @@ class FlowShiftTracker(Tracker):
+                 sections = np.cumsum([len(x) for x in ref_pts])[:-1]
+                 shifted_pts = np.split(shifted_pts, sections, axis=0)
+                 status = np.split(status, sections, axis=0)
+-                errs = np.split(errs, sections, axis=0)
+ 
+                 # Create shifted instances.
+                 for idx, (ref_candidate, pts, found) in enumerate(
+@@ -785,7 +802,6 @@ class FlowShiftTracker(Tracker):
+                 sections = np.cumsum([len(x) for x in ref_pts])[:-1]
+                 shifted_pts = np.split(shifted_pts, sections, axis=0)
+                 status = np.split(status, sections, axis=0)
+-                errs = np.split(errs, sections, axis=0)
+ 
+                 # Create shifted instances.
+                 for idx, (pts, found) in enumerate(zip(shifted_pts, status)):
