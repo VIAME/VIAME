@@ -242,6 +242,23 @@ Train ByteTrack, or a registration tracker when the data needs one.
 `train_st_tracker_viame_csv.sh` / `.bat`  
 Legacy SiamMask training script (calls trainer directly).
 
+## Improving Tracking Results
+
+**1. Improve the detector first.** A multi-target tracker can only link the detections it is given, so missed and false detections are the usual cause of broken or spurious tracks. See [improving model scores](https://viame.github.io/VIAME/sections/object_detection.html#improving-model-scores) in the object detection documentation; as there, the most frequent fix is training data from a larger variety of sequences.
+
+**2. More varied track annotations.** Tracker parameters are fit to how objects move between frames. Annotate tracks in sequences with different object speeds, densities, camera motion and frame rates, not many tracks from one sequence.
+
+**3. Species classification from tracks.** The tracking pipelines average the category scores of the detections along each track (the `track_classifier` process, `average_tot` refiner), so a track is labelled from all of its frames and not from its worst one. This often improves species classification more than any change to the detector. It works with every approach in the detection documentation, including a one-class detector followed by a classifier and a fusion model.
+
+Other things worth checking:
+
+- **Complete, consistent tracks.** Annotate each object on every frame it is visible, with one track id from start to end. Tracks cut in two, or boxes missing on some frames, teach the tracker that objects vanish.
+- **Frame rate.** Train and run at the same frame rate. Objects move further between frames when frames are skipped, and the learned motion limits no longer fit.
+- **Detection threshold.** Trackers use low-score detections to keep a track through hard frames, so do not threshold the detector output before tracking. Threshold on the track score afterwards.
+- **Moving cameras.** If the default training reports a registration regime, or tracks break whenever the camera moves, use a tracker with camera motion compensation (BoT-SORT).
+- **Crowded scenes.** Where objects cross and occlude each other often, an appearance model (DeepSORT, BoT-SORT with Re-ID) reduces identity switches.
+- **Scoring.** Detection scores do not show identity switches or fragmented tracks. Use the track metrics in [scoring and evaluation](https://viame.github.io/VIAME/sections/scoring_and_evaluation.html) on held-out sequences.
+
 ## DIVE Documentation
 
 - [DIVE pipelines and training](https://viame.github.io/VIAME/sections/dive/Pipeline-Documentation.html) covers launching training from the interface

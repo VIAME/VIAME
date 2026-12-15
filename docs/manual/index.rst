@@ -169,6 +169,7 @@ Contents
    sections/detection_file_formats
    sections/detection_file_conversions
    sections/object_detection
+   sections/detector_ensembles
    sections/object_detector_training
    Config File Guide <https://github.com/VIAME/VIAME/wiki/Config-Layout-and-Frameworks>
    sections/stereo_measurement
