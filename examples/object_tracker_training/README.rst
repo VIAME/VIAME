@@ -353,11 +353,6 @@ Other things worth checking:
 - **Detection threshold.** Trackers use low-score detections to keep a track
   through hard frames, so do not threshold the detector output before tracking.
   Threshold on the track score afterwards.
-- **Moving cameras.** If the default training reports a registration regime, or
-  tracks break whenever the camera moves, use a tracker with camera motion
-  compensation (BoT-SORT).
-- **Crowded scenes.** Where objects cross and occlude each other often, an
-  appearance model (DeepSORT, BoT-SORT with Re-ID) reduces identity switches.
 - **Scoring.** Detection scores do not show identity switches or fragmented tracks.
   Use the track metrics in `scoring and evaluation <https://viame.github.io/VIAME/sections/scoring_and_evaluation.html>`__ on held-out
   sequences.

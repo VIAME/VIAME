@@ -111,6 +111,7 @@ nav:
   - sections/stereo_measurement.md
   - sections/monocular_measurement.md
   - sections/object_tracking.md
+  - sections/object_tracker_training.md
   - sections/image_enhancement.md
   - sections/interactive_annotation.md
   - sections/search_and_rapid_model_generation.md

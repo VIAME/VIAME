@@ -175,6 +175,7 @@ Contents
    sections/stereo_measurement
    sections/monocular_measurement
    sections/object_tracking
+   sections/object_tracker_training
    sections/image_enhancement
    sections/interactive_annotation
    sections/search_and_rapid_model_generation

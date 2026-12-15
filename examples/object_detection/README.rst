@@ -488,7 +488,7 @@ settings for merging the detectors are learned from annotated data with the
 **5. Tracking, for video.** A tracker links the detections of one object across
 frames, and the category scores can then be averaged along each track. One blurred
 or badly posed frame then no longer decides the species. The default tracking
-pipelines already do this. See the `object tracker training examples <https://github.com/VIAME/VIAME/blob/main/examples/object_tracker_training>`__.
+pipelines already do this. See the `object tracker training <https://viame.github.io/VIAME/sections/object_tracker_training.html#improving-tracking-results>`__.
 
 Other things worth checking:
 

@@ -325,7 +325,7 @@ When a trained detector does not score well enough, these are the things to try,
 
 **4. A fusion model.** The approaches above can be combined: a per-category detector, a one-class detector and a reclassifier, with their outputs merged into one set of detections. The `gfit` add-on pipelines are built this way. The settings for merging the detectors are learned from annotated data with the `viame ensemble` tool: see [detector ensembles and fusion](https://viame.github.io/VIAME/sections/detector_ensembles.html).
 
-**5. Tracking, for video.** A tracker links the detections of one object across frames, and the category scores can then be averaged along each track. One blurred or badly posed frame then no longer decides the species. The default tracking pipelines already do this. See the [object tracker training examples](https://github.com/VIAME/VIAME/blob/main/examples/object_tracker_training).
+**5. Tracking, for video.** A tracker links the detections of one object across frames, and the category scores can then be averaged along each track. One blurred or badly posed frame then no longer decides the species. The default tracking pipelines already do this. See the [object tracker training](https://viame.github.io/VIAME/sections/object_tracker_training.html#improving-tracking-results).
 
 Other things worth checking:
 
