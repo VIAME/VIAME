@@ -463,6 +463,18 @@ if( VIAME_ENABLE_PYTORCH AND
   endif()
 endif()
 
+# ALIKED keypoints and the LightGlue matcher, an optional source of matches for
+# survey registration (plugins/opencv/registration_learned.py). LightGlue is
+# Apache-2.0, its ALIKED code BSD-3-Clause and kornia Apache-2.0. LightGlue has
+# no PyPI release, so it is pinned to a commit. Installed with --no-deps: its
+# own requirements name opencv-python, which would replace the OpenCV this
+# build provides. The two sets of weights are fetched by torch.hub on first use.
+if( VIAME_ENABLE_PYTORCH AND VIAME_ENABLE_PYTORCH-LIGHTGLUE )
+  list( APPEND VIAME_PYTHON_ADV_DEPS lightglue )
+  list( APPEND VIAME_PYTHON_ADV_DEP_CMDS
+    "git+https://github.com/cvg/LightGlue.git@5a650c444718caffc2669dc0094cde908f42dd73 kornia==0.8.2 kornia_rs==0.2.0 --no-deps" )
+endif()
+
 
 # ------------------------------------- INSTALL ROUTINES -----------------------------------------
 
