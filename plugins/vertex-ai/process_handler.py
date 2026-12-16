@@ -7,6 +7,7 @@
 import os
 import json
 import logging
+import shlex
 import subprocess
 import threading
 import glob
@@ -150,7 +151,7 @@ class ProcessHandler:
     frame_rate = parameters.get( "frame_rate", self.frame_rate )
     calibration_file = parameters.get( "calibration_file", self.calibration_file )
     output_type = self._resolve_output_type( parameters, self.output_type )
-    output_ext = WRITER_TYPE_EXTENSIONS.get( output_type, ".csv" )
+    output_ext = WRITER_TYPE_EXTENSIONS[ output_type ]
 
     output_dir = os.path.join( self.work_dir, "output" )
     if os.path.exists( output_dir ):
@@ -274,8 +275,8 @@ class ProcessHandler:
 
     # Run via bash so we can source the VIAME environment first
     shell_cmd = "source {} && {}".format(
-      self.setup_script,
-      " ".join( _quote( t ) for t in cmd )
+      shlex.quote( self.setup_script ),
+      " ".join( shlex.quote( str( t ) ) for t in cmd )
     )
 
     logger.info( "Running: %s", shell_cmd )
@@ -333,8 +334,15 @@ class ProcessHandler:
 
   @staticmethod
   def _resolve_output_type( parameters, default ):
-    output_type = parameters.get( "output_format" ) or default
-    return WRITER_TYPE_ALIASES.get( output_type, output_type )
+    output_type = str( parameters.get( "output_format" ) or default )
+    output_type = output_type.strip().lower()
+    output_type = WRITER_TYPE_ALIASES.get( output_type, output_type )
+    if output_type not in WRITER_TYPE_EXTENSIONS:
+      raise ValueError(
+        "Unsupported output_format '{}', expected one of: {}".format(
+          output_type, ", ".join(
+            sorted( set( WRITER_TYPE_EXTENSIONS ) | set( WRITER_TYPE_ALIASES ) ) ) ) )
+    return output_type
 
   @staticmethod
   def _writer_settings( output_dir, basename, output_type, output_ext,
@@ -405,10 +413,3 @@ class ProcessHandler:
         blob.download_to_filename( dest )
 
     return local_path
-
-
-def _quote( s ):
-  """Shell-quote a string if it contains spaces or special characters."""
-  if any( c in s for c in " \t'\"\\$" ):
-    return "'" + s.replace( "'", "'\\''" ) + "'"
-  return s
