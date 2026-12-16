@@ -942,6 +942,9 @@ def main():
                              'sift+aliked_lightglue'],
                     help='Correspondences for --global-refine; the learned '
                          'matcher needs the lightglue package')
+    ap.add_argument('--refine-distortion', action='store_true',
+                    help='With --global-refine, also solve one radial lens '
+                         'distortion term per camera')
     ap.add_argument('--gps-start', action='store_true',
                     help='With --global-refine, start it from the GPS '
                          'footprints and skip the registration chains (needs '
@@ -952,7 +955,8 @@ def main():
     ap.add_argument('--cross-cam-trials', type=int, default=15)
     ap.add_argument('--xcam-cluster-tol', type=float, default=300.0)
     args = ap.parse_args()
-    args.refine_options = {'matcher': args.refine_matcher}
+    args.refine_options = {'matcher': args.refine_matcher,
+                           'solve_distortion': args.refine_distortion}
 
     sites = list(args.sites)
     if args.all:

@@ -17,6 +17,7 @@ if( VIAME_ENABLE_PYTHON )
     __init__
     reconstruction
     prior_coverage_sfm
+    sfm_surface
     colmap_registration )
 
   foreach( modname IN ITEMS ${colmap_modules} )

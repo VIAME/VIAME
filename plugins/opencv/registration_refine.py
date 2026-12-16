@@ -102,6 +102,13 @@ class RefineOptions:
         # once the kernel is this narrow: while repeat passes are still far
         # apart, their residuals would otherwise be absorbed into it.
         self.tilt_from_px = 250.0
+        # One radial lens distortion term per camera, x -> x (1 + k |x|^2) on
+        # normalised pixels, solved with the tilt.  Off by default.  A
+        # homography cannot carry it, so the placements written out do not
+        # include it: it only keeps the distortion from leaking into the
+        # placements, and is reported (pixels at the image corner).
+        self.solve_distortion = False
+        self.sigma_distortion = 0.05
         # Graduated robust kernel width (px); 0 = plain least squares. It
         # starts far wider than any plausible initial error - repeat passes
         # can start thousands of pixels apart - and narrows only as the
@@ -585,8 +592,13 @@ def _rect(X, g):
     projective map, x_ground ~ A x / (1 + g.x): g is the direction and size
     of the tilt (|g| = tan(tilt) / focal length). Dividing by (1 + g.x) once
     per camera leaves a plain affine per image.
+
+    A third element of g, when present, is a radial lens distortion term
+    applied first: x -> x (1 + k |x|^2).
     """
-    return X / (1.0 + X @ g)[:, None]
+    if len(g) > 2 and g[2] != 0.0:
+        X = X * (1.0 + g[2] * (X * X).sum(1))[:, None]
+    return X / (1.0 + X @ g[:2])[:, None]
 
 
 def _edge_residuals_px(sol, e, frames):
@@ -626,14 +638,18 @@ def _solve(frames, B0, edges, opts, px_per_unit, init=None):
     keys = sorted(B0)
     col = {k: 6 * c for c, k in enumerate(keys)}
     cams = sorted({frames[k]['cam'] for k in keys}, key=str)
-    gcol = {c: 6 * len(keys) + 2 * n for n, c in enumerate(cams)}
-    ncol = 6 * len(keys) + 2 * len(cams)
+    solve_dist = bool(getattr(opts, 'solve_distortion', False))
+    ng = 3 if solve_dist else 2              # per-camera unknowns
+    gcol = {c: 6 * len(keys) + ng * n for n, c in enumerate(cams)}
+    ncol = 6 * len(keys) + ng * len(cams)
     if init is None:
         B = {k: B0[k].copy() for k in keys}
-        G = {c: np.zeros(2) for c in cams}
+        G = {c: np.zeros(ng) for c in cams}
     else:
         B = {k: init[0][k].copy() for k in keys}
-        G = {c: init[1][c].copy() for c in cams}
+        G = {c: np.resize(init[1][c], ng) if len(init[1][c]) >= ng
+             else np.r_[init[1][c], np.zeros(ng - len(init[1][c]))]
+             for c in cams}
     train = [e for e in edges if e['train']]
     w_corr = _PIX_NORM / opts.sigma_px
     solve_tilt = bool(opts.solve_tilt)
@@ -702,6 +718,10 @@ def _solve(frames, B0, edges, opts, px_per_unit, init=None):
             rows = nrow + np.arange(2 * n).reshape(n, 2)
             one = np.ones(n)
             MU = U @ M[:2, :2].T                     # M_lin u
+            if solve_dist:
+                x0, y0 = e['U'][:, :2], e['V'][:, :2]
+                dU = x0 * (x0 * x0).sum(1)[:, None]
+                dV = y0 * (y0 * y0).sum(1)[:, None]
             for a in range(2):                       # residual component
                 ra = rows[:, a]
                 # d r_a / d D_i : M_lin[a, b] * [u, v, 1] on row b of D_i
@@ -725,6 +745,15 @@ def _solve(frames, B0, edges, opts, px_per_unit, init=None):
                         R.append(ra)
                         C.append(np.full(n, gcol[cj_] + m))
                         V.append(Vr[:, a] * Vr[:, m])
+                    if solve_dist:
+                        # du/dk ~ x |x|^2 (the tilt denominator is near 1)
+                        #   d r / d k_i = M_lin (x |x|^2),  d r / d k_j = -(...)
+                        R.append(ra)
+                        C.append(np.full(n, gcol[ci_] + 2))
+                        V.append(dU @ M[a, :2])
+                        R.append(ra)
+                        C.append(np.full(n, gcol[cj_] + 2))
+                        V.append(-dV[:, a])
             rhs.append((-r0).ravel())
             wts.append(np.repeat(w, 2))
             nrow += 2 * n
@@ -781,6 +810,14 @@ def _solve(frames, B0, edges, opts, px_per_unit, init=None):
                 tilt_V.append(1.0)
                 # solved: pull the tilt itself to zero; held: zero update
                 tilt_rhs.append(-G[c][m] if tilt_on else 0.0)
+        # distortion: its own weak pull to zero, on separate rows so that
+        # the tilt weight above is unchanged
+        dist_R, dist_C, dist_rhs = [], [], []
+        if solve_dist:
+            for c in cams:
+                dist_R.append(len(dist_rhs))
+                dist_C.append(gcol[c] + 2)
+                dist_rhs.append(-G[c][2] if tilt_on else 0.0)
 
         if R:
             Jc = sp.csr_matrix(
@@ -800,6 +837,12 @@ def _solve(frames, B0, edges, opts, px_per_unit, init=None):
                            shape=(len(tilt_rhs), ncol)) * wg
         N = (N + Jp.T @ Jp + Jt.T @ Jt).tocsc()
         g = g + Jp.T @ (pr_rhs * pr_w) + Jt.T @ (np.array(tilt_rhs) * wg)
+        if solve_dist:
+            wd = (1.0 / opts.sigma_distortion) if tilt_on else 1e6
+            Jd = sp.csr_matrix((np.ones(len(dist_rhs)), (dist_R, dist_C)),
+                               shape=(len(dist_rhs), ncol)) * wd
+            N = (N + Jd.T @ Jd).tocsc()
+            g = g + Jd.T @ (np.array(dist_rhs) * wd)
         N = N + sp.identity(ncol, format='csc') * 1e-6
         d = spl.splu(N).solve(g)
         if debug:
@@ -812,7 +855,7 @@ def _solve(frames, B0, edges, opts, px_per_unit, init=None):
             D[:2] += d[col[k]:col[k] + 6].reshape(2, 3)
             B[k] = (_h(B[k]) @ D)[:2]
         for c in cams:
-            G[c] = G[c] + d[gcol[c]:gcol[c] + 2]
+            G[c] = G[c] + d[gcol[c]:gcol[c] + ng]
     return B, G
 
 
@@ -855,6 +898,10 @@ def format_report(report):
                  'edge: %d/%d' % (report['rejected_edges'],
                                   report['frames_with_edges'],
                                   report['frames']))
+    if report.get('distortion_corner_px'):
+        lines.append('lens distortion (px at the image corner): ' + ', '.join(
+            '%s %+.1f' % kv
+            for kv in sorted(report['distortion_corner_px'].items())))
     if report.get('tilt_per_kpx'):
         lines.append('camera tilt (scale change per 1000 px, x y): '
                      + ', '.join('%s %+.2f%% %+.2f%%'
@@ -1429,6 +1476,14 @@ def refine_placements(site_folder, frames, opts=None, edges_out=None):
             touched.update((e['i'], e['j']))
     report['frames_with_edges'] = len(touched)
     report['px_per_unit'] = px_per_unit
+    if opts.solve_distortion:
+        # radial distortion as the displacement at the image corner, pixels
+        report['distortion_corner_px'] = {
+            str(c): float(g[2] * max(
+                (0.5 * np.hypot(frames[k]['width'], frames[k]['height'])
+                 / _PIX_NORM) ** 3 * _PIX_NORM
+                for k in placed if frames[k]['cam'] == c))
+            for c, g in G.items() if len(g) > 2}
     # tilt as the footprint-scale change across 1000 px of image
     report['tilt_per_kpx'] = {str(c): [float(g[0]), float(g[1])]
                               for c, g in G.items()}
