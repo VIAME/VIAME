@@ -95,6 +95,117 @@ def arg_suppress_boxes(box_lists, suppression_homogs_and_sizes):
     return [[not center_in_bounds(b, *shs) for b in boxes]
             for boxes, shs in zip(box_lists, suppression_homogs_and_sizes)]
 
+class HeightModel:
+    """The terrain-height model the registration node writes with
+    export_height: per image a grid of parallax per unit of camera baseline
+    and the camera's ground position.
+
+    One homography per image places flat ground exactly and misplaces ground
+    standing above or below it, by an amount proportional to how far apart
+    the two cameras were.  A pixel x of image A maps into image B as
+    H_B^-1( H_A(x) + grid_A(x) * (camera_A - camera_B) ).
+
+    """
+    def __init__(self, path):
+        with np.load(path) as z:
+            self.cell = max(1, int(z['cell']))
+            self.grid = {k[len('grid__'):]: np.nan_to_num(z[k])
+                         for k in z.files if k.startswith('grid__')}
+            self.camera = {k[len('camera__'):]: np.asarray(z[k], dtype=float)
+                           for k in z.files if k.startswith('camera__')}
+
+    def parallax(self, name, points):
+        """Grid value at each of the Nx2 pixel positions of image `name`, or
+        None when the model does not cover that image"""
+        name = os.path.basename(str(name or ''))
+        grid = self.grid.get(name)
+        if grid is None or name not in self.camera:
+            return None
+        gy = np.clip((points[:, 1] // self.cell).astype(int), 0, grid.shape[0] - 1)
+        gx = np.clip((points[:, 0] // self.cell).astype(int), 0, grid.shape[1] - 1)
+        return grid[gy, gx]
+
+def map_points_to_frames(points, cam_homog, cam_name, homogs, names,
+                         height=None):
+    """Positions of Nx2 points of one camera in each of its suppressing frames
+
+    homogs (Fx3x3) warp the camera's pixels to each frame's pixels and
+    cam_homog (3x3) to the reference.  Returns an FxNx2 ndarray.  With a
+    HeightModel the terrain height under each point is accounted for,
+    wherever the model covers both images.
+
+    """
+    if len(homogs) == 0 or len(points) == 0:
+        return np.empty((len(homogs), len(points), 2))
+    out = np.swapaxes(Homography.matrix_transform(homogs, points.T), -1, -2)
+    if height is None:
+        return out
+    par = height.parallax(cam_name, points)
+    if par is None or not par.any():
+        return out
+    cam_xy = height.camera[os.path.basename(str(cam_name))]
+    try:
+        from_ref = np.linalg.inv(cam_homog)
+    except np.linalg.LinAlgError:
+        return out
+    ref = Homography.matrix_transform(cam_homog, points.T).T
+    out = np.array(out)
+    for j, name in enumerate(names):
+        other_xy = height.camera.get(os.path.basename(str(name or '')))
+        if other_xy is None:
+            continue
+        shifted = ref + par[:, np.newaxis] * (cam_xy - other_xy)
+        out[j] = Homography.matrix_transform(homogs[j] @ from_ref, shifted.T).T
+    return out
+
+def points_in_frames(mapped, sizes):
+    """FxN bool: which of the mapped points (FxNx2) fall inside each frame"""
+    return ((0 <= mapped) & (mapped < sizes[:, np.newaxis, :])).all(-1)
+
+def best_view_detections(scores, mapped, inside, names, memory, *,
+                         count_threshold, low_threshold, radius):
+    """Which detections of one camera to count here although an earlier
+    frame covers them
+
+    The region rule counts an animal in the first frame that saw it.  When
+    the detector scored it below the counting threshold there and above it
+    here, it is counted nowhere.  A detection is returned True when
+
+    - it scores at least count_threshold,
+    - an earlier frame covering it holds a detection within radius pixels of
+      where it maps, scoring at least low_threshold,
+    - no covering earlier frame holds such a detection at or above
+      count_threshold (the animal is already counted there), and
+    - the mean of its score and the best earlier score reaches
+      count_threshold.
+
+    A detection that fires in this view only gets nothing from this: the
+    region rule still drops it, which is most of what keeps false alarms out
+    of the counts.  Measured on four 2024 rig sites against analyst truth
+    (3290 animals, threshold 0.3, low 0.1, radius 100): animals counted
+    exactly once 96.8% -> 97.9%, lost 2.7% -> 1.6%, duplicates unchanged at
+    0.2%, detections counted 3311 -> 3378.
+
+    memory maps a source image name to (Mx2 centres, M scores).
+
+    """
+    best = np.full(len(scores), -1.0)
+    for j, name in enumerate(names):
+        if not inside[j].any():
+            continue
+        seen = memory.get(os.path.basename(str(name or '')))
+        if seen is None or len(seen[0]) == 0:
+            continue
+        dist = np.linalg.norm(
+            mapped[j][:, np.newaxis] - seen[0][np.newaxis], axis=-1)
+        near = np.where(dist <= radius, seen[1][np.newaxis], -1.0).max(-1)
+        best = np.where(inside[j], np.maximum(best, near), best)
+    return (
+        (scores >= count_threshold) & inside.any(0)
+        & (best >= low_threshold) & (best < count_threshold)
+        & ((scores + best) / 2 >= count_threshold)
+    )
+
 def get_all_other_current_homogs_and_sizes(multihomog, sizes, names):
     """Get every other camera of the current timestep, in both directions
 
@@ -436,7 +547,10 @@ def suppress(suppression_poly_class=None, *, past_frames,
              remove_suppressed=False, boundary_threshold=1.0,
              boundary_exclude=True,
              max_overlapping_regions=5, full_homogs=None,
-             min_region_area_frac=0.0, min_region_fill_ratio=0.0):
+             min_region_area_frac=0.0, min_region_fill_ratio=0.0,
+             height_model=None, fuse_view_scores=False,
+             fuse_count_threshold=0.3, fuse_low_threshold=0.1,
+             fuse_radius=100.0, best_view_attribute='best_view'):
     if past_frames == 'prev_neighbors':
         fshs = find_prev_suppression_homogs_and_sizes()
     elif past_frames == 'all':
@@ -444,6 +558,8 @@ def suppress(suppression_poly_class=None, *, past_frames,
     else:
         raise ValueError("Invalid value for past_frames")
     output = None
+    seen_detections = {}  # source image name -> (centres, scores)
+    warned_unnamed = False
     while True:
         dhss, = yield output
         do_sets, homogs, sizes, names = zip(*dhss)
@@ -454,14 +570,56 @@ def suppress(suppression_poly_class=None, *, past_frames,
         prev_shs = fshs.step(multihomog, sizes, names)
         curr_shs = get_self_suppression_homogs_and_sizes(multihomog, sizes, names)
         shs = concat_suppression_homogs_and_sizes(prev_shs, curr_shs)
+        hm = height_model() if height_model is not None else None
+        mapped = inside = None
+        if hm is not None or fuse_view_scores:
+            # Detection centres in every suppressing frame, through the
+            # terrain height where the registration exported it
+            centres = [
+                np.array([get_DetectedObject_bbox(do).center for do in dos],
+                         dtype=float).reshape(-1, 2)
+                for dos in do_lists]
+            mapped = [
+                map_points_to_frames(c, multihomog.homogs[cam].matrix,
+                                     names[cam], sh[0], sh[2], hm)
+                for cam, (c, sh) in enumerate(zip(centres, shs))]
+            inside = [points_in_frames(m, sh[1])
+                      for m, sh in zip(mapped, shs)]
         if remove_suppressed:
             # Historical behavior: drop detections whose center lies in a
             # suppressing frame.  Off by default now that display-time
             # suppression is handled in DIVE via the emitted regions.
-            boxes = (map(get_DetectedObject_bbox, dos) for dos in do_lists)
-            keep_its = arg_suppress_boxes(boxes, shs)
+            if hm is not None:
+                keep_its = [list(~ins.any(0)) for ins in inside]
+            else:
+                boxes = (map(get_DetectedObject_bbox, dos) for dos in do_lists)
+                keep_its = arg_suppress_boxes(boxes, shs)
         else:
             keep_its = [[True] * len(dos) for dos in do_lists]
+        if fuse_view_scores:
+            scores = [np.array([do.confidence for do in dos], dtype=float)
+                      for dos in do_lists]
+            if all(names):
+                # This timestep first: cameras of one trigger suppress each
+                # other
+                for name, c, sc in zip(names, centres, scores):
+                    seen_detections[os.path.basename(str(name))] = (c, sc)
+                for cam, dos in enumerate(do_lists):
+                    best = best_view_detections(
+                        scores[cam], mapped[cam], inside[cam], shs[cam][2],
+                        seen_detections,
+                        count_threshold=fuse_count_threshold,
+                        low_threshold=fuse_low_threshold, radius=fuse_radius)
+                    note = ':' + best_view_attribute + '=true'
+                    for i in np.flatnonzero(best):
+                        if note not in dos[i].notes:
+                            dos[i].add_note(note)
+                        keep_its[cam][i] = True
+            elif not warned_unnamed:
+                logger.warning(
+                    'fuse_view_scores needs the file_name ports connected;'
+                    ' it is off for this run')
+                warned_unnamed = True
         if suppression_poly_class is not None and boundary_threshold >= 0:
             # Detections cut off by the image boundary where another frame
             # covers that boundary are flagged with a detection attribute
@@ -581,6 +739,40 @@ class MulticamHomogDetSuppressor(KwiverProcess):
             ' loaded lazily on first use; registration writes it during its'
             ' first step, which precedes this process\'s first step'
         ))
+        add_declare_config(self, 'height_file', '', (
+            'Optional path to the registration node\'s export_height npz.'
+            ' When set, detection centres are mapped into the other frames'
+            ' through the terrain height under them instead of through one'
+            ' flat mapping per image, for remove_suppressed and for'
+            ' fuse_view_scores.  The emitted suppression regions stay the'
+            ' flat footprints.  Loaded lazily, like full_homogs_file.  On'
+            ' four flat 2024 rig sites this did not improve the counts'
+            ' (96.8% -> 96.5% of animals counted once); it is meant for'
+            ' sites with real relief, where it is not yet measured'
+        ))
+        add_declare_config(self, 'fuse_view_scores', 'false', (
+            'If true, a detection covered by an earlier frame is still'
+            ' counted here when the earlier frame holds a detection of the'
+            ' same spot scoring below fuse_count_threshold (so the animal is'
+            ' not counted there), none at or above it, and the mean of the'
+            ' two scores reaches fuse_count_threshold.  Such detections get'
+            ' a best_view attribute (set to true) and, with'
+            ' remove_suppressed, are kept.  Needs the file_name ports and'
+            ' detections passed in below the counting threshold'
+        ))
+        add_declare_config(self, 'fuse_count_threshold', '0.3', (
+            'Detection score at which detections are counted downstream,'
+            ' for fuse_view_scores'
+        ))
+        add_declare_config(self, 'fuse_low_threshold', '0.1', (
+            'Lowest score of an earlier detection that can confirm a later'
+            ' one, for fuse_view_scores'
+        ))
+        add_declare_config(self, 'fuse_radius', '100', (
+            'Pixels within which an earlier detection counts as the same'
+            ' spot, for fuse_view_scores.  Small values duplicate animals:'
+            ' an earlier detection further off than this is not seen'
+        ))
         add_declare_config(self, 'max_overlap_suppr_regions', '5', (
             'When a frame carries more than this many suppression regions,'
             ' each group of mutually-overlapping regions is merged into a'
@@ -661,13 +853,39 @@ class MulticamHomogDetSuppressor(KwiverProcess):
                     return None
             return _self._full_homogs_cache
 
+        hf = self.config_value('height_file') or None
+        self._height_cache = None
+
+        def _load_height(_self=self, _path=hf):
+            if _path is None:
+                return None
+            if _self._height_cache is None:
+                if not os.path.exists(_path):
+                    return None
+                try:
+                    _self._height_cache = HeightModel(_path)
+                except (OSError, ValueError, KeyError):
+                    return None
+            return _self._height_cache
+
+        fuse = self.config_value('fuse_view_scores').lower() in (
+            'true', '1', 'yes', 'on')
+
         self._suppressor = suppress(spc, past_frames=pf, remove_suppressed=rs,
                                     boundary_threshold=bt,
                                     boundary_exclude=be,
                                     max_overlapping_regions=mor,
                                     full_homogs=_load_full_homogs,
                                     min_region_area_frac=min_af,
-                                    min_region_fill_ratio=min_fr)
+                                    min_region_fill_ratio=min_fr,
+                                    height_model=_load_height if hf else None,
+                                    fuse_view_scores=fuse,
+                                    fuse_count_threshold=float(
+                                        self.config_value('fuse_count_threshold')),
+                                    fuse_low_threshold=float(
+                                        self.config_value('fuse_low_threshold')),
+                                    fuse_radius=float(
+                                        self.config_value('fuse_radius')))
         # Determined on the first step (edges are present by then): which
         # optional file_name ports are wired, for the source_image attribute.
         self._fn_connected = None
