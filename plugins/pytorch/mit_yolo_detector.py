@@ -22,6 +22,7 @@ class MITYoloConfig(scfg.DataConfig):
     weight = scfg.Value(None, help="path to a checkpoint on disk")
     # accelerator = scfg.Value('auto', help='lightning accelerator. Can be cpu, gpu, or auto')
     device = scfg.Value("auto", help="a torch device string or number")
+    thresh = scfg.Value(0.1, help="minimum detection confidence to keep")
 
     def __post_init__(self):
         super().__post_init__()
@@ -101,8 +102,7 @@ class MITYoloDetector(ImageObjectDetector):
             "classes": None,
         }
 
-        # setharn variables
-        self._thresh = None
+        self._thresh = float(self._kwiver_config["thresh"])
         self.predictor = None
 
     @classmethod
@@ -221,6 +221,8 @@ class MITYoloDetector(ImageObjectDetector):
         for key in self._kwiver_config.keys():
             self._kwiver_config[key] = str(cfg.get_value(key))
 
+        self._thresh = float(self._kwiver_config["thresh"])
+
         if os.name == "nt":
             os.environ["KWIMAGE_DISABLE_TORCHVISION_NMS"] = "1"
 
@@ -258,8 +260,8 @@ class MITYoloDetector(ImageObjectDetector):
             detections = tensor_to_kwimage(yolo_boxes, classes=classes)
 
         detections = detections.numpy()
-        # flags = detections.scores >= self._thresh
-        # detections = detections.compress(flags)
+        flags = detections.scores >= self._thresh
+        detections = detections.compress(flags)
 
         # convert to kwiver format
         output = kwimage_to_kwiver_detections(detections)
