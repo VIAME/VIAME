@@ -21,6 +21,10 @@ WRITER_TYPE_EXTENSIONS = {
   "kw18":      ".kw18",
 }
 
+WRITER_TYPE_ALIASES = {
+  "kwcoco": "coco",
+}
+
 VIDEO_EXTENSIONS = set( (
   "3qp", "3g2", "amv", "asf", "avi", "drc", "gif", "gifv",
   "f4v", "f4p", "f4a", "f4b", "flv", "m4v", "mkv", "mp4",
@@ -113,6 +117,7 @@ class ProcessHandler:
 
     Parameters (global):
       frame_rate  - target processing frame rate
+      output_format - writer type for this request (viame_csv, coco, kw18)
       calibration_file - local path or GCS URI to stereo calibration
     """
     with self._lock:
@@ -144,7 +149,7 @@ class ProcessHandler:
     settings = instance.get( "settings", {} )
     frame_rate = parameters.get( "frame_rate", self.frame_rate )
     calibration_file = parameters.get( "calibration_file", self.calibration_file )
-    output_type = self.output_type
+    output_type = self._resolve_output_type( parameters, self.output_type )
     output_ext = WRITER_TYPE_EXTENSIONS.get( output_type, ".csv" )
 
     output_dir = os.path.join( self.work_dir, "output" )
@@ -325,6 +330,11 @@ class ProcessHandler:
   # -------------------------------------------------------------------
   # Helpers
   # -------------------------------------------------------------------
+
+  @staticmethod
+  def _resolve_output_type( parameters, default ):
+    output_type = parameters.get( "output_format" ) or default
+    return WRITER_TYPE_ALIASES.get( output_type, output_type )
 
   @staticmethod
   def _writer_settings( output_dir, basename, output_type, output_ext,
