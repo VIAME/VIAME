@@ -181,7 +181,7 @@ class OnnxPredictor:
             post = spec.get("postprocess", {})
             self._score_thresh = float(
                 score_thresh if score_thresh is not None
-                else post.get("score_thresh", 0.30))
+                else post.get("score_thresh", 0.10))
             self._nms_thresh = float(
                 nms_thresh if nms_thresh is not None
                 else post.get("nms_iou_thresh", 0.50))
