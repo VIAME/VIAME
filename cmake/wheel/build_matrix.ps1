@@ -31,8 +31,19 @@ PATH.
 
 A version that fails does not stop the others.
 
+**By default this builds the release.** `-InitialCache` is
+cmake/wheel/release-windows.cmake, which holds every option the published
+win_amd64 wheels were configured with, and the toolchain they were built with
+is set up here: the CUDA 12.8 toolkit (`-CudaRoot`, from CUDA_PATH_V12_8) and
+the MSVC 14.50 toolset (`-VcvarsVer`, through vcvarsall). Either one missing
+is an error rather than a different wheel. `-InitialCache ''` drops all of it
+for a plain configure.
+
 .EXAMPLE
   .\cmake\wheel\build_matrix.ps1 -Build C:\wheels
+
+.EXAMPLE
+  .\cmake\wheel\build_matrix.ps1 -Build C:\wheels -InitialCache '' -CudaRoot '' -VcvarsVer ''
 
 .EXAMPLE
   .\cmake\wheel\build_matrix.ps1 -Build C:\wheels -Versions 3.10,3.11 -Jobs 8
@@ -42,20 +53,79 @@ A version that fails does not stop the others.
 #>
 [CmdletBinding()]
 param(
-    [string]   $Source   = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
+    [string]   $Source   = '',
     [Parameter(Mandatory = $true)]
     [string]   $Build,
     [string[]] $Versions = @('3.10', '3.11', '3.12', '3.13', '3.14'),
     [int]      $Jobs     = 0,
     [string]   $Generator = 'Ninja',
     [switch]   $SystemPython,
+    [string]   $InitialCache = 'release',
+    [string]   $CudaRoot     = $env:CUDA_PATH_V12_8,
+    [string]   $VcvarsVer    = '14.50',
     [string[]] $CMakeArg = @()
 )
 
 $ErrorActionPreference = 'Continue'
 
+# Resolved here rather than as parameter defaults: Windows PowerShell 5.1 has
+# no $PSScriptRoot yet while it binds them, under -File in particular.
+$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+if (-not $Source) { $Source = Split-Path -Parent (Split-Path -Parent $here) }
+if ($InitialCache -eq 'release') { $InitialCache = Join-Path $here 'release-windows.cmake' }
+
 if (-not (Test-Path (Join-Path $Source 'CMakeLists.txt'))) {
     Write-Error "not a VIAME source tree: $Source"; exit 2
+}
+
+if ($InitialCache -and -not (Test-Path $InitialCache)) {
+    Write-Error "no initial cache at $InitialCache"; exit 2
+}
+
+# The release cache says CUDA 12. Whichever toolkit CMake would find on its own
+# -- CUDA_PATH is usually the newest -- would build a wheel that claims to be
+# cu12 and is not, so the toolkit is named, and its absence stops the build.
+$cudaArgs = @()
+if ($CudaRoot) {
+    $nvcc = Join-Path $CudaRoot 'bin\nvcc.exe'
+    if (-not (Test-Path $nvcc)) {
+        Write-Error "no nvcc under -CudaRoot '$CudaRoot'"; exit 2
+    }
+    # Forward slashes: FindCUDA splices the root into cmake code, where a
+    # backslash is an escape.
+    $cudaArgs = @( "-DCUDA_TOOLKIT_ROOT_DIR=$($CudaRoot -replace '\\', '/')",
+                   "-DCMAKE_CUDA_COMPILER=$($nvcc -replace '\\', '/')" )
+    $env:PATH = "$(Join-Path $CudaRoot 'bin');$env:PATH"
+} elseif ($InitialCache) {
+    Write-Error ("the release cache needs the CUDA 12.8 toolkit: install it, " +
+                 "or name one with -CudaRoot"); exit 2
+}
+
+# The MSVC toolset, by version. The newest one installed is what a developer
+# prompt gives you, and CUDA 12.8's front end has crashed on a newer one (14.51)
+# where 14.50 builds; vcvarsall's environment is imported into this process so
+# that cmake and everything it starts sees it.
+if ($VcvarsVer) {
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    $vsRoot = if (Test-Path $vswhere) {
+        & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+                   -property installationPath
+    }
+    $vcvars = if ($vsRoot) { Join-Path $vsRoot 'VC\Auxiliary\Build\vcvarsall.bat' }
+    if (-not $vcvars -or -not (Test-Path $vcvars)) {
+        Write-Error "no Visual Studio with the C++ tools found for -VcvarsVer $VcvarsVer"; exit 2
+    }
+    $envDump = & cmd.exe /c "`"$vcvars`" x64 -vcvars_ver=$VcvarsVer >nul 2>&1 && set"
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "vcvarsall could not set up MSVC toolset $VcvarsVer from $vsRoot"; exit 2
+    }
+    foreach ($line in $envDump) {
+        if ($line -match '^([^=]+)=(.*)$') {
+            Set-Item -Path "env:$($Matches[1])" -Value $Matches[2]
+        }
+    }
+    # vcvarsall puts its own CUDA-free PATH first; keep the named toolkit ahead.
+    if ($CudaRoot) { $env:PATH = "$(Join-Path $CudaRoot 'bin');$env:PATH" }
 }
 
 if ($Jobs -le 0) {
@@ -83,6 +153,9 @@ Write-Host "source     : $Source"
 Write-Host "build root : $Build"
 Write-Host "versions   : $($Versions -join ' ')"
 Write-Host "jobs       : $Jobs"
+Write-Host "cache      : $(if ($InitialCache) { $InitialCache } else { '(none)' })"
+Write-Host "cuda       : $(if ($CudaRoot) { $CudaRoot } else { '(cmake decides)' })"
+Write-Host "msvc       : $(if ($VcvarsVer) { $env:VCToolsVersion } else { '(this shell)' })"
 Write-Host ""
 
 $results = @()
@@ -131,13 +204,15 @@ foreach ($version in $Versions) {
            '-DVIAME_BUILD_PYTHON_FROM_SOURCE=OFF' )
     }
 
-    $configure = @(
+    $cacheArgs = if ($InitialCache) { @('-C', $InitialCache) } else { @() }
+
+    $configure = $cacheArgs + @(
         '-S', $Source, '-B', $tree,
         '-G', $Generator,
         '-DCMAKE_BUILD_TYPE=Release',
         "-DCMAKE_INSTALL_PREFIX=$prefix",
         '-DVIAME_ENABLE_PYTHON=ON'
-    ) + $pythonArgs + $CMakeArg
+    ) + $pythonArgs + $cudaArgs + $CMakeArg
 
     & cmake @configure               *> $log
     $ok = $LASTEXITCODE -eq 0

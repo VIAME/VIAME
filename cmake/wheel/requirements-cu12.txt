@@ -1,9 +1,11 @@
 # torch and the CUDA runtime for a CUDA 12 build, layered over
-# requirements.txt. This is the +cu12 variant, for the Pascal and Volta
-# hardware CUDA 13 dropped -- V100 in particular is still common.
+# requirements.txt. For the Pascal and Volta hardware CUDA 13 dropped -- V100
+# in particular is still common -- and what the Windows wheels are built with.
 #
-# PyPI refuses local version identifiers, so this wheel needs an index of its
-# own; see open decision 9.
+# On Linux this is the +cu12 variant, and PyPI refuses local version
+# identifiers, so it needs an index of its own; see open decision 9. The
+# Windows wheels carry no local version and go to PyPI: the win_amd64 tag
+# already keeps them apart (cmake/wheel/release-windows.cmake).
 
 # Upper bound because this is a cu12 build: torch 2.7.1-2.10.0 pull
 # nvidia-*-cu12, 2.11.0 onward pull cu13. A cu13 torch does not satisfy

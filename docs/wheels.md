@@ -324,13 +324,71 @@ it.
 ### Uploading
 
 The default wheel's name and tag are both PyPI-legal:
-`viame-<version>-cp310-cp310-manylinux_2_35_x86_64.whl`. The `+cu12`
-variant carries a PEP 440 local version, which **PyPI refuses** -- that
-variant needs its own index.
+`viame-<version>-cp310-cp310-manylinux_2_35_x86_64.whl`. A wheel with a PEP
+440 local version (`+cu12`) is not -- **PyPI refuses it** -- and needs an
+index of its own. The Windows wheels are CUDA 12 but carry no local version:
+the `win_amd64` tag already keeps them apart from the manylinux cu13 wheels,
+and `release-windows.cmake` sets `VIAME_WHEEL_LOCAL_VERSION` empty.
 
 The version comes from the first line of `RELEASE_NOTES.md`. A release
 number can never be reused on PyPI, so uploading is a deliberate,
-irreversible act and is not part of `make wheel`.
+irreversible act and is not part of `make wheel` or `build_matrix`:
+
+    python -m twine check <build>/wheelhouse/*.whl
+    python -m twine upload <build>/wheelhouse/*.whl
+
+## Reproducing the published wheels
+
+**Every flag a published wheel was configured with is in the tree**, as an
+initial cache per platform that the matrix script loads by default. A value
+passed on a command line and not written down there is how a release stops
+being reproducible: a build tree keeps its cache, so the next fresh tree
+silently builds something else.
+
+| platform | script | initial cache | toolchain |
+|---|---|---|---|
+| `win_amd64` | `build_matrix.ps1` | `cmake/wheel/release-windows.cmake` | CUDA 12.8, MSVC 14.50 (VS 2026), Ninja |
+| `manylinux_2_35_x86_64` | `build_matrix.sh` | *not recorded* | CUDA 13 |
+
+On Windows, from any shell -- the script sets up the toolset through
+vcvarsall and puts the named CUDA toolkit first, and fails rather than
+guessing if either is missing:
+
+    .\cmake\wheel\build_matrix.ps1 -Build C:\wheels
+
+`-CudaRoot` overrides the toolkit (default `CUDA_PATH_V12_8`) and
+`-VcvarsVer` the toolset; `-InitialCache '' -CudaRoot '' -VcvarsVer ''` is a
+plain configure with whatever the shell has. The python interpreters are the
+python-build-standalone pins in `cmake/viame_python_standalone.cmake`, so they
+come with the commit.
+
+The cache holds what differs from a bare configure: CUDA 12 with
+`CMAKE_CUDA_ARCHITECTURES` 60;70;75;80;86;90 and the CUDA image kernels on,
+`VIAME_WHEEL_CUDA_MAJOR` 12 with no local version, COLMAP on, and no python
+dependencies, DIVE or models. `VIAME_PYTORCH_VERSION` is 2.9.1 only to get
+past the torch/CUDA check, which does not accept the default torch on CUDA
+12.8; nothing in a wheel build installs or links torch. Each value is
+commented in the file.
+
+**The Linux recipe is not in the tree yet.** The 0.23.5 manylinux wheels were
+built on another machine and their configure line was not kept.
+`build_matrix.sh` should gain a `release-linux.cmake` the same way, read back
+from that machine's `CMakeCache.txt`, before the next Linux release.
+
+### 0.23.5
+
+| | |
+|---|---|
+| Windows source | the tree committed as `f95228fa4` ("Let the Windows wheels go to PyPI") -- built from the working copy minutes before that commit |
+| Windows toolchain | MSVC 19.50 (toolset 14.50.35717), CUDA 12.8, CMake 4.2.1, Ninja; python 3.10-3.14 from the standalone pins |
+| Windows flags | `release-windows.cmake`, read back from the release trees' caches |
+| Linux | uploaded first, at 13:08 UTC on 2026-09-29; source commit and flags not recorded |
+
+The win_amd64 wheels on PyPI have the same SHA256 as the ones those trees
+wrote, so the caches they were read from are the release's. A rebuild will not
+be byte-identical -- the zip records timestamps -- so compare the file list,
+not the hash. From a later commit the metadata will also differ where the
+requirements have moved since.
 
 ## Which interpreter, and the version matrix
 
