@@ -88,6 +88,15 @@ if( VIAME_ENABLE_PYTORCH-LEARN )
 endif()
 
 if( VIAME_ENABLE_PYTORCH-SLEAP )
+  # Only the build's own install of sleap-nn is held to these pythons: with
+  # the deps off, as in the wheels, VIAME ships just its SLEAP wrappers, and
+  # the cp314 wheel carries them like the rest
+  if( VIAME_INSTALL_PYTHON_DEPS AND
+      ( Python_VERSION VERSION_LESS "3.10" OR
+        NOT Python_VERSION VERSION_LESS "3.14" ) )
+    message( FATAL_ERROR
+      "The patched SLEAP-NN wheel supports Python 3.10 through 3.13" )
+  endif()
   list( APPEND _viame_locks "${_viame_req_dir}/sleap.lock" )
 endif()
 
