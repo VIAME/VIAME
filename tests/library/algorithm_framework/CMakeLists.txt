@@ -149,6 +149,22 @@ if( VIAME_ENABLE_PYTHON )
 endif()
 
 ###
+# The python plugin package list
+#
+# Every package whose `__init__.py` declares algorithms or processes has to
+# be in `BUILTIN_PLUGIN_PACKAGES`, or what it declares never registers.
+# DEIMv2's trainer was missing from it. Reads the source tree only.
+##
+if( VIAME_ENABLE_PYTHON )
+  viame_add_test(
+    NAME    "unit:algorithm_framework:builtin_plugin_packages"
+    TARGET  "${CMAKE_CURRENT_SOURCE_DIR}/test_builtin_plugin_packages.py"
+    LABELS  UNIT
+    TIMEOUT 60
+  )
+endif()
+
+###
 # The renamed environment variables
 #
 # P11-T03 gave each of them the name VIAME uses now and kept the one it used

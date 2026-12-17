@@ -367,6 +367,7 @@ BUILTIN_PLUGIN_PACKAGES = (
     "viame.measurement.torchvision",
     "viame.object_detectors",
     "viame.object_detectors.onnx",
+    "viame.object_detectors.deimv2",
     "viame.object_detectors.detectron2",
     "viame.object_detectors.huggingface",
     "viame.object_detectors.learn",
