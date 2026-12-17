@@ -239,6 +239,12 @@ declaring the `nvidia-*` wheels directly would pin a CUDA major version
 against torch's own choice of one. The RUNPATH is the mechanism; which CUDA
 arrives is torch's decision, which is the point.
 
+The one `nvidia-*` the cu13 wheel does declare is `nvidia-curand>=10.4,<11`.
+torch 2.16 (CUDA 13.2) stopped pulling curand in, and `libviame` still links
+`libcurand.so.10`: with torch 2.16 and no system CUDA, `libviame` did not
+load. 10.4 onwards is CUDA 13's curand, so this follows torch's CUDA 13
+choice rather than pinning a different one.
+
 ## Default configs, and what is deliberately absent
 
 The wheel ships the pipelines that need no model -- 99 files, 266 KB, chosen
