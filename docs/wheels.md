@@ -348,7 +348,11 @@ silently builds something else.
 | platform | script | initial cache | toolchain |
 |---|---|---|---|
 | `win_amd64` | `build_matrix.ps1` | `cmake/wheel/release-windows.cmake` | CUDA 12.8, MSVC 14.50 (VS 2026), Ninja |
-| `manylinux_2_35_x86_64` | `build_matrix.sh` | *not recorded* | CUDA 13 |
+| `manylinux_2_35_x86_64` | `build_matrix.sh` | `cmake/wheel/release-linux.cmake` | CUDA 13.0, cuDNN 9 for CUDA 13 |
+
+Both include `cmake/wheel/release-flags.cmake`, which says what a wheel can
+run; the platform files add only the toolchain, CUDA architectures and wheel
+variant. See [What the wheel can run](#what-the-wheel-can-run).
 
 On Windows, from any shell -- the script sets up the toolset through
 vcvarsall and puts the named CUDA toolkit first, and fails rather than
@@ -362,18 +366,50 @@ plain configure with whatever the shell has. The python interpreters are the
 python-build-standalone pins in `cmake/viame_python_standalone.cmake`, so they
 come with the commit.
 
-The cache holds what differs from a bare configure: CUDA 12 with
+The Windows cache adds to the shared flags: CUDA 12 with
 `CMAKE_CUDA_ARCHITECTURES` 60;70;75;80;86;90 and the CUDA image kernels on,
-`VIAME_WHEEL_CUDA_MAJOR` 12 with no local version, COLMAP on, and no python
-dependencies, DIVE or models. `VIAME_PYTORCH_VERSION` is 2.9.1 only to get
+and `VIAME_WHEEL_CUDA_MAJOR` 12 with no local version. `VIAME_PYTORCH_VERSION` is 2.9.1 only to get
 past the torch/CUDA check, which does not accept the default torch on CUDA
 12.8; nothing in a wheel build installs or links torch. Each value is
 commented in the file.
 
-**The Linux recipe is not in the tree yet.** The 0.23.5 manylinux wheels were
-built on another machine and their configure line was not kept.
-`build_matrix.sh` should gain a `release-linux.cmake` the same way, read back
-from that machine's `CMakeCache.txt`, before the next Linux release.
+On Linux the script names the toolkit the same way, and fails rather than
+let CMake pick another one:
+
+    pip install --target ~/cu13-deps nvidia-cudnn-cu13
+    cmake/wheel/build_matrix.sh --build ~/wheels --cudnn-root ~/cu13-deps/nvidia/cudnn
+
+`--cuda-root` overrides the toolkit (default `/usr/local/cuda-13.0`);
+`--initial-cache ''` is a plain configure. The Linux cache is CUDA 13 with
+`CMAKE_CUDA_ARCHITECTURES` 75;80;86;89;90 -- what 0.23.5's `libviame` holds,
+SASS and PTX for each, read with `cuobjdump` -- and the CUDA image kernels,
+which 0.23.5 for Linux did not have.
+
+### What the wheel can run
+
+`release-flags.cmake` turns on whatever some pipeline needs, so that every
+pipeline under `configs/pipelines` and `configs/add-ons` finds its processes
+and algorithms in the wheel, and an add-on pack fetched with `viame add-ons`
+runs on what pip installed: the desktop installers' capabilities without
+their user interfaces. Each option is commented with the pipelines that need
+it. They were found by staging `configs/pipelines` with each add-on laid over
+it, as an install does, running `viame pipe-check` over every `.pipe` and
+`.conf`, and tracing each process and implementation back to the CMake
+condition that installs it.
+
+Nearly all of the cost is in the C++ -- Darknet, SVM, the CUDA kernels. With
+`VIAME_INSTALL_PYTHON_DEPS` off no third-party fork is built, so a PyTorch
+option adds only VIAME's wrapper subpackage: a few hundred KB, or 2-3 MB
+for netharn and learn, which carry vendored trees. The
+frameworks those wrappers import (mmdet, ultralytics, sleap-nn, ...) are not
+declared by the wheel; `requirements.txt` declares what the core and the
+default detectors need.
+
+Off: MDNet and Vertex AI, which no pipeline names; PostgreSQL, whose plugin
+the wheel's contents do not take and which only
+`database_apply_svm_models.pipe` uses; and SeaGIS, a proprietary
+Windows-only library, so its five `*_seagis` pipelines stay with the desktop
+installer.
 
 ### 0.23.5
 
@@ -381,7 +417,7 @@ from that machine's `CMakeCache.txt`, before the next Linux release.
 |---|---|
 | Windows source | the tree committed as `f95228fa4` ("Let the Windows wheels go to PyPI") -- built from the working copy minutes before that commit |
 | Windows toolchain | MSVC 19.50 (toolset 14.50.35717), CUDA 12.8, CMake 4.2.1, Ninja; python 3.10-3.14 from the standalone pins |
-| Windows flags | `release-windows.cmake`, read back from the release trees' caches |
+| Windows flags | `release-windows.cmake` as of `1aff06668`, read back from the release trees' caches: COLMAP on, every other `VIAME_ENABLE_*` at its default |
 | Linux | uploaded first, at 13:08 UTC on 2026-09-29; source commit and flags not recorded |
 
 The win_amd64 wheels on PyPI have the same SHA256 as the ones those trees

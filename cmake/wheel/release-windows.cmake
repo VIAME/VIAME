@@ -2,11 +2,13 @@
 #
 # An initial cache (`cmake -C`) that build_matrix.ps1 loads by default, so
 # running that script is building the release rather than something near it.
-# These values were read back out of the CMakeCache.txt of the trees that
-# built viame 0.23.5 for Windows -- the wheels on PyPI are byte-identical to
-# the ones those trees produced -- and each one differs from what a bare
-# configure would choose. Change one here, not on a command line, or the next
-# release stops being reproducible.
+# What the wheel can run is release-flags.cmake, shared with Linux; this file
+# adds what is particular to Windows. Change a value in one of the two, not on
+# a command line, or the next release stops being reproducible.
+#
+# This file as of 1aff06668 reproduces viame 0.23.5, whose values were read
+# back from the caches of the trees that built it: the CUDA and wheel values
+# below plus COLMAP, every other option at its default.
 #
 # The toolchain is part of the recipe and is not a cache value; build_matrix.ps1
 # sets it up and refuses to run without it:
@@ -32,13 +34,7 @@ set( CMAKE_CUDA_ARCHITECTURES   "60;70;75;80;86;90"  CACHE STRING "" )
 set( VIAME_WHEEL_CUDA_MAJOR     12                   CACHE STRING "" )
 set( VIAME_WHEEL_LOCAL_VERSION  ""                   CACHE STRING "" )
 
-set( VIAME_ENABLE_COLMAP        ON                   CACHE BOOL   "" )
-
-# A wheel declares its python dependencies rather than carrying them, and has
-# no desktop GUI or bundled models.
-set( VIAME_INSTALL_PYTHON_DEPS  OFF                  CACHE BOOL   "" )
-set( VIAME_ENABLE_DIVE          OFF                  CACHE BOOL   "" )
-set( VIAME_DOWNLOAD_MODELS      OFF                  CACHE BOOL   "" )
+include( "${CMAKE_CURRENT_LIST_DIR}/release-flags.cmake" )
 
 # Only to pass the torch/CUDA check in viame_dependencies.cmake, which accepts
 # the default torch on CUDA 12.6 or 13.x but not 12.8. With the python

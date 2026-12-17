@@ -22,6 +22,14 @@
 #
 # A version that fails does not stop the others. Each one's log is kept and
 # the summary at the end says which wheels exist.
+#
+# **By default this builds the release.** `--initial-cache` is
+# cmake/wheel/release-linux.cmake, which holds every option the published
+# manylinux wheels are configured with, and the toolchain is named here: the
+# CUDA 13.0 toolkit (`--cuda-root`) and cuDNN 9 for it (`--cudnn-root`, the
+# `nvidia/cudnn` directory of the nvidia-cudnn-cu13 pip package will do).
+# Either one missing is an error rather than a different wheel.
+# `--initial-cache ''` drops all of it for a plain configure.
 
 set -u -o pipefail
 
@@ -37,6 +45,11 @@ Options:
   --versions "..."  space separated              (default: $VERSIONS_DEFAULT)
   --jobs N          make -j                      (default: nproc/2, min 1)
   --cmake-arg ARG   passed to every configure; repeatable
+  --initial-cache F cmake -C file   (default: cmake/wheel/release-linux.cmake;
+                    '' for a plain configure, which also drops the toolchain)
+  --cuda-root DIR   CUDA toolkit    (default: /usr/local/cuda-13.0)
+  --cudnn-root DIR  cuDNN for it    (required with the release cache unless the
+                    toolkit has cudnn.h itself)
   --system-python   build against python3.X on PATH, not a downloaded CPython
   --keep-going      no effect; failures never stop the matrix (kept for clarity)
   --help
@@ -49,6 +62,9 @@ VERSIONS="$VERSIONS_DEFAULT"
 JOBS=""
 CMAKE_ARGS=()
 STANDALONE=1
+INITIAL_CACHE="release"
+CUDA_ROOT="/usr/local/cuda-13.0"
+CUDNN_ROOT=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -58,6 +74,9 @@ while [ $# -gt 0 ]; do
     --jobs)       JOBS="$2";       shift 2 ;;
     --cmake-arg)  CMAKE_ARGS+=("$2"); shift 2 ;;
     --system-python) STANDALONE=0; shift ;;
+    --initial-cache) INITIAL_CACHE="$2"; shift 2 ;;
+    --cuda-root)  CUDA_ROOT="$2";  shift 2 ;;
+    --cudnn-root) CUDNN_ROOT="$2"; shift 2 ;;
     --keep-going) shift ;;
     --help|-h)    usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -69,6 +88,42 @@ if [ -z "$BUILD_ROOT" ]; then
 fi
 if [ ! -f "$SOURCE_DIR/CMakeLists.txt" ]; then
   echo "not a VIAME source tree: $SOURCE_DIR" >&2; exit 2
+fi
+
+if [ "$INITIAL_CACHE" = "release" ]; then
+  INITIAL_CACHE="$SOURCE_DIR/cmake/wheel/release-linux.cmake"
+fi
+
+CACHE_ARGS=()
+TOOLCHAIN_ARGS=()
+
+if [ -n "$INITIAL_CACHE" ]; then
+  if [ ! -f "$INITIAL_CACHE" ]; then
+    echo "no initial cache at $INITIAL_CACHE" >&2; exit 2
+  fi
+  CACHE_ARGS=( -C "$INITIAL_CACHE" )
+
+  # The release cache says CUDA 13. Whichever toolkit CMake finds on its own
+  # -- /usr/local/cuda is often another version -- would build a wheel that
+  # claims cu13 and is not, so the toolkit is named and its absence is fatal.
+  if [ ! -x "$CUDA_ROOT/bin/nvcc" ]; then
+    echo "no nvcc under --cuda-root '$CUDA_ROOT'" >&2; exit 2
+  fi
+  TOOLCHAIN_ARGS+=( -DCUDA_TOOLKIT_ROOT_DIR="$CUDA_ROOT"
+                    -DCMAKE_CUDA_COMPILER="$CUDA_ROOT/bin/nvcc" )
+  export PATH="$CUDA_ROOT/bin:$PATH"
+
+  if [ -n "$CUDNN_ROOT" ]; then
+    if [ ! -f "$CUDNN_ROOT/include/cudnn.h" ]; then
+      echo "no include/cudnn.h under --cudnn-root '$CUDNN_ROOT'" >&2; exit 2
+    fi
+    TOOLCHAIN_ARGS+=( -DCUDNN_ROOT_DIR="$CUDNN_ROOT" )
+  elif ! ls "$CUDA_ROOT"/include/cudnn.h "$CUDA_ROOT"/targets/*/include/cudnn.h \
+          >/dev/null 2>&1; then
+    echo "the release cache needs cuDNN 9 for CUDA 13: name it with --cudnn-root" >&2
+    echo "  (pip install --target DIR nvidia-cudnn-cu13; then DIR/nvidia/cudnn)" >&2
+    exit 2
+  fi
 fi
 
 # Half the cores by default. These machines are shared, and a wheel build that
@@ -86,6 +141,9 @@ echo "source     : $SOURCE_DIR"
 echo "build root : $BUILD_ROOT"
 echo "versions   : $VERSIONS"
 echo "jobs       : $JOBS"
+echo "cache      : ${INITIAL_CACHE:-(none)}"
+echo "cuda       : $( [ -n "$INITIAL_CACHE" ] && echo "$CUDA_ROOT" || echo '(cmake decides)' )"
+echo "cudnn      : ${CUDNN_ROOT:-(found by cmake)}"
 echo
 
 declare -a RESULTS=()
@@ -160,11 +218,13 @@ for version in $VERSIONS; do
 
   {
     echo "### configure"
-    cmake -S "$SOURCE_DIR" -B "$tree" \
+    cmake "${CACHE_ARGS[@]+"${CACHE_ARGS[@]}"}" \
+          -S "$SOURCE_DIR" -B "$tree" \
           -DCMAKE_BUILD_TYPE=Release \
           -DCMAKE_INSTALL_PREFIX="$prefix" \
           "${PYTHON_ARGS[@]}" \
           -DVIAME_ENABLE_PYTHON=ON \
+          "${TOOLCHAIN_ARGS[@]+"${TOOLCHAIN_ARGS[@]}"}" \
           "${CMAKE_ARGS[@]+"${CMAKE_ARGS[@]}"}" &&
     echo "### build" &&
     cmake --build "$tree" --parallel "$JOBS" &&
