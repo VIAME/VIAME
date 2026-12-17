@@ -4,10 +4,14 @@
 # CUDA 13's nvcc starts at compute_75, so this has no GPU support on Pascal
 # (6.0, 6.1) or Volta (7.0). Those users want the +cu12 wheel.
 
-# No nvidia-* here on purpose: nothing CUDA is bundled and nothing is pinned.
-# A plain `pip install torch` brings the whole runtime -- cuda-runtime,
-# cublas, curand and cudnn, via cuda-toolkit -- and those are the copies this
-# wheel's RUNPATH points at. Whatever CUDA torch chose is the one we use.
+# Nothing CUDA is bundled and nothing is pinned. `pip install torch` brings
+# cuda-runtime, cublas and cudnn, via cuda-toolkit, and those are the copies
+# this wheel's RUNPATH points at. Whatever CUDA 13 torch chose is the one we use.
+#
+# curand is the exception. torch 2.16 stopped pulling it in, while libviame
+# still links libcurand.so.10, so without this line it fell back to a system
+# CUDA, or failed to load where there was none. nvidia-curand 10.4 onwards is
+# CUDA 13's, installed beside the rest in nvidia/cu13/lib; 10.3 was CUDA 12's.
 #
 # The floor is what makes that true: torch moved to cu13 at 2.11. There is no
 # ceiling, which is a deliberate bet that torch's next CUDA bump comes with a
@@ -15,3 +19,4 @@
 # back to a system CUDA, so check `ldd` on a binding after a torch upgrade.
 torch>=2.11
 torchvision>=0.18.1
+nvidia-curand>=10.4,<11
