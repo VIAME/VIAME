@@ -105,11 +105,13 @@ nav:
   - sections/detection_file_formats.md
   - sections/detection_file_conversions.md
   - sections/object_detection.md
+  - sections/detector_ensembles.md
   - sections/object_detector_training.md
   - Config File Guide: https://github.com/VIAME/VIAME/wiki/Config-Layout-and-Frameworks
   - sections/stereo_measurement.md
   - sections/monocular_measurement.md
   - sections/object_tracking.md
+  - sections/object_tracker_training.md
   - sections/image_enhancement.md
   - sections/interactive_annotation.md
   - sections/search_and_rapid_model_generation.md

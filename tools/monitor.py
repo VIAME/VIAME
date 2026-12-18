@@ -58,6 +58,8 @@ PID_FILE = 'monitor.pid'
 OUTPUT_FILE = 'monitor.out'
 DEFAULT_STATUS_LOG = 'monitor_status.log'
 DEFAULT_DONE_PATTERN = 'TRAIN DONE (exit 0)'
+# tasklist is a process launch per check on Windows
+PID_CHECK_SECONDS = 10 if sys.platform == 'win32' else 2
 
 ERROR_RE = re.compile(
     r'watchdog|collective.*timeout|DistBackendError|Aborted \(core|'
@@ -417,6 +419,18 @@ class Monitor:
         secs = int(time.time() - self.started)
         return '%d:%02d:%02d since monitor start' % (secs // 3600, (secs // 60) % 60, secs % 60)
 
+    def wait_for_poll(self):
+        """Sleep one poll period, returning early once the watched pid exits."""
+        watch_pid = self.args.pid and not self.args.job_id
+        deadline = time.monotonic() + self.args.poll_seconds
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            if watch_pid and pid_running(self.args.pid) is False:
+                return
+            time.sleep(min(remaining, PID_CHECK_SECONDS) if watch_pid else remaining)
+
     # -- reporting -------------------------------------------------------
     def status_block(self, run_type, stage, log_text):
         out = [
@@ -539,7 +553,7 @@ class Monitor:
                                        self.status_block(run_type, stage, log_text))
                     polls_since_beat = 0
 
-            time.sleep(self.args.poll_seconds)
+            self.wait_for_poll()
 
 
 # ----------------------------------------------------------------- start/stop --

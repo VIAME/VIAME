@@ -1,7 +1,7 @@
 # Vertex AI pipeline parameters
 
-Prediction requests can supply `frame_rate` and `calibration_file` in the
-top-level `parameters` object. For example, to process stereo videos:
+Prediction requests can supply `frame_rate`, `calibration_file` and
+`output_format` in the top-level `parameters` object. For example, to process stereo videos:
 
 ```json
 {
@@ -17,6 +17,11 @@ top-level `parameters` object. For example, to process stereo videos:
   }
 }
 ```
+
+`output_format` selects the detection and track writer for a single request:
+`viame_csv`, `coco`, or `kw18`. The `coco` writer produces kwcoco-compatible
+JSON, and `kwcoco` is accepted as another name for it. `VIAME_OUTPUT_TYPE` sets
+the container default, which is `coco`.
 
 `calibration_file` accepts a path inside the container or a GCS URI. GCS
 calibration is downloaded before the pipeline runs. Use a calibration format

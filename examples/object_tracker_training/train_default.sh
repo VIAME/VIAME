@@ -8,7 +8,7 @@ source ${VIAME_INSTALL}/setup_viame.sh
 # Adjust log level
 export KWIVER_DEFAULT_LOG_LEVEL=info
 
-# Train ByteTrack, or a registration-based tracker when the groundtruth
+# Train TreeLink, or a registration-based tracker when the groundtruth
 # clearly needs one (see README)
 
 viame train \

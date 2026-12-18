@@ -259,7 +259,7 @@ template for each tracked object and updates it frame-to-frame.
 Default Tracker Training
 ------------------------
 
-``train_tracker_default.conf`` trains ByteTrack, unless the groundtruth clearly
+``train_tracker_default.conf`` trains TreeLink, unless the groundtruth clearly
 needs frame registration: BoT-SORT with camera motion compensation for moving
 targets, or the ``homog_iou`` registration tracker for fixed ground targets.
 Run with::

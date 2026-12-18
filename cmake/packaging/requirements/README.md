@@ -17,7 +17,7 @@ pandas, kwcoco and more -- are not in a 3.10 lock at all, and installing a
 | `base.in` | everything a default build needs |
 | `cuda12.in`, `cuda13.in`, `cpu.in` | `base` plus torch and the ONNX runtime for that accelerator, from the index that carries them |
 | `forks.in` | what the source-built packages in `packages/pytorch-libs` need, which nothing else declares |
-| `learn.in`, `sleap.in`, `colmap.in`, `test.in` | what `VIAME_ENABLE_PYTORCH-LEARN`, `-SLEAP`, `-COLMAP` and `-TESTS` add |
+| `learn.in`, `sleap.in`, `colmap.in`, `lightglue.in`, `test.in` | what `VIAME_ENABLE_PYTORCH-LEARN`, `-SLEAP`, `-COLMAP`, `-PYTORCH-LIGHTGLUE` and `-TESTS` add |
 
 An accelerator file pulls `base.in` in and compiles to a complete lock. The
 others are *additive*: they list only what the option adds, and are compiled
@@ -46,6 +46,10 @@ done
 for extra in forks learn sleap colmap test; do
     python -m piptools compile --strip-extras $EXCLUDE -c $PY/cuda12.lock -o $PY/$extra.lock $extra.in
 done
+
+# LightGlue's own requirements name opencv-python, which nothing here declares
+python -m piptools compile --strip-extras $EXCLUDE --unsafe-package=opencv-python \
+    -c $PY/cuda12.lock -o $PY/lightglue.lock lightglue.in
 ```
 
 A lock is per (python, accelerator). `py3.10` was compiled on the reference

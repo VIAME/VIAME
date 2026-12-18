@@ -16277,6 +16277,33 @@
       }
     }
   },
+  "configs/pipelines/train_detector_rf_detr_l_1728_mot_all.conf": {
+    "status": "ok",
+    "message": "",
+    "processes": {},
+    "algos": {
+      "detector_trainer:ocv_windowed:image_reader:type": {
+        "impl": "vxl",
+        "resolved": true
+      },
+      "detector_trainer:ocv_windowed:trainer:type": {
+        "impl": "rf_detr",
+        "resolved": true
+      },
+      "detector_trainer:type": {
+        "impl": "ocv_windowed",
+        "resolved": true
+      },
+      "groundtruth_reader:type": {
+        "impl": "auto",
+        "resolved": true
+      },
+      "image_reader:type": {
+        "impl": "ocv",
+        "resolved": true
+      }
+    }
+  },
   "configs/pipelines/train_detector_rf_detr_l_1728_mot_mim.conf": {
     "status": "ok",
     "message": "",
@@ -16843,14 +16870,18 @@
         "resolved": true
       },
       "tracker_trainer:adaptive:trainer_1:trainer:type": {
-        "impl": "bytetrack",
+        "impl": "tree_link",
         "resolved": true
       },
       "tracker_trainer:adaptive:trainer_2:trainer:type": {
-        "impl": "botsort",
+        "impl": "bytetrack",
         "resolved": true
       },
       "tracker_trainer:adaptive:trainer_3:trainer:type": {
+        "impl": "botsort",
+        "resolved": true
+      },
+      "tracker_trainer:adaptive:trainer_4:trainer:type": {
         "impl": "homog_iou",
         "resolved": true
       },

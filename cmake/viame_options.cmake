@@ -139,6 +139,7 @@ if( VIAME_ENABLE_PYTORCH )
   option( VIAME_ENABLE_PYTORCH-SLEAP       "Enable SLEAP-NN keypoint algorithms" OFF )
   option( VIAME_ENABLE_PYTORCH-LITDET      "Enable LitDet algorithms"       OFF )
   option( VIAME_ENABLE_PYTORCH-DINO3       "Enable DINOv3 algorithms"       OFF )
+  option( VIAME_ENABLE_PYTORCH-LIGHTGLUE   "Enable LightGlue image matching" OFF )
 
   mark_as_advanced( VIAME_ENABLE_PYTORCH-VISION )
   mark_as_advanced( VIAME_ENABLE_PYTORCH-MMDET )
@@ -158,6 +159,7 @@ if( VIAME_ENABLE_PYTORCH )
   mark_as_advanced( VIAME_ENABLE_PYTORCH-RF-DETR )
   mark_as_advanced( VIAME_ENABLE_PYTORCH-LITDET )
   mark_as_advanced( VIAME_ENABLE_PYTORCH-DINO3 )
+  mark_as_advanced( VIAME_ENABLE_PYTORCH-LIGHTGLUE )
 
   # DEIMv2 is on whenever RF-DETR is, unless set by hand
   if( VIAME_ENABLE_PYTORCH-RF-DETR )

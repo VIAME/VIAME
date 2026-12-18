@@ -56,6 +56,13 @@ class RefineOptions:
         self.sift_contrast = 0.04
         self.threads = 8
         self.use_gpu = True             # torch/CUDA descriptor matching
+        # Source of correspondences: 'sift', 'aliked_lightglue' (learned
+        # keypoints and matcher, see registration_learned) or
+        # 'sift+aliked_lightglue' (both pooled).  The learned matcher needs
+        # the lightglue package; without it SIFT is used.
+        self.matcher = 'sift'
+        self.learned_scale = 0.25       # image scale for the learned features
+        self.learned_keypoints = 4096
         # candidate pairs
         self.seq_span = 2               # same camera, index distance
         self.seq_min_overlap = 0.10
@@ -99,6 +106,13 @@ class RefineOptions:
         # once the kernel is this narrow: while repeat passes are still far
         # apart, their residuals would otherwise be absorbed into it.
         self.tilt_from_px = 250.0
+        # One radial lens distortion term per camera, x -> x (1 + k |x|^2) on
+        # normalised pixels, solved with the tilt.  Off by default.  A
+        # homography cannot carry it, so the placements written out do not
+        # include it: it only keeps the distortion from leaking into the
+        # placements, and is reported (pixels at the image corner).
+        self.solve_distortion = False
+        self.sigma_distortion = 0.05
         # Graduated robust kernel width (px); 0 = plain least squares. It
         # starts far wider than any plausible initial error - repeat passes
         # can start thousands of pixels apart - and narrows only as the
@@ -429,16 +443,55 @@ class _Matcher:
         return ix, d1, d2
 
 
-def _match_pair(fa, fb, key_a, key_b, P_ab, matcher, opts, wide=False):
-    """Guided match of image a to image b.
+class _Correspondences:
+    """Putative matches of an image pair from the enabled sources: SIFT with
+    a ratio test, and/or learned matches."""
+
+    def __init__(self, store, matcher, opts, learned=None, use_sift=True):
+        self.store, self.matcher, self.opts = store, matcher, opts
+        self.learned, self.use_sift = learned, use_sift
+
+    def prefetch(self, keys, progress=None):
+        if self.use_sift:
+            self.store.prefetch(keys, progress)
+        if self.learned is not None:
+            t0 = time.time()
+            todo = [k for k in keys if k not in self.learned.feats]
+            for n, k in enumerate(todo):
+                self.learned.get(k)
+                if progress and (n + 1) % 100 == 0:
+                    progress('learned features %d/%d [%.0f s]'
+                             % (n + 1, len(todo), time.time() - t0))
+
+    def putative(self, i, j):
+        """(pts_i, pts_j) float64 Nx2 in full-resolution pixels, or None."""
+        ps, qs = [], []
+        if self.use_sift:
+            fa, fb = self.store.get(i), self.store.get(j)
+            if fa is not None and fb is not None and len(fb[0]) >= 3:
+                ix, d1, d2 = self.matcher.knn2(i, fa[1], j, fb[1])
+                good = d1 < self.opts.match_ratio * d2
+                ps.append(fa[0][good].astype(np.float64))
+                qs.append(fb[0][ix[good]].astype(np.float64))
+        if self.learned is not None:
+            m = self.learned.match(i, j)
+            if m is not None:
+                ps.append(m[0])
+                qs.append(m[1])
+        if not ps:
+            return None
+        return np.vstack(ps), np.vstack(qs)
+
+
+def _match_pair(pq, P_ab, opts, wide=False):
+    """Verify the putative matches `pq` of image a to image b.
 
     P_ab is the 2x3 affine predicting a-pixels in b-pixels from the initial
     placement. Returns (pts_a, pts_b, n_inliers) or None.
     """
-    pa, da = fa
-    pb, db = fb
-    if len(pb) < 3:
+    if pq is None:
         return None
+    p, q = pq
     if wide:
         radius, vbin, vrad = (opts.loop_prior_radius_px, opts.loop_vote_bin_px,
                               opts.loop_vote_radius_px)
@@ -447,12 +500,8 @@ def _match_pair(fa, fb, key_a, key_b, P_ab, matcher, opts, wide=False):
         radius, vbin, vrad = (opts.prior_radius_px, opts.vote_bin_px,
                               opts.vote_radius_px)
         min_inl, max_aniso = opts.min_inliers, opts.max_aniso
-    ix, d1, d2 = matcher.knn2(key_a, da, key_b, db)
-    good = d1 < opts.match_ratio * d2
-    if good.sum() < min_inl:
+    if len(p) < min_inl:
         return None
-    p = pa[good].astype(np.float64)
-    q = pb[ix[good]].astype(np.float64)
     d = q - _apply(P_ab, p)
     ok = np.linalg.norm(d, axis=1) <= radius
     if ok.sum() < min_inl:
@@ -558,8 +607,13 @@ def _rect(X, g):
     projective map, x_ground ~ A x / (1 + g.x): g is the direction and size
     of the tilt (|g| = tan(tilt) / focal length). Dividing by (1 + g.x) once
     per camera leaves a plain affine per image.
+
+    A third element of g, when present, is a radial lens distortion term
+    applied first: x -> x (1 + k |x|^2).
     """
-    return X / (1.0 + X @ g)[:, None]
+    if len(g) > 2 and g[2] != 0.0:
+        X = X * (1.0 + g[2] * (X * X).sum(1))[:, None]
+    return X / (1.0 + X @ g[:2])[:, None]
 
 
 def _edge_residuals_px(sol, e, frames):
@@ -599,14 +653,18 @@ def _solve(frames, B0, edges, opts, px_per_unit, init=None):
     keys = sorted(B0)
     col = {k: 6 * c for c, k in enumerate(keys)}
     cams = sorted({frames[k]['cam'] for k in keys}, key=str)
-    gcol = {c: 6 * len(keys) + 2 * n for n, c in enumerate(cams)}
-    ncol = 6 * len(keys) + 2 * len(cams)
+    solve_dist = bool(getattr(opts, 'solve_distortion', False))
+    ng = 3 if solve_dist else 2              # per-camera unknowns
+    gcol = {c: 6 * len(keys) + ng * n for n, c in enumerate(cams)}
+    ncol = 6 * len(keys) + ng * len(cams)
     if init is None:
         B = {k: B0[k].copy() for k in keys}
-        G = {c: np.zeros(2) for c in cams}
+        G = {c: np.zeros(ng) for c in cams}
     else:
         B = {k: init[0][k].copy() for k in keys}
-        G = {c: init[1][c].copy() for c in cams}
+        G = {c: np.resize(init[1][c], ng) if len(init[1][c]) >= ng
+             else np.r_[init[1][c], np.zeros(ng - len(init[1][c]))]
+             for c in cams}
     train = [e for e in edges if e['train']]
     w_corr = _PIX_NORM / opts.sigma_px
     solve_tilt = bool(opts.solve_tilt)
@@ -675,6 +733,10 @@ def _solve(frames, B0, edges, opts, px_per_unit, init=None):
             rows = nrow + np.arange(2 * n).reshape(n, 2)
             one = np.ones(n)
             MU = U @ M[:2, :2].T                     # M_lin u
+            if solve_dist:
+                x0, y0 = e['U'][:, :2], e['V'][:, :2]
+                dU = x0 * (x0 * x0).sum(1)[:, None]
+                dV = y0 * (y0 * y0).sum(1)[:, None]
             for a in range(2):                       # residual component
                 ra = rows[:, a]
                 # d r_a / d D_i : M_lin[a, b] * [u, v, 1] on row b of D_i
@@ -698,6 +760,15 @@ def _solve(frames, B0, edges, opts, px_per_unit, init=None):
                         R.append(ra)
                         C.append(np.full(n, gcol[cj_] + m))
                         V.append(Vr[:, a] * Vr[:, m])
+                    if solve_dist:
+                        # du/dk ~ x |x|^2 (the tilt denominator is near 1)
+                        #   d r / d k_i = M_lin (x |x|^2),  d r / d k_j = -(...)
+                        R.append(ra)
+                        C.append(np.full(n, gcol[ci_] + 2))
+                        V.append(dU @ M[a, :2])
+                        R.append(ra)
+                        C.append(np.full(n, gcol[cj_] + 2))
+                        V.append(-dV[:, a])
             rhs.append((-r0).ravel())
             wts.append(np.repeat(w, 2))
             nrow += 2 * n
@@ -754,6 +825,14 @@ def _solve(frames, B0, edges, opts, px_per_unit, init=None):
                 tilt_V.append(1.0)
                 # solved: pull the tilt itself to zero; held: zero update
                 tilt_rhs.append(-G[c][m] if tilt_on else 0.0)
+        # distortion: its own weak pull to zero, on separate rows so that
+        # the tilt weight above is unchanged
+        dist_R, dist_C, dist_rhs = [], [], []
+        if solve_dist:
+            for c in cams:
+                dist_R.append(len(dist_rhs))
+                dist_C.append(gcol[c] + 2)
+                dist_rhs.append(-G[c][2] if tilt_on else 0.0)
 
         if R:
             Jc = sp.csr_matrix(
@@ -773,6 +852,12 @@ def _solve(frames, B0, edges, opts, px_per_unit, init=None):
                            shape=(len(tilt_rhs), ncol)) * wg
         N = (N + Jp.T @ Jp + Jt.T @ Jt).tocsc()
         g = g + Jp.T @ (pr_rhs * pr_w) + Jt.T @ (np.array(tilt_rhs) * wg)
+        if solve_dist:
+            wd = (1.0 / opts.sigma_distortion) if tilt_on else 1e6
+            Jd = sp.csr_matrix((np.ones(len(dist_rhs)), (dist_R, dist_C)),
+                               shape=(len(dist_rhs), ncol)) * wd
+            N = (N + Jd.T @ Jd).tocsc()
+            g = g + Jd.T @ (np.array(dist_rhs) * wd)
         N = N + sp.identity(ncol, format='csc') * 1e-6
         d = spl.splu(N).solve(g)
         if debug:
@@ -785,7 +870,7 @@ def _solve(frames, B0, edges, opts, px_per_unit, init=None):
             D[:2] += d[col[k]:col[k] + 6].reshape(2, 3)
             B[k] = (_h(B[k]) @ D)[:2]
         for c in cams:
-            G[c] = G[c] + d[gcol[c]:gcol[c] + 2]
+            G[c] = G[c] + d[gcol[c]:gcol[c] + ng]
     return B, G
 
 
@@ -828,6 +913,10 @@ def format_report(report):
                  'edge: %d/%d' % (report['rejected_edges'],
                                   report['frames_with_edges'],
                                   report['frames']))
+    if report.get('distortion_corner_px'):
+        lines.append('lens distortion (px at the image corner): ' + ', '.join(
+            '%s %+.1f' % kv
+            for kv in sorted(report['distortion_corner_px'].items())))
     if report.get('tilt_per_kpx'):
         lines.append('camera tilt (scale change per 1000 px, x y): '
                      + ', '.join('%s %+.2f%% %+.2f%%'
@@ -1018,7 +1107,7 @@ def _camera_positions(frames, T):
     return N
 
 
-def _height_grids(frames, T, N, edges, store, matcher, opts):
+def _height_grids(frames, T, N, edges, corr, opts):
     """Per-frame grids of g = h / (H - h), the parallax of the terrain per
     unit of camera baseline.
 
@@ -1030,7 +1119,7 @@ def _height_grids(frames, T, N, edges, store, matcher, opts):
     shift by tens of pixels between consecutive frames, which is most of
     what the flat solution cannot fit.  For a true match the ground residual
     T_B(q) - T_A(p) is parallel to the baseline N_A - N_B, and g is its
-    length in baseline units; all ratio-test matches of every matched pair
+    length in baseline units; all putative matches of every matched pair
     with a baseline are tested against that line and the survivors pooled
     into a coarse grid per frame.  Returns {k: 2-D float32 grid}.
     """
@@ -1044,15 +1133,10 @@ def _height_grids(frames, T, N, edges, store, matcher, opts):
         n2 = float(d @ d)
         if n2 < opts.height_min_baseline_m ** 2:
             continue                     # same trigger: nothing to measure
-        fa, fb = store.get(i), store.get(j)
-        if fa is None or fb is None:
+        pq = corr.putative(i, j)
+        if pq is None or len(pq[0]) < 12:
             continue
-        ix, d1, d2 = matcher.knn2(i, fa[1], j, fb[1])
-        good = d1 < opts.match_ratio * d2
-        if good.sum() < 12:
-            continue
-        p = fa[0][good].astype(np.float64)
-        q = fb[0][ix[good]].astype(np.float64)
+        p, q = pq
         r = _apply_h(T[j], q) - _apply_h(T[i], p)
         g = r @ d / n2
         perp = np.linalg.norm(r - np.outer(g, d), axis=1)
@@ -1253,6 +1337,19 @@ def refine_placements(site_folder, frames, opts=None, edges_out=None):
              else os.path.join(site_folder, f['rel']) for f in frames]
     store = _FeatureStore(paths, opts)
     matcher = _Matcher(opts.use_gpu)
+    learned, use_sift = None, True
+    if 'lightglue' in opts.matcher:
+        from viame.measurement import registration_learned as _rl
+        why = _rl.unavailable()
+        if why:
+            say('learned matcher not used: %s' % why)
+        else:
+            learned = _rl.LearnedMatcher(
+                paths, [(f['width'], f['height']) for f in frames], A0,
+                scale=opts.learned_scale,
+                max_keypoints=opts.learned_keypoints)
+            use_sift = 'sift' in opts.matcher
+    corr = _Correspondences(store, matcher, opts, learned, use_sift)
     rng = np.random.RandomState(opts.seed)
     B0 = {k: _to_norm(A0[k], frames[k]['width'], frames[k]['height'])
           for k in placed}
@@ -1301,6 +1398,11 @@ def refine_placements(site_folder, frames, opts=None, edges_out=None):
             pairs = _candidate_pairs(
                 frames, [cur.get(k) for k in range(n)], opts,
                 loop_pad=opts.footprint_pad_m)
+            if learned is not None:
+                n_re = learned.update_placements(cur)
+                if n_re:
+                    say('learned features of %d re-oriented frames are '
+                        'extracted again' % n_re)
         done = {(e['i'], e['j']) for e in edges}
         pairs = [p for p in pairs if (p[0], p[1]) not in done
                  and tried.get((p[0], p[1]), 0) < 2]
@@ -1314,8 +1416,8 @@ def refine_placements(site_folder, frames, opts=None, edges_out=None):
                 for c in ('seq', 'xcam', 'loop'))))
         if not pairs:
             break
-        store.prefetch(sorted({k for i, j, _, _ in pairs for k in (i, j)}),
-                       progress=say)
+        corr.prefetch(sorted({k for i, j, _, _ in pairs for k in (i, j)}),
+                      progress=say)
         t1 = time.time()
         new_edges = []
         for n_done, (i, j, cls, ov) in enumerate(sorted(pairs)):
@@ -1323,13 +1425,10 @@ def refine_placements(site_folder, frames, opts=None, edges_out=None):
             if (n_done + 1) % 500 == 0:
                 say('matched %d/%d pairs [%.0f s]'
                     % (n_done + 1, len(pairs), time.time() - t1))
-            fa, fb = store.get(i), store.get(j)
-            if fa is None or fb is None:
-                continue
             P = (np.linalg.inv(_h(cur[j])) @ _h(cur[i]))[:2]
             # revisit pairs get the wide search only while their placement
             # is still the initial one
-            m = _match_pair(fa, fb, i, j, P, matcher, opts,
+            m = _match_pair(corr.putative(i, j), P, opts,
                             wide=(cls == 'loop' and sol is None))
             if m is None:
                 continue
@@ -1359,8 +1458,8 @@ def refine_placements(site_folder, frames, opts=None, edges_out=None):
             T_now = {k: _compose_T(frames, sol, k) for k in placed}
             T_now = {k: v for k, v in T_now.items() if v is not None}
             cam_pos = _camera_positions(frames, T_now)
-            grids = _height_grids(frames, T_now, cam_pos, edges, store,
-                                  matcher, opts)
+            grids = _height_grids(frames, T_now, cam_pos, edges, corr,
+                                  opts)
             if not grids:
                 break
             _height_correct_edges(frames, T_now, cam_pos, grids, edges, opts)
@@ -1371,8 +1470,8 @@ def refine_placements(site_folder, frames, opts=None, edges_out=None):
             T_now = {k: _compose_T(frames, sol, k) for k in placed}
             T_now = {k: v for k, v in T_now.items() if v is not None}
             cam_pos = _camera_positions(frames, T_now)
-            grids = _height_grids(frames, T_now, cam_pos, edges, store,
-                                  matcher, opts)
+            grids = _height_grids(frames, T_now, cam_pos, edges, corr,
+                                  opts)
             span = [float(g.max() - g.min()) for g in grids.values()]
             say('terrain height grids for %d frames; median spread %.3f of '
                 'the baseline' % (len(grids), np.median(span) if span else 0))
@@ -1392,6 +1491,14 @@ def refine_placements(site_folder, frames, opts=None, edges_out=None):
             touched.update((e['i'], e['j']))
     report['frames_with_edges'] = len(touched)
     report['px_per_unit'] = px_per_unit
+    if opts.solve_distortion:
+        # radial distortion as the displacement at the image corner, pixels
+        report['distortion_corner_px'] = {
+            str(c): float(g[2] * max(
+                (0.5 * np.hypot(frames[k]['width'], frames[k]['height'])
+                 / _PIX_NORM) ** 3 * _PIX_NORM
+                for k in placed if frames[k]['cam'] == c))
+            for c, g in G.items() if len(g) > 2}
     # tilt as the footprint-scale change across 1000 px of image
     report['tilt_per_kpx'] = {str(c): [float(g[0]), float(g[1])]
                               for c, g in G.items()}

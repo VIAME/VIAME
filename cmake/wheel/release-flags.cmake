@@ -82,6 +82,9 @@ set( VIAME_ENABLE_PYTORCH-VIDEO       ON  CACHE BOOL "" )
 # No pipeline names an MDNet tracker or a Vertex AI process.
 set( VIAME_ENABLE_PYTORCH-MDNET       OFF CACHE BOOL "" )
 set( VIAME_ENABLE_VERTEX_AI           OFF CACHE BOOL "" )
+# LightGlue only adds its pip packages; the learned matcher's code ships
+# regardless, and registration falls back to SIFT where lightglue is absent.
+set( VIAME_ENABLE_PYTORCH-LIGHTGLUE   OFF CACHE BOOL "" )
 # One pipeline (database_apply_svm_models.pipe) reads a PostgreSQL index, and
 # the plugin is its own library, lib/viame/viame_postgresql, which the wheel's
 # contents do not take; the other index pipelines work without it.

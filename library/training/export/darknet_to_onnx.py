@@ -75,7 +75,7 @@ def darknet_to_onnx(cfg_fpath,
                     labels_fpath=None,
                     batch_size=1,
                     opset_version=17,
-                    score_thresh=0.01,
+                    score_thresh=0.1,
                     nms_thresh=0.45,
                     resize_mode='squash',
                     write_modelspec=True):
@@ -158,7 +158,7 @@ def main(argv=None):
                         help='.lbl class-name list (defaults to <cfg>.lbl)')
     parser.add_argument('--batch-size', type=int, default=1,
                         help='0 or less exports a dynamic batch axis')
-    parser.add_argument('--score-thresh', type=float, default=0.01)
+    parser.add_argument('--score-thresh', type=float, default=0.1)
     parser.add_argument('--nms-thresh', type=float, default=0.45)
     parser.add_argument('--resize-mode', choices=['squash', 'letterbox'],
                         default='squash',

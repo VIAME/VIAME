@@ -3148,3 +3148,43 @@ to get it wrong again:
 **Not done, and in `lite-completion.md` section 4**: the dependency install
 has not been run from the new locks; thirteen of nineteen forks are not
 checked out here and so not checked; `kwimage` is pinned below its own fix.
+
+## Merging main's December work (2026-12-18)
+
+Twenty-six commits from `main`, three of them the wheel fixes made on
+`main-lite` first and carried there. The rest bring ALIKED + LightGlue as an
+optional registration matcher, structure-from-motion placement and a lens
+distortion term for registration, cross-view score fusion, terrain height
+and sighting ids for the suppressor, TreeLink as the default tracker trainer,
+the Vertex AI `output_format`, score thresholds for ONNX and MIT-YOLO, and
+the RF-DETR motion video configs moved from `default-fish` back to core.
+
+**Ported rather than taken whole**: `main`'s new code reaches for cv2 in
+five places. `registration_learned` now decodes with PIL (JPEG `draft`
+for the reduced read, as `registration_refine._read_gray` does) and warps
+with `image_kernels.warp_affine`; `sfm_surface` fits its plane homography
+with `geometry.fit_homography` (all points, as cv2's method 0, without its
+final Levenberg-Marquardt polish) and smooths with
+`image_kernels.median_blur`. `VIAME_ENABLE_PYTORCH-LIGHTGLUE` gets
+`lightglue.in` and locks for 3.10 and 3.12, compiled with `opencv-python`
+excluded. `main`'s `register_algorithms.cxx` aliases exist so `main`
+accepts this branch's names, and are not brought here.
+
+**Baselines moved**, each for a change `main` made on purpose:
+
+* `pipes.json`: `train_tracker_default.conf` trains `tree_link`,
+  `bytetrack`, `botsort` (was `bytetrack`, `botsort`, `homog_iou`), from
+  `b5e29470f`; `train_detector_rf_detr_l_1728_mot_all.conf` is new to core.
+* `install.txt`: `measurement/registration_learned.py` and
+  `measurement/colmap/sfm_surface.py`, and the two motion configs.
+
+**Not covered by a test**: neither the learned matcher nor SfM placement
+has one here, on `main` or on this branch. The ported calls were checked in
+isolation (the reduced JPEG and the PNG reads give the same tensor shape;
+`fit_homography` recovers a known homography to 1e-14), not end to end.
+
+The suite otherwise has thirteen failures, none in a file the merge
+touched: `run.py` no longer takes `--init` (summarize, debayer), a missing
+`utility_track_selections_default_mask.pipe`, empty descriptor databases
+cascading through the index and query examples, and the VLM pipelines run
+with no class name.
