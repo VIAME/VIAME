@@ -33,6 +33,13 @@ configure time.
 
 `common_*.pipe` are includes rather than entry points, and are carried when
 something selected includes them -- the closure is what is emitted.
+
+**Every template ships**, used or not. A trainer names one as its
+`pipeline_template`, and trainers in add-on packs name templates that live
+here, in the base: `default-fish`'s `train_detector_rf_detr_l_1728_mot_mim.conf`
+uses `templates/embedded_rf_detr_motion.pipe`. Carrying only those a shipped
+config uses dropped that one from 0.23.7. Their `models/` paths are what
+training writes, not what they need, so the model rule does not apply.
 """
 
 import argparse
@@ -196,6 +203,15 @@ def main(argv=None):
                              "mentions weights in a spelling not recognised"))
             continue
         selected |= chain
+
+    for template in sorted((root / "templates").glob("*.pipe")):
+        if not built(template):
+            continue
+        try:
+            selected |= closure(template, root)
+        except ValueError as exc:
+            left_out.append((template.relative_to(root).as_posix(),
+                             str(exc).replace(str(root) + "/", "")))
 
     selected = {p for p in selected if built(p)}
 
