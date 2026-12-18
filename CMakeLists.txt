@@ -618,8 +618,15 @@ if( VIAME_ENABLE_CUDNN )
       "${CUDA_PARENT_DIR}/cuda-*/targets/aarch64-linux" )
   endif()
 
+  # NAMES_PER_DIR: the hints are in order of preference, so a directory must
+  # win over a name. Without it CMake tries each name in every directory
+  # first, and a CUDNN_ROOT_DIR holding only `libcudnn.so.9` -- the
+  # nvidia-cudnn-cu13 pip package has no unversioned link -- lost to any
+  # sibling toolkit's `libcudnn.so` the glob above found, so a CUDA 13 build
+  # linked a CUDA 12.4 cuDNN while saying it used the one named.
   find_library( CUDNN_LIBRARY REQUIRED
     NAMES cudnn cudnn64 libcudnn.so libcudnn.so.9 libcudnn.so.8
+    NAMES_PER_DIR
     HINTS ${CUDNN_ROOT_DIR}
           ${CUDNN_ROOT_DIR}/..
           ${CUDNN_ROOT_DIR}/lib/x64
