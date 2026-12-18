@@ -1,0 +1,16 @@
+# What `VIAME_ENABLE_PYTORCH-LIGHTGLUE` adds.
+#
+# ALIKED keypoints and the LightGlue matcher, an optional source of matches
+# for survey registration (`library/measurement/registration_learned.py`).
+# LightGlue is Apache-2.0, its ALIKED code BSD-3-Clause, kornia Apache-2.0.
+# LightGlue has no PyPI release, so it is pinned to a commit. Its own
+# requirements name opencv-python, which this tree declares nowhere (see
+# README, OpenCV), so it is compiled with that package excluded; the learned
+# matcher reaches for cv2 only inside the branch that uses it. The two sets
+# of weights are fetched by torch.hub on first use.
+#
+# Compiled with the accelerator's lock as a constraint.
+
+lightglue @ git+https://github.com/cvg/LightGlue.git@5a650c444718caffc2669dc0094cde908f42dd73
+kornia==0.8.2
+kornia_rs==0.2.0

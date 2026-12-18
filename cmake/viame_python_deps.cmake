@@ -104,6 +104,11 @@ if( VIAME_ENABLE_COLMAP )
   list( APPEND _viame_locks "${_viame_req_dir}/colmap.lock" )
 endif()
 
+# ALIKED + LightGlue, the optional learned matcher for survey registration
+if( VIAME_ENABLE_PYTORCH-LIGHTGLUE )
+  list( APPEND _viame_locks "${_viame_req_dir}/lightglue.lock" )
+endif()
+
 if( VIAME_ENABLE_TESTS )
   list( APPEND _viame_locks "${_viame_req_dir}/test.lock" )
 endif()

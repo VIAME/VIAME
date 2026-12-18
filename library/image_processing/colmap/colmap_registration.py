@@ -99,8 +99,14 @@ class ColmapRegistration(ViameProcess):
         _add_declare_config(
             self, 'method', 'hybrid',
             'Registration method: "hybrid" (affine chains + rig cross-camera '
-            'consensus + GPS geo-anchoring) or "metadata" (GPS footprints '
-            'only, no image registration).')
+            'consensus + GPS geo-anchoring), "metadata" (GPS footprints '
+            'only, no image registration) or "sfm" (structure from motion: '
+            'camera poses and 3-D points, giving a placement per image and '
+            'a terrain-height model for export_height). "sfm" is meant for '
+            'low-altitude imagery of ground with real relief (drone '
+            'surveys), where one flat mapping per image is far off; it '
+            'needs pycolmap, takes minutes for tens of images, and leaves '
+            'images it cannot register (open water) unplaced.')
         _add_declare_config(
             self, 'water_method', 'auto',
             'Water/land classifier for the hybrid method (auto|svm|sift).')
@@ -130,6 +136,20 @@ class ColmapRegistration(ViameProcess):
             'GPS fixes for at least 90% of the images; otherwise ignored). '
             'Several times faster on a site, with the same refined result on '
             'the 2024 rig sites it was measured on.')
+        _add_declare_config(
+            self, 'refine_matcher', 'sift',
+            'Source of image correspondences for global_refine: sift, '
+            'aliked_lightglue (learned keypoints and matcher) or '
+            'sift+aliked_lightglue (both pooled). The learned matcher finds '
+            'more links between repeat passes and between rig cameras; it '
+            'needs the lightglue python package and a GPU to be practical, '
+            'and sift is used when the package is missing.')
+        _add_declare_config(
+            self, 'refine_distortion', 'false',
+            'With global_refine, also solve one radial lens distortion term '
+            'per camera. The exported homographies cannot carry it; it only '
+            'keeps lens distortion out of the placements, and its size is '
+            'logged.')
         _add_declare_config(
             self, 'gps_chain_reconcile', 'true',
             'Correct per-frame GPS positions that disagree with the image '
@@ -251,6 +271,10 @@ class ColmapRegistration(ViameProcess):
                                    'true', '1', 'yes', 'on')
         self._gps_start = (self.config_value('gps_start')
                            or 'false').lower() in ('true', '1', 'yes', 'on')
+        self._refine_matcher = (self.config_value('refine_matcher')
+                                or 'sift').strip().lower()
+        self._refine_distortion = self.config_value(
+            'refine_distortion').strip().lower() in ('true', '1', 'yes', 'on')
         self._cache = self.config_value('cache') or None
         self._export_homogs = self.config_value('export_homogs') or None
         self._export_height = self.config_value('export_height') or None
@@ -435,6 +459,10 @@ class ColmapRegistration(ViameProcess):
             # Appended only when on, so caches written without the joint
             # refinement keep their key.
             blob += f'|refine=1|gps_start={self._gps_start}'
+            if self._refine_matcher != 'sift':
+                blob += f'|matcher={self._refine_matcher}'
+            if self._refine_distortion:
+                blob += '|distortion=1'
         return hashlib.sha1(blob.encode('utf-8', 'replace')).hexdigest()
 
     @staticmethod
@@ -503,14 +531,29 @@ class ColmapRegistration(ViameProcess):
              'blocks the first frame and may be slow...'
              % (site_folder, scope, self._method, self._flight_log or 'none'))
         height = {}
-        homogs = pcc.compute_frame_homographies(
-            site_folder, flight_logs=self._flight_log, method=self._method,
-            water_method=self._water_method, images=images,
-            height_out=height,
-            reg_overrides={'gps_chain_reconcile': self._gps_chain_reconcile,
-                           'chain_anchored_placement': self._chain_anchored,
-                           'global_refine': self._global_refine,
-                           'gps_start': self._gps_start})
+        homogs = None
+        if self._method == 'sfm':
+            from viame.measurement.colmap import sfm_surface
+            why = sfm_surface.unavailable()
+            if why:
+                _log('method=sfm is unavailable (%s); using hybrid' % why)
+            else:
+                homogs, height = sfm_surface.sfm_placements(
+                    site_folder, flight_logs=self._flight_log, images=images)
+        if homogs is None:
+            homogs = pcc.compute_frame_homographies(
+                site_folder, flight_logs=self._flight_log,
+                method='hybrid' if self._method == 'sfm' else self._method,
+                water_method=self._water_method, images=images,
+                height_out=height,
+                reg_overrides={
+                    'gps_chain_reconcile': self._gps_chain_reconcile,
+                    'chain_anchored_placement': self._chain_anchored,
+                    'global_refine': self._global_refine,
+                    'gps_start': self._gps_start,
+                    'refine_options': {
+                        'matcher': self._refine_matcher,
+                        'solve_distortion': self._refine_distortion}})
         by_name = {}
         n_geo = 0
         for rel, info in homogs.items():

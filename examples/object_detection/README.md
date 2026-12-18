@@ -313,6 +313,32 @@ Example add-ons include:
 
 These add-ons can be installed via the VIAME add-on manager. Once installed, their detection pipelines become available both on the command line and in the GUI.
 
+## Improving Model Scores
+
+When a trained detector does not score well enough, these are the things to try. Which of them helps most depends on the problem, so they are not listed in any order of importance. Measure each change on annotated sequences that were not used for training, as described in [scoring and evaluation](https://viame.github.io/VIAME/sections/scoring_and_evaluation.html).
+
+**1. More varied training data.** By far the most frequent cause of poor detection performance is training data drawn from too few sequences. Annotating more frames of the same video adds little; annotating a larger variety of sequences adds a lot. Aim to cover the different backgrounds, object orientations and distances, and conditions (lighting, water clarity, depth, season, camera and platform) the model will meet in use.
+
+**2. Consolidate categories with few annotations.** Categories with only a small number of annotations are learned poorly and can also pull down the scores of the categories they are confused with. One option is to consolidate several categories into one (for example, rare species into their genus or a group), which is done in the labels file without editing the annotations: see [labels files](https://viame.github.io/VIAME/sections/object_detector_training.html#labels-files).
+
+**3. A one-class detector followed by a classifier.** Instead of one detector that both finds and names objects, train a detector with a single category for all fish (or all objects of interest), then a separate classifier that re-labels each of its detections. The detector then learns from every annotation, whichever category it has, and the classifier only has to tell categories apart on image chips. The one-class detector is trained by listing every category as a synonym of one name in the labels file. The classifier is trained with `train_reclassifier_default.conf` and appears in pipeline files as a `refine_detections` process (the *refiner*) placed after the detector.
+
+**4. A fusion model.** The approaches above can be combined: a per-category detector, a one-class detector and a reclassifier, with their outputs merged into one set of detections. The `gfit` add-on pipelines are built this way. The settings for merging the detectors are learned from annotated data with the `viame ensemble` tool: see [detector ensembles and fusion](https://viame.github.io/VIAME/sections/detector_ensembles.html).
+
+**5. Tracking, for video.** A tracker links the detections of one object across frames, and the category scores can then be averaged along each track. One blurred or badly posed frame then no longer decides the species. The default tracking pipelines already do this. See the [object tracker training](https://viame.github.io/VIAME/sections/object_tracker_training.html#improving-tracking-results).
+
+Other things worth checking:
+
+- **Complete annotation.** On every frame used for training, annotate every object of the trained categories. An object left unannotated is taught to the model as background.
+- **Frames without objects.** Include some frames of empty background, particularly of backgrounds the detector raises false alarms on.
+- **Consistent labels.** If annotators disagree on where a box ends or on which category a difficult object is, the model cannot do better than they do.
+- **Object size.** Objects only a few pixels across after the image is resized to the network input are lost. Use a higher-resolution configuration or a tiling (windowed) one for small objects in large images.
+- **Motion.** For video from a fixed or slowly moving camera, the motion detector configurations help with objects that are hard to see in one frame.
+- **Score threshold.** Detections are written with low scores included. Pick the threshold used for counting from the precision-recall curve on held-out data, per category if needed.
+- **Starting weights.** Fine-tuning from a model trained on similar imagery usually beats starting from generic weights when annotations are limited.
+
+After all of the above, the remaining errors are sometimes a limitation of the models themselves. Detection models are not perfect: small, blurred, heavily occluded or camouflaged objects, and categories that differ only in fine detail, can stay difficult however much data is added. This is true of the field as a whole, not only of VIAME: the models here come from the broader open source computer vision community, where detection methods are still improving year to year. As newer ones are released they are added to VIAME, so it is worth retraining on the same annotations when a new release adds model configurations.
+
 ## DIVE Documentation
 
 Detection pipelines are grouped in the DIVE menus by the first word of the pipeline file name, and the canned detectors available on web and desktop are listed in [DIVE pipelines and training](https://viame.github.io/VIAME/sections/dive/Pipeline-Documentation.html). Detector output lands as editable annotations; see the [DIVE annotation quickstart](https://viame.github.io/VIAME/sections/dive/Annotation-QuickStart.html) for correcting it and [DIVE scoring](https://viame.github.io/VIAME/sections/dive/Scoring.html) for comparing a detector against ground truth.

@@ -210,6 +210,8 @@ configs/pipelines/train_detector_netharn_rf_detr_l_seg_kp_1728.conf
 configs/pipelines/train_detector_rf_detr_default.conf
 configs/pipelines/train_detector_rf_detr_l_1024.conf
 configs/pipelines/train_detector_rf_detr_l_1728.conf
+configs/pipelines/train_detector_rf_detr_l_1728_mot_all.conf
+configs/pipelines/train_detector_rf_detr_l_1728_mot_mim.conf
 configs/pipelines/train_detector_rf_detr_l_1728_mot_opt.conf
 configs/pipelines/train_detector_rf_detr_l_1728_video.conf
 configs/pipelines/train_detector_rf_detr_l_1728_video_1s2s.conf
@@ -1386,6 +1388,7 @@ lib/python3.10/site-packages/viame/measurement/_projection.so
 lib/python3.10/site-packages/viame/measurement/colmap/__init__.py
 lib/python3.10/site-packages/viame/measurement/colmap/prior_coverage_sfm.py
 lib/python3.10/site-packages/viame/measurement/colmap/reconstruction.py
+lib/python3.10/site-packages/viame/measurement/colmap/sfm_surface.py
 lib/python3.10/site-packages/viame/measurement/curved_measurement.py
 lib/python3.10/site-packages/viame/measurement/interactive_stereo.py
 lib/python3.10/site-packages/viame/measurement/measure_curved_process.py
@@ -1419,6 +1422,7 @@ lib/python3.10/site-packages/viame/measurement/onnx/run_epipolar_onnx.py
 lib/python3.10/site-packages/viame/measurement/onnx/triangulate.py
 lib/python3.10/site-packages/viame/measurement/prior_coverage_opencv.py
 lib/python3.10/site-packages/viame/measurement/projection.py
+lib/python3.10/site-packages/viame/measurement/registration_learned.py
 lib/python3.10/site-packages/viame/measurement/registration_refine.py
 lib/python3.10/site-packages/viame/measurement/stereo/__init__.py
 lib/python3.10/site-packages/viame/measurement/stereo/fast_foundation_stereo.py

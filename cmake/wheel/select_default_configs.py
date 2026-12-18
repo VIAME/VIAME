@@ -35,11 +35,12 @@ configure time.
 something selected includes them -- the closure is what is emitted.
 
 **Every template ships**, used or not. A trainer names one as its
-`pipeline_template`, and trainers in add-on packs name templates that live
-here, in the base: `default-fish`'s `train_detector_rf_detr_l_1728_mot_mim.conf`
-uses `templates/embedded_rf_detr_motion.pipe`. Carrying only those a shipped
-config uses dropped that one from 0.23.7. Their `models/` paths are what
-training writes, not what they need, so the model rule does not apply.
+`pipeline_template`, and trainers in add-on packs can name templates that
+live here, in the base. Carrying only those a shipped config used dropped
+`templates/embedded_rf_detr_motion.pipe` from the first 0.23.7 pack, while
+`train_detector_rf_detr_l_1728_mot_mim.conf`, which uses it, sat in the
+`default-fish` add-on. Their `models/` paths are what training writes, not
+what they need, so the model rule does not apply.
 """
 
 import argparse
