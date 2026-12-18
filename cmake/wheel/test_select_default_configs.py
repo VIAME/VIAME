@@ -99,6 +99,20 @@ def test_a_trainer_brings_its_template():
     assert "templates/embedded_default.pipe" in shipped, shipped
 
 
+def test_a_template_no_shipped_config_uses_still_ships():
+    # An add-on's trainer names it; 0.23.7 was first packed without
+    # templates/embedded_rf_detr_motion.pipe for that reason
+    shipped, _ = _select({
+        "templates/embedded_rf_detr_motion.pipe":
+            "include common_default_input.pipe\n"
+            "relativepath deployed = models/[-MODEL-]\n",
+        "common_default_input.pipe": PLAIN,
+        "detector_default.pipe": PLAIN,
+    })
+    assert "templates/embedded_rf_detr_motion.pipe" in shipped, shipped
+    assert "common_default_input.pipe" in shipped, shipped
+
+
 def test_a_pipeline_that_runs_a_missing_model_is_still_left_out():
     """The rule the selector exists for, which the fix must not loosen."""
     shipped, _ = _select({
