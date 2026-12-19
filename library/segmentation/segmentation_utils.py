@@ -626,7 +626,7 @@ def polygon_keypoint_algo():
     clip_to_mask), so interactively derived head/tail agree with batch."""
     global _KEYPOINT_ALGO
     if _KEYPOINT_ALGO is None:
-        from kwiver.vital.algo import RefineDetections
+        from viame.algo import RefineDetections
         algo = RefineDetections.create("add_keypoints_from_mask")
         cfg = algo.get_configuration()
         cfg.set_value("method", "hull_extremes")
@@ -674,7 +674,7 @@ def polygon_to_keypoints(polygon) -> Optional[Tuple[List[float], List[float]]]:
 
 def polygons_to_keypoints(polygons) -> Optional[Tuple[List[float], List[float]]]:
     """Derive one head/tail pair from all components of a fish's mask."""
-    from kwiver.vital.types import (
+    from viame.types import (
         DetectedObject, DetectedObjectSet, BoundingBoxD, ImageContainer, Image)
 
     rasterized = polygons_to_mask(polygons)

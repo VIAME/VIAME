@@ -3188,3 +3188,71 @@ touched: `run.py` no longer takes `--init` (summarize, debayer), a missing
 `utility_track_selections_default_mask.pipe`, empty descriptor databases
 cascading through the index and query examples, and the VLM pipelines run
 with no class name.
+
+## The wheel runs what it registers (2026-12-19)
+
+`pip install viame` registered every process the pipelines name, and a run
+then failed on whatever framework the process imported. Three changes close
+most of that gap.
+
+**The research forks are vendored.** DEIMv2, DINOv3, LitDet, MIT-YOLO,
+SAM3, SLEAP-NN, FoundationStereo and imgaug have no wheel on any index, or
+carry a VIAME patch a published one lacks, and PyPI refuses a git-URL
+dependency. `viame_vendor_fork` copies each into `viame.<name>` as it does
+`rfdetr` and `sam2`: 4.4 MB of the compressed wheel. `vendor_python_fork.py`
+learned the import forms these use (`import x as y`, `import x.a.b`, Hydra's
+`pkg://x`), several top-level names per fork (`--also`, for
+FoundationStereo's `core` and `depth_anything`, which go under
+`viame.foundation_stereo`), and a directory outside the package
+(`--extra-dir`, for DEIMv2's `configs`). Its string rule now needs an
+identifier after the dot: the first run rewrote SAM3's `"sam3.1"` version
+string to `"viame.sam3.1"`. `baseline:vendor_fork` tests the rules. VIAME's
+wrappers import the vendored copies on every build, desktop included, with
+one exception: netharn still imports `imgaug` by that name, because kwimage
+recognises augmenters by type against its own `import imgaug`, and handed a
+`viame.imgaug` one it called it as a function
+(`train_netharn_cfrnn_from_viame_csv` caught it). Where no imgaug is
+installed, `viame.object_detectors.netharn` points the name at the vendored
+copy for every importer. `module_aliases.aliased()` maps a checkpoint's old module paths
+(`yolo.*`, FoundationStereo's `core.*`) while it unpickles.
+
+**Extras.** `cmake/wheel/extras.txt`, one section per family, gives
+`viame[sam3]`, `viame[sleap]`, ... and a generated `viame[all]`;
+`build_wheel.py --extras-from` writes them as `Provides-Extra`.
+
+**torch 2.16 removed TorchScript.** `torch.jit.script` is gone, and SAM2's
+transforms call it in their constructor, so the published 0.23.7 cannot run
+SAM2 under the torch it resolves today; netharn's Mish and SAM3's box ops
+use it as a decorator at import. Each now scripts where the function exists
+and runs eager where it does not (the sam2 and sam3 overlays, `sam3.patch`,
+`netharn/layers/mish.py`). `sam3.patch` also stops finding its tokenizer
+vocabulary through `pkg_resources` by distribution name, which named the
+wrong package once vendored.
+
+**Two `kwiver.vital` imports** came in with merges from `main`, inside
+functions (`object_detectors/base.py`'s track helpers,
+`segmentation_utils`'s keypoint algorithm), and failed only in the wheel,
+which has no `kwiver` package: SAM3 detection died at its track refinement.
+`baseline:no_kwiver_imports` now fails on any.
+
+**Baselines moved**: `install.txt` and `install_sleap.txt` gain the
+vendored trees, 352 and 172 files. Two tests followed the rename:
+`test_multipolygon_keypoints` stubs `viame.types` rather than
+`kwiver.vital.types`, and `test_sleap_keypoints` puts the installed package
+behind its source-tree `viame`, where the vendored `sleap_nn` is -- its
+CPU train, export, inference and fine-tune now run on that copy.
+
+**Run from a cp312 wheel built from this tree, `viame[all]`, torch 2.16**:
+`detector_sam3_fish` (32 detections on two frames), community-fish YOLO12x,
+the sea-lion DEIM ONNX detector, a netharn GFIT classifier, and
+`tracker_sam3_fish` (no tracks from two unrelated stills; not compared with
+a desktop run). Built without weights, since none are on this machine: a
+DEIMv2 `s` model from its packaged config, the LitDet task from its Hydra
+configs, DINOv3 ViT-S/16, FoundationStereo, SLEAP-NN's model and trainer,
+imgaug augmenters.
+
+**Still outside the wheel**: MMDetection (`mmcv` publishes source only and
+compiles CUDA ops against the torch it runs with), Detectron2, and the
+`learn` pipelines that need both. Each would need a wheel of its own per
+torch and CUDA version. LightGlue stays an option off: it is not a
+submodule, and registration falls back to SIFT without it.

@@ -35,7 +35,7 @@ import ubelt as ub
 def _load_deps():
     global compose, initialize_config_dir, main
     from hydra import compose, initialize_config_dir
-    from yolo.lazy import main
+    from viame.yolo.lazy import main
 
 
 class MITYoloConfig(KWCocoTrainDetectorConfig):
@@ -230,7 +230,7 @@ class MITYoloTrainer(KWCocoTrainDetector):
                     stream.reconfigure(encoding="utf-8", errors="replace")
 
         # Initialize hydra config
-        import yolo.config
+        import viame.yolo.config as _vendored_submodule; from viame import yolo
 
         config_dir = ub.Path(yolo.config.__file__).parent
         hydra_overrides = [

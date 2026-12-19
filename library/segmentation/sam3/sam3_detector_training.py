@@ -95,7 +95,7 @@ def log(msg):
 # =============================================================================
 
 def _matcher():
-    from sam3.train.matcher import BinaryHungarianMatcherV2
+    from viame.sam3.train.matcher import BinaryHungarianMatcherV2
     return BinaryHungarianMatcherV2(focal=True, cost_class=2.0, cost_bbox=5.0,
                                     cost_giou=2.0, alpha=0.25, gamma=2,
                                     stable=False)
@@ -108,14 +108,12 @@ def build_detector(ckpt_path, device, train=True, train_backbone_blocks=0):
     frozen and a matcher is attached so forward_grounding computes the
     one-to-one assignment the loss needs.
     """
-    import pkg_resources
-    from sam3 import model_builder as mb
-    from sam3.model.sam3_multiplex_detector import Sam3MultiplexDetector
-    from sam3.model.vl_combiner import SAM3VLBackboneTri
+    from viame.sam3 import model_builder as mb
+    from viame.sam3.model.sam3_multiplex_detector import Sam3MultiplexDetector
+    from viame.sam3.model.vl_combiner import SAM3VLBackboneTri
     common.patch_sdpa_for_pre_ampere()
 
-    bpe = pkg_resources.resource_filename(
-        "sam3", "assets/bpe_simple_vocab_16e6.txt.gz")
+    bpe = mb._BPE_PATH
     tri_neck = mb._create_multiplex_tri_backbone(
         compile_mode=None, use_fa3=False, use_rope_real=False)
     backbone = SAM3VLBackboneTri(scalp=0, visual=tri_neck,
@@ -183,9 +181,9 @@ def export_checkpoint(state, source_ckpt, out_path):
 
 def build_loss(distributed):
     """SAM 3's detection objective (sam3.train), per the fine-tune recipe."""
-    from sam3.train.loss.loss_fns import Boxes, IABCEMdetr, Masks
-    from sam3.train.loss.sam3_loss import Sam3LossWrapper
-    from sam3.train.matcher import BinaryOneToManyMatcher
+    from viame.sam3.train.loss.loss_fns import Boxes, IABCEMdetr, Masks
+    from viame.sam3.train.loss.sam3_loss import Sam3LossWrapper
+    from viame.sam3.train.matcher import BinaryOneToManyMatcher
     return Sam3LossWrapper(
         loss_fns_find=[
             Boxes(weight_dict={"loss_bbox": 5.0, "loss_giou": 2.0}),
@@ -283,7 +281,7 @@ class ImageDataset:
         from viame import image_kernels
         import torch
         from PIL import Image
-        from sam3.train.data.sam3_image_dataset import (
+        from viame.sam3.train.data.sam3_image_dataset import (
             Datapoint, FindQueryLoaded, Image as SamImage, InferenceMetadata,
             Object)
 
@@ -366,7 +364,7 @@ class ImageDataset:
 
 def collate(batch):
     import torch
-    from sam3.train.data.collator import collate_fn_api
+    from viame.sam3.train.data.collator import collate_fn_api
     out = collate_fn_api(batch, dict_key="all", with_seg_masks=True)["all"]
     # A batch with no objects (all negatives) collates its masks to a 1-D
     # empty tensor, which the mask loss rejects; give it the [0, H, W] shape.
@@ -392,7 +390,7 @@ def _to_device(obj, device, fields):
 
 def _float_features(x):
     import torch
-    from sam3.model.data_misc import NestedTensor
+    from viame.sam3.model.data_misc import NestedTensor
     if isinstance(x, NestedTensor):
         return NestedTensor(_float_features(x.tensors), x.mask)
     if torch.is_tensor(x):
@@ -411,8 +409,8 @@ def batch_forward(model, batch, device, amp=True):
     backbone split out. Returns the stage outputs and the targets.
     """
     import torch
-    from sam3.model.geometry_encoders import Prompt
-    from sam3.model.model_misc import SAM3Output
+    from viame.sam3.model.geometry_encoders import Prompt
+    from viame.sam3.model.model_misc import SAM3Output
 
     img = batch.img_batch.to(device, non_blocking=True)
     with torch.no_grad(), torch.autocast("cuda", dtype=torch.float16,
@@ -451,7 +449,7 @@ def batch_forward(model, batch, device, amp=True):
 
 
 def train_loss(model, criterion, batch, device, amp=True):
-    from sam3.train.loss.loss_fns import CORE_LOSS_KEY
+    from viame.sam3.train.loss.loss_fns import CORE_LOSS_KEY
     stages, _, target = batch_forward(model, batch, device, amp)
     losses = criterion(stages, [model.back_convert(target)])
     core = losses.pop(CORE_LOSS_KEY)
@@ -541,7 +539,7 @@ def evaluate(model, loader, device, amp=True, min_score=0.05):
     per-rank raw detections too, so a multi-GPU run can pool them.
     """
     import torch
-    from sam3.model.box_ops import box_cxcywh_to_xyxy
+    from viame.sam3.model.box_ops import box_cxcywh_to_xyxy
 
     model.eval()
     dets, n_gt = [], 0
@@ -611,7 +609,7 @@ class DetectorPredictor:
         import torch
         import torch.nn.functional as F
         from PIL import Image
-        from sam3.train.data.sam3_image_dataset import (
+        from viame.sam3.train.data.sam3_image_dataset import (
             Datapoint, FindQueryLoaded, Image as SamImage, InferenceMetadata)
 
         h, w = image_rgb.shape[:2]

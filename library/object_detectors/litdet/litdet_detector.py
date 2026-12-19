@@ -90,7 +90,7 @@ class LitDetDetector(ImageObjectDetector):
             hparams = {}
 
         # Try to load the model using Lightning's load_from_checkpoint
-        from lightning_hydra_detection.tasks.detect_module import DetectLitModule
+        from viame.lightning_hydra_detection.tasks.detect_module import DetectLitModule
 
         # Build the model configuration
         config_path = self._kwiver_config['config_path']
@@ -104,7 +104,7 @@ class LitDetDetector(ImageObjectDetector):
             # Use default litdet config
             with hydra.initialize(
                 version_base="1.3",
-                config_path="pkg://lightning_hydra_detection.configs"
+                config_path="pkg://viame.lightning_hydra_detection.configs"
             ):
                 cfg = hydra.compose(config_name="train.yaml")
 

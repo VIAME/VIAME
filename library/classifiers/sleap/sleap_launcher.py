@@ -26,8 +26,8 @@ def make_labels(records, names):
 
 
 def make_training_config(options, train_path, val_path, output_dir):
-    from sleap_nn.config.get_config import get_data_config, get_model_config, get_trainer_config
-    from sleap_nn.config.training_job_config import TrainingJobConfig
+    from viame.sleap_nn.config.get_config import get_data_config, get_model_config, get_trainer_config
+    from viame.sleap_nn.config.training_job_config import TrainingJobConfig
     device = options['device']
     if device == 'auto':
         import torch
@@ -111,10 +111,10 @@ def evaluate(model_path, records, device='cpu', batch_size=16):
 
 def run_training(request):
     import torch
-    import sleap_nn
+    from viame import sleap_nn
     import sleap_io as sio
     from omegaconf import OmegaConf
-    from sleap_nn.training.model_trainer import ModelTrainer
+    from viame.sleap_nn.training.model_trainer import ModelTrainer
 
     options = request['options']
     names = parse_keypoint_names(options['keypoint_names'])

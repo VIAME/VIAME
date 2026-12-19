@@ -97,7 +97,7 @@ def _patch_sam3_sdpa_for_pre_ampere():
             _SAM3_SDPA_PATCHED = True
             return
         import contextlib
-        from sam3.model import decoder as _sam3_decoder
+        from viame.sam3.model import decoder as _sam3_decoder
 
         @contextlib.contextmanager
         def _noop_sdpa_kernel(*args, **kwargs):
@@ -914,7 +914,7 @@ class SharedSAM3ModelCache:
 
         try:
             if version == 'sam3.1':
-                from sam3.model_builder import build_sam3_predictor
+                from viame.sam3.model_builder import build_sam3_predictor
                 _patch_sam3_sdpa_for_pre_ampere()
 
                 # For SAM 3.1 the multiplex video predictor is the only model
@@ -941,7 +941,7 @@ class SharedSAM3ModelCache:
                 return multiplex, predictor
 
             # Default: SAM 3.0
-            from sam3.model_builder import build_sam3_image_model
+            from viame.sam3.model_builder import build_sam3_image_model
 
             model = build_sam3_image_model(
                 checkpoint_path=checkpoint,
@@ -975,7 +975,7 @@ class SharedSAM3ModelCache:
     def _load_hf_model(cls, checkpoint, device, log):
         """Load model from HuggingFace."""
         try:
-            from sam3.model_builder import build_sam3_image_model
+            from viame.sam3.model_builder import build_sam3_image_model
 
             model = build_sam3_image_model(
                 checkpoint_path=checkpoint,
@@ -1399,7 +1399,7 @@ class SAM3ModelManager:
             print(f"[SAM3] Detected version: {version}")
 
             if version == 'sam3.1':
-                from sam3.model_builder import build_sam3_predictor
+                from viame.sam3.model_builder import build_sam3_predictor
                 _patch_sam3_sdpa_for_pre_ampere()
 
                 # Build the multiplex predictor once and expose it through
@@ -1430,7 +1430,7 @@ class SAM3ModelManager:
                 return
 
             # SAM 3.0 path (unchanged)
-            from sam3.model_builder import build_sam3_video_model, build_sam3_image_model
+            from viame.sam3.model_builder import build_sam3_video_model, build_sam3_image_model
 
             if use_video_predictor:
                 self._video_predictor = build_sam3_video_model(

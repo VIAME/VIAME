@@ -143,7 +143,7 @@ class MITYoloDetector(ImageObjectDetector):
     def _build_model(self):
         import torch
         from hydra import compose, initialize_config_dir
-        from yolo import (
+        from viame.yolo import (
             AugmentationComposer,
             create_converter,
             create_model,
@@ -171,11 +171,15 @@ class MITYoloDetector(ImageObjectDetector):
             job_name="mit_yolo_detector",
         ):
             train_cfg = compose(config_name=train_config_name)
-            model = create_model(
-                train_cfg.model,
-                class_num=train_cfg.dataset.class_num,
-                weight_path=weight_fpath,
-            ).to(device)
+            # A checkpoint trained before mit-yolo was vendored pickles its
+            # classes as `yolo.*`
+            from viame.utilities.module_aliases import aliased
+            with aliased("yolo"):
+                model = create_model(
+                    train_cfg.model,
+                    class_num=train_cfg.dataset.class_num,
+                    weight_path=weight_fpath,
+                ).to(device)
             transform = AugmentationComposer([], train_cfg.image_size)
             converter = create_converter(
                 train_cfg.model.name,
@@ -186,7 +190,7 @@ class MITYoloDetector(ImageObjectDetector):
             )
         # monkey-patch the PostProcess call to skip NMS from yolo-mit as NMS is already done in kwiver
         # this prevent running nms from yolo-mit which is not under user control in kwiver (e.g. if returning empty predictions)
-        from yolo.config.config import NMSConfig
+        from viame.yolo.config.config import NMSConfig
 
         # create a dummy nms for post process
         nms_config = NMSConfig(0.0, 0, 0)
@@ -239,7 +243,7 @@ class MITYoloDetector(ImageObjectDetector):
     def detect(self, image_data):
         import torch
         from PIL import Image
-        from yolo.utils.kwcoco_utils import tensor_to_kwimage
+        from viame.yolo.utils.kwcoco_utils import tensor_to_kwimage
 
         full_rgb = image_data.asarray()
         pil_img = Image.fromarray(full_rgb)

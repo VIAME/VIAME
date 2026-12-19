@@ -250,13 +250,41 @@ if( VIAME_ENABLE_PYTHON )
   # `*.py`: rfdetr's backbone reads six `dinov2_configs/*.json` at runtime and
   # sam2 is built entirely from 13 YAML files.
   # ---------------------------------------------------------------------------
+  #
+  # `target` may be a path, `foundation_stereo/core`, for a fork that installs
+  # more than one top-level package; ALSO names the others its code imports,
+  # as `name=viame.dotted.target`, and EXTRA_DIRS vendors a directory from
+  # outside `package_subdir` beneath it, as `src=relative`.
   function( viame_vendor_fork name target fork_dir package_subdir )
-    set( oneValueArgs PATCHES DIFF )
-    cmake_parse_arguments( VF "" "${oneValueArgs}" "" ${ARGN} )
+    set( oneValueArgs PATCHES DIFF LICENCE )
+    set( multiValueArgs ALSO EXTRA_DIRS )
+    cmake_parse_arguments( VF "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN} )
+
+    # A fork whose submodule was never checked out is an empty directory.
+    # Say so and carry on, as `viame_python_forks.cmake` does for the same
+    # case, rather than failing a configure that may never run its pipelines;
+    # the `baseline:install` manifest is what notices it missing from a build
+    # that ships it.
+    if( NOT EXISTS "${fork_dir}/${package_subdir}/__init__.py" )
+      message( WARNING
+        "Not vendoring viame.${target}: ${fork_dir} is not checked out.\n"
+        "    git submodule update --init ${fork_dir}" )
+      return()
+    endif()
 
     _viame_python_package( vf_package )
     set( built
          "${kwiver_python_output_path}/${python_sitename}/${vf_package}/${target}" )
+    string( REPLACE "/" "." dotted "${target}" )
+    if( NOT VF_LICENCE )
+      set( VF_LICENCE "${fork_dir}/LICENSE" )
+    endif()
+    foreach( also IN LISTS VF_ALSO )
+      list( APPEND patch_extra --also "${also}" )
+    endforeach()
+    foreach( extra IN LISTS VF_EXTRA_DIRS )
+      list( APPEND patch_extra --extra-dir "${fork_dir}/${extra}" )
+    endforeach()
 
     set( patch_arg )
     if( VF_PATCHES AND EXISTS "${VF_PATCHES}" )
@@ -276,10 +304,10 @@ if( VIAME_ENABLE_PYTHON )
               "${VIAME_CMAKE_DIR}/viame/vendor_python_fork.py"
               --source  "${fork_dir}/${package_subdir}"
               --name    "${name}"
-              --target  "viame.${target}"
-              --licence "${fork_dir}/LICENSE"
+              --target  "viame.${dotted}"
+              --licence "${VF_LICENCE}"
               --output  "${built}"
-              ${patch_arg}
+              ${patch_arg} ${patch_extra}
       RESULT_VARIABLE vf_result
       OUTPUT_VARIABLE vf_output
       ERROR_VARIABLE  vf_error
@@ -308,6 +336,66 @@ if( VIAME_ENABLE_PYTHON )
       viame_vendor_fork( sam2 sam2
         "${CMAKE_SOURCE_DIR}/packages/pytorch-libs/sam2" "sam2"
         PATCHES "${CMAKE_SOURCE_DIR}/packages/patches/sam2/sam2" )
+    endif()
+
+    # The research forks below have no wheel on any index, or carry a VIAME
+    # patch a published wheel lacks, so a `pip install viame` could not reach
+    # them otherwise. Their own packages are still built and installed by
+    # `viame_python_forks.cmake` for a desktop install; VIAME's code imports
+    # these copies on both.
+    set( _pl "${CMAKE_SOURCE_DIR}/packages/pytorch-libs" )
+    set( _pa "${CMAKE_SOURCE_DIR}/packages/patches" )
+    if( VIAME_ENABLE_PYTORCH-DEIMV2 )
+      # Upstream ships no packaging; its `engine/` is the package and
+      # `configs/` the model configurations beside it.
+      viame_vendor_fork( engine deimv2 "${_pl}/deimv2" "engine"
+        PATCHES "${_pa}/deimv2/engine"
+        EXTRA_DIRS "configs=configs" )
+    endif()
+    if( VIAME_ENABLE_PYTORCH-DINO3 )
+      viame_vendor_fork( dinov3 dinov3 "${_pl}/dino3" "dinov3"
+        LICENCE "${_pl}/dino3/LICENSE.md" )
+    endif()
+    if( VIAME_ENABLE_PYTORCH-LITDET )
+      viame_vendor_fork( lightning_hydra_detection lightning_hydra_detection
+        "${_pl}/litdet" "src/lightning_hydra_detection" )
+    endif()
+    if( VIAME_ENABLE_PYTORCH-MIT-YOLO )
+      viame_vendor_fork( yolo yolo "${_pl}/mit-yolo" "yolo" )
+    endif()
+    if( VIAME_ENABLE_PYTORCH-SAM3 )
+      viame_vendor_fork( sam3 sam3 "${_pl}/sam3" "sam3"
+        PATCHES "${_pa}/sam3/sam3"
+        DIFF    "${_pa}/sam3.patch" )
+    endif()
+    if( VIAME_ENABLE_PYTORCH-SLEAP )
+      viame_vendor_fork( sleap_nn sleap_nn "${_pl}/sleap-nn" "sleap_nn"
+        DIFF "${_pa}/sleap-nn.patch" )
+    endif()
+    if( VIAME_ENABLE_PYTORCH-NETHARN OR VIAME_ENABLE_PYTORCH-MMDET )
+      viame_vendor_fork( imgaug imgaug "${_pl}/imgaug" "imgaug" )
+    endif()
+    if( VIAME_ENABLE_PYTORCH-STEREO )
+      # Two top-level packages, `core` and `depth_anything`, each importing
+      # the other; under one parent so the generic `core` claims no name.
+      set( _fs viame.foundation_stereo )
+      viame_vendor_fork( core foundation_stereo/core
+        "${_pl}/foundation-stereo" "core"
+        PATCHES "${_pa}/foundation-stereo/core"
+        ALSO "depth_anything=${_fs}.depth_anything" )
+      viame_vendor_fork( depth_anything foundation_stereo/depth_anything
+        "${_pl}/foundation-stereo" "depth_anything"
+        PATCHES "${_pa}/foundation-stereo/depth_anything"
+        ALSO "core=${_fs}.core" )
+      _viame_python_package( _fs_package )
+      set( _fs_init "${CMAKE_CURRENT_BINARY_DIR}/foundation_stereo_init.py" )
+      file( WRITE "${_fs_init}"
+        "\"\"\"FoundationStereo, vendored from packages/pytorch-libs/"
+        "foundation-stereo.\"\"\"\n" )
+      install( FILES "${_fs_init}"
+        DESTINATION "${kwiver_python_install_path}/${_fs_package}/foundation_stereo"
+        RENAME      "__init__.py"
+        COMPONENT   runtime )
     endif()
   endif()
 

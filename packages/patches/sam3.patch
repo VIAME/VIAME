@@ -1,53 +1,3 @@
-diff --git a/sam3/train/masks_ops.py b/sam3/train/masks_ops.py
-index eefc17b..06299a5 100644
---- a/sam3/train/masks_ops.py
-+++ b/sam3/train/masks_ops.py
-@@ -110,7 +110,7 @@ def compute_boundary(seg):
- 
- def dilation(mask, kernel_size):
-     """
--    Implements the dilation operation. If the input is on cpu, we call the cv2 version.
-+    Implements the dilation operation. CPU masks use a rectangular max filter.
-     Otherwise, we implement it using a convolution
- 
-     The kernel is assumed to be a square kernel
-@@ -132,11 +132,10 @@ def dilation(mask, kernel_size):
-         return result.view_as(mask) > 0
- 
-     all_masks = mask.view(-1, mask.size(-2), mask.size(-1)).numpy().astype(np.uint8)
--    kernel = np.ones((kernel_size, kernel_size), dtype=np.uint8)
-+    from viame.image_kernels import dilate
- 
--    import cv2
--
--    processed = [torch.from_numpy(cv2.dilate(m, kernel)) for m in all_masks]
-+    processed = [torch.from_numpy(dilate(m, "rect", kernel_size, kernel_size))
-+                 for m in all_masks]
-     return torch.stack(processed).view_as(mask).to(mask)
- 
- 
-diff --git a/sam3/train/transforms/point_sampling.py b/sam3/train/transforms/point_sampling.py
-index 3841724..c38067c 100644
---- a/sam3/train/transforms/point_sampling.py
-+++ b/sam3/train/transforms/point_sampling.py
-@@ -2,7 +2,7 @@
- 
- # pyre-unsafe
- 
--import cv2
-+from scipy.ndimage import distance_transform_edt
- import numpy as np
- import torch
- from PIL import Image as PILImage
-@@ -79,7 +79,7 @@ def center_positive_sample(mask, n_points):
-     points = []
-     for _ in range(n_points):
-         assert np.max(mask) > 0, "Can't sample positive points from an empty mask."
--        dist = cv2.distanceTransform(padded_mask, cv2.DIST_L2, 0)
-+        dist = distance_transform_edt(padded_mask).astype(np.float32)
-         point = np.unravel_index(dist.argmax(), dist.shape)
-         # Mark selected point as background so next point avoids it
-         padded_mask[point[0], point[1]] = 0
 diff --git a/sam3/agent/agent_core.py b/sam3/agent/agent_core.py
 index 47ff212..3123fc5 100644
 --- a/sam3/agent/agent_core.py
@@ -170,6 +120,45 @@ index f5a7867..b539a37 100644
  
          viz_i = Visualizer(
              img_rgb_i,
+diff --git a/sam3/model/box_ops.py b/sam3/model/box_ops.py
+index 59f52e0..fbf6eee 100644
+--- a/sam3/model/box_ops.py
++++ b/sam3/model/box_ops.py
+@@ -10,6 +10,16 @@ from typing import Tuple
+ import torch
+ 
+ 
++def _script(fn):
++    """`torch.jit.script` where it exists, else `fn` as it is.
++
++    TorchScript was removed in torch 2.16, and the eager function or module
++    computes the same thing.
++    """
++    script = getattr(torch.jit, "script", None)
++    return fn if script is None else script(fn)
++
++
+ def box_cxcywh_to_xyxy(x):
+     x_c, y_c, w, h = x.unbind(-1)
+     b = [(x_c - 0.5 * w), (y_c - 0.5 * h), (x_c + 0.5 * w), (y_c + 0.5 * h)]
+@@ -144,7 +154,7 @@ def generalized_box_iou(boxes1, boxes2):
+     return iou - (area - union) / area
+ 
+ 
+-@torch.jit.script
++@_script
+ def fast_diag_generalized_box_iou(boxes1, boxes2):
+     assert len(boxes1) == len(boxes2)
+     box1_xy = boxes1[:, 2:]
+@@ -171,7 +181,7 @@ def fast_diag_generalized_box_iou(boxes1, boxes2):
+     return iou - (tot_area - union) / tot_area
+ 
+ 
+-@torch.jit.script
++@_script
+ def fast_diag_box_iou(boxes1, boxes2):
+     assert len(boxes1) == len(boxes2)
+     box1_xy = boxes1[:, 2:]
 diff --git a/sam3/model/sam3_tracker_utils.py b/sam3/model/sam3_tracker_utils.py
 index 7b6047e..1156360 100644
 --- a/sam3/model/sam3_tracker_utils.py
@@ -194,6 +183,146 @@ index 7b6047e..1156360 100644
          if padding:
              fn_mask_dt = fn_mask_dt[1:-1, 1:-1]
              fp_mask_dt = fp_mask_dt[1:-1, 1:-1]
+diff --git a/sam3/model_builder.py b/sam3/model_builder.py
+index 64c6308..4c3556c 100644
+--- a/sam3/model_builder.py
++++ b/sam3/model_builder.py
+@@ -5,7 +5,6 @@
+ import os
+ from typing import Optional
+ 
+-import pkg_resources
+ import torch
+ import torch.nn as nn
+ from huggingface_hub import hf_hub_download
+@@ -50,6 +49,14 @@ from sam3.model.vl_combiner import SAM3VLBackbone, SAM3VLBackboneTri, TriHeadVis
+ from sam3.sam.transformer import RoPEAttention
+ 
+ 
++# Beside this module rather than looked up by distribution name, which
++# `pkg_resources` needed and which no longer names this package once it is
++# vendored under another
++_BPE_PATH = os.path.join(
++    os.path.dirname(os.path.abspath(__file__)),
++    "assets", "bpe_simple_vocab_16e6.txt.gz")
++
++
+ # Setup TensorFloat-32 for Ampere GPUs if available
+ def _setup_tf32() -> None:
+     """Enable TensorFloat-32 for Ampere GPUs if available."""
+@@ -596,9 +603,7 @@ def build_sam3_image_model(
+         A SAM3 image model
+     """
+     if bpe_path is None:
+-        bpe_path = pkg_resources.resource_filename(
+-            "sam3", "assets/bpe_simple_vocab_16e6.txt.gz"
+-        )
++        bpe_path = _BPE_PATH
+ 
+     # Create visual components
+     compile_mode = "default" if compile else None
+@@ -695,9 +700,7 @@ def build_sam3_video_model(
+         Sam3VideoInferenceWithInstanceInteractivity: The instantiated dense tracking model
+     """
+     if bpe_path is None:
+-        bpe_path = pkg_resources.resource_filename(
+-            "sam3", "assets/bpe_simple_vocab_16e6.txt.gz"
+-        )
++        bpe_path = _BPE_PATH
+ 
+     # Build Tracker module
+     tracker = build_tracker(apply_temporal_disambiguation=apply_temporal_disambiguation)
+@@ -1106,9 +1109,7 @@ def build_sam3_multiplex_video_predictor(
+         Sam3MultiplexVideoPredictor: The fully-initialized predictor
+     """
+     if bpe_path is None:
+-        bpe_path = pkg_resources.resource_filename(
+-            "sam3", "assets/bpe_simple_vocab_16e6.txt.gz"
+-        )
++        bpe_path = _BPE_PATH
+ 
+     from sam3.model.sam3_multiplex_base import Sam3MultiplexPredictorWrapper
+     from sam3.model.sam3_multiplex_detector import Sam3MultiplexDetector
+diff --git a/sam3/train/loss/loss_fns.py b/sam3/train/loss/loss_fns.py
+index e6d2396..75da960 100644
+--- a/sam3/train/loss/loss_fns.py
++++ b/sam3/train/loss/loss_fns.py
+@@ -24,6 +24,16 @@ from .mask_sampling import (
+ )
+ 
+ 
++def _script(fn):
++    """`torch.jit.script` where it exists, else `fn` as it is.
++
++    TorchScript was removed in torch 2.16, and the eager function or module
++    computes the same thing.
++    """
++    script = getattr(torch.jit, "script", None)
++    return fn if script is None else script(fn)
++
++
+ CORE_LOSS_KEY = "core_loss"
+ 
+ 
+@@ -195,7 +205,7 @@ def iou_loss(
+     return loss.sum() / num_boxes
+ 
+ 
+-@torch.jit.script
++@_script
+ def _contrastive_align(logits, positive_map):
+     positive_logits = -logits.masked_fill(~positive_map, 0)
+     negative_logits = logits  # .masked_fill(positive_map, -1000000)
+diff --git a/sam3/train/masks_ops.py b/sam3/train/masks_ops.py
+index eefc17b..06299a5 100644
+--- a/sam3/train/masks_ops.py
++++ b/sam3/train/masks_ops.py
+@@ -110,7 +110,7 @@ def compute_boundary(seg):
+ 
+ def dilation(mask, kernel_size):
+     """
+-    Implements the dilation operation. If the input is on cpu, we call the cv2 version.
++    Implements the dilation operation. CPU masks use a rectangular max filter.
+     Otherwise, we implement it using a convolution
+ 
+     The kernel is assumed to be a square kernel
+@@ -132,11 +132,10 @@ def dilation(mask, kernel_size):
+         return result.view_as(mask) > 0
+ 
+     all_masks = mask.view(-1, mask.size(-2), mask.size(-1)).numpy().astype(np.uint8)
+-    kernel = np.ones((kernel_size, kernel_size), dtype=np.uint8)
++    from viame.image_kernels import dilate
+ 
+-    import cv2
+-
+-    processed = [torch.from_numpy(cv2.dilate(m, kernel)) for m in all_masks]
++    processed = [torch.from_numpy(dilate(m, "rect", kernel_size, kernel_size))
++                 for m in all_masks]
+     return torch.stack(processed).view_as(mask).to(mask)
+ 
+ 
+diff --git a/sam3/train/transforms/point_sampling.py b/sam3/train/transforms/point_sampling.py
+index 3841724..c38067c 100644
+--- a/sam3/train/transforms/point_sampling.py
++++ b/sam3/train/transforms/point_sampling.py
+@@ -2,7 +2,7 @@
+ 
+ # pyre-unsafe
+ 
+-import cv2
++from scipy.ndimage import distance_transform_edt
+ import numpy as np
+ import torch
+ from PIL import Image as PILImage
+@@ -79,7 +79,7 @@ def center_positive_sample(mask, n_points):
+     points = []
+     for _ in range(n_points):
+         assert np.max(mask) > 0, "Can't sample positive points from an empty mask."
+-        dist = cv2.distanceTransform(padded_mask, cv2.DIST_L2, 0)
++        dist = distance_transform_edt(padded_mask).astype(np.float32)
+         point = np.unravel_index(dist.argmax(), dist.shape)
+         # Mark selected point as background so next point avoids it
+         padded_mask[point[0], point[1]] = 0
 diff --git a/sam3/visualization_utils.py b/sam3/visualization_utils.py
 index 0cb977a..3d28603 100644
 --- a/sam3/visualization_utils.py

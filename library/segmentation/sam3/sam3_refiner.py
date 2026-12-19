@@ -1377,7 +1377,7 @@ class SAM3Refiner(RefineTracks):
         setup the first call already did.
         """
         import torch
-        from sam3.model.box_ops import box_xywh_to_cxcywh
+        from viame.sam3.model.box_ops import box_xywh_to_cxcywh
 
         model = getattr(self._video_predictor, '_model', self._video_predictor)
         boxes_xywh = torch.as_tensor(boxes_rel_xywh, dtype=torch.float32)
@@ -1455,7 +1455,7 @@ class SAM3Refiner(RefineTracks):
         if not results:
             return results
 
-        from sam3.train.nms_helper import apply_track_nms
+        from viame.sam3.train.nms_helper import apply_track_nms
 
         # Collect per-track frame sequences
         per_track = {}

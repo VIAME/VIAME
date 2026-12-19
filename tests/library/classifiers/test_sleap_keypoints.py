@@ -72,7 +72,11 @@ class Detection:
 
 @pytest.fixture
 def modules(monkeypatch):
+    import viame
     from viame import image_kernels
+    # The installed package as well, after the source tree: the vendored
+    # `viame.sleap_nn` is made by the build and exists only there.
+    installed = [p for p in viame.__path__ if Path(p) != ROOT / 'library']
 
     # Bare packages over the source tree, so the SLEAP modules import without
     # kwiver. All four are `classifiers/sleap` since P2-T07.
@@ -80,7 +84,7 @@ def modules(monkeypatch):
                        ('viame.classifiers', ROOT / 'library/classifiers'),
                        ('viame.classifiers.sleap', ROOT / 'library/classifiers/sleap')]:
         module = ModuleType(name)
-        module.__path__ = [str(path)]
+        module.__path__ = [str(path)] + (installed if name == 'viame' else [])
         monkeypatch.setitem(sys.modules, name, module)
     for name in ['viame.algo', 'viame.types', 'viame.object_detectors.base']:
         monkeypatch.setitem(sys.modules, name, ModuleType(name))
@@ -259,7 +263,7 @@ def test_training_config_rejects_invalid_options(modules, key, value):
 
 
 def test_native_cpu_train_export_inference_and_finetune(modules, tmp_path):
-    pytest.importorskip('sleap_nn')
+    pytest.importorskip('viame.sleap_nn')
     torch = pytest.importorskip('torch')
     torch.set_num_threads(2)
     trainer = make_trainer_data(modules, tmp_path)

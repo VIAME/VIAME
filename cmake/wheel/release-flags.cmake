@@ -15,13 +15,16 @@
 # installs it.
 #
 # What it costs. In a wheel build VIAME_INSTALL_PYTHON_DEPS is off, so none of
-# the third-party forks behind these options (mmcv, detectron2, sleap-nn,
-# dinov3, ...) is built; a PyTorch option only adds VIAME's own wrapper
-# subpackage -- under 3 MB each, netharn and learn being the large ones for
-# the vendored trees they carry. The C++ that is compiled for them is
-# Darknet, SVM and the CUDA image kernels. The third-party packages are not
-# declared by the wheel either (cmake/wheel/requirements.txt) and are
-# installed by whoever needs them.
+# the third-party forks behind these options is built; a PyTorch option adds
+# VIAME's own wrapper subpackage, and the pure-python forks with no usable
+# wheel on any index (DEIMv2, DINOv3, LitDet, MIT-YOLO, SAM3, SLEAP-NN,
+# FoundationStereo, imgaug) are vendored into `viame` beside it -- 4.4 MB of
+# the compressed wheel between them. The C++ that is compiled for them is
+# Darknet, SVM and the CUDA image kernels. What each family imports beyond
+# the base requirements is an extra (cmake/wheel/extras.txt): `viame[sam3]`,
+# `viame[all]`. mmcv and detectron2, which compile CUDA ops against the torch
+# they run with, are neither vendored nor declared, so the MMDetection,
+# Detectron2 and learn pipelines register here but need those installed.
 
 # ---------------------------------------------------------------------------
 # Native

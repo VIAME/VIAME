@@ -178,7 +178,10 @@ def _identify_torch(path, files):
         return ModelInfo(path, 'Ultralytics YOLO checkpoint', 'ultralytics',
                          {'weight': path}, mode='original_and_resized')
 
-    if any_prefix('lightning_hydra_detection'):
+    # The forks' own module names, or `viame.*` for one trained since they
+    # were vendored
+    if any_prefix('lightning_hydra_detection') or \
+            any_prefix('viame.lightning_hydra_detection'):
         return ModelInfo(path, 'LitDet checkpoint', 'litdet',
                          {'checkpoint': path})
 
@@ -186,7 +189,7 @@ def _identify_torch(path, files):
         return ModelInfo(path, 'RF-DETR checkpoint', 'rf_detr',
                          {'weight': path})
 
-    if any_prefix('yolo.'):
+    if any_prefix('yolo.') or any_prefix('viame.yolo.'):
         train_config = _companion(files, (), basename='train_config.yaml')
         if train_config is None:
             return ModelInfo(path, 'MIT YOLO checkpoint', runnable=False,

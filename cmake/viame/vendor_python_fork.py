@@ -29,6 +29,7 @@ def import_rules(name, target):
     `from x import` rule.
     """
     n = re.escape(name)
+    parent = target.rsplit(".", 1)[0]
     return [
         (re.compile(rf"(?m)^(\s*)from {n}\.(\S+) import "),
          lambda m: f"{m.group(1)}from {target}.{m.group(2)} import "),
@@ -39,14 +40,28 @@ def import_rules(name, target):
         # each fork before adding it here.
         (re.compile(rf"(?m)^(\s*)import {n}\.(\S+) as "),
          lambda m: f"{m.group(1)}import {target}.{m.group(2)} as "),
-        (re.compile(rf"(?m)^(\s*)import {n}\s*$"),
-         lambda m: f"{m.group(1)}from {target.rsplit('.', 1)[0]} import {name}"),
+        (re.compile(rf"(?m)^(\s*)import {n}[ \t]*$"),
+         lambda m: f"{m.group(1)}from {parent} import {name}"),
+        (re.compile(rf"(?m)^(\s*)import {n} as (\w+)[ \t]*$"),
+         lambda m: f"{m.group(1)}import {target} as {m.group(2)}"),
+        # `import a.b.c` binds `a` and loads `a.b.c`. Rewritten as written it
+        # would bind `viame` instead, so the submodule is loaded under a
+        # throwaway name and `a` bound to the vendored package, whose `b.c`
+        # attribute the load has set.
+        (re.compile(rf"(?m)^(\s*)import {n}\.([\w.]+)[ \t]*(#.*)?$"),
+         lambda m: f"{m.group(1)}import {target}.{m.group(2)} as "
+                   f"_vendored_submodule; from {parent} import {name}"),
     ]
 
 
 def string_rule(name, target):
-    """Module paths written as strings: `import_module("x.y")` and friends."""
-    return (re.compile(rf"([\"']){re.escape(name)}\."), lambda m: f"{m.group(1)}{target}.")
+    """Module paths written as strings: `import_module("x.y")` and friends.
+
+    Only where an identifier follows the dot: `"sam3.1"` is a version, and
+    `"sam3.1_config.json"` a file, not modules.
+    """
+    return (re.compile(rf"([\"']){re.escape(name)}\.(?=[A-Za-z_])"),
+            lambda m: f"{m.group(1)}{target}.")
 
 
 def config_rules(name, target):
@@ -62,6 +77,9 @@ def config_rules(name, target):
     n = re.escape(name)
     return [
         (re.compile(rf"(_target_:\s*){n}\."), lambda m: f"{m.group(1)}{target}."),
+        # Hydra's search path for a config package, `pkg://litdet.configs`
+        (re.compile(rf"(pkg://){n}(?=[./\"'\s]|$)"),
+         lambda m: f"{m.group(1)}{target}"),
         (re.compile(rf"(initialize_config_module\(\s*[\"']){n}([\"'])"),
          lambda m: f"{m.group(1)}{target}{m.group(2)}"),
     ]
@@ -88,6 +106,16 @@ def rewrite(text, name, target, is_config):
     return text, imports, other
 
 
+def rewrite_all(text, renames, is_config):
+    """`rewrite` for each `(name, target)` in turn."""
+    imports = other = 0
+    for name, target in renames:
+        text, n_imp, n_oth = rewrite(text, name, target, is_config)
+        imports += n_imp
+        other += n_oth
+    return text, imports, other
+
+
 CONFIG_SUFFIXES = (".yaml", ".yml")
 TEXT_SUFFIXES = (".py",) + CONFIG_SUFFIXES
 
@@ -105,6 +133,15 @@ def main(argv=None):
                         "to the staged copy, so the submodule is not touched")
     p.add_argument("--name", required=True, help="the fork's own package name, e.g. sam2")
     p.add_argument("--target", required=True, help="where it lands, e.g. viame.sam2")
+    p.add_argument("--also", action="append", default=[], metavar="NAME=TARGET",
+                   help="another top-level name the fork's code imports, and "
+                        "where it is vendored; for a fork that installs more "
+                        "than one package, e.g. foundation-stereo's `core` "
+                        "and `depth_anything`. Repeatable")
+    p.add_argument("--extra-dir", action="append", default=[], metavar="SRC=REL",
+                   help="a directory outside --source to vendor as REL "
+                        "beneath it, rewritten the same way; e.g. DEIMv2's "
+                        "`configs` as `deimv2.configs`. Repeatable")
     p.add_argument("--licence", help="LICENSE to copy beside the vendored code")
     p.add_argument("--output", required=True)
     args = p.parse_args(argv)
@@ -139,7 +176,13 @@ def main(argv=None):
     if diff is not None and not diff.is_file():
         raise SystemExit(f"vendor_python_fork: no such diff: {diff}")
 
-    leftover = leftover_re(args.name)
+    renames = [(args.name, args.target)]
+    for spec in args.also:
+        name, sep, target = spec.partition("=")
+        if not sep or not name or not target:
+            raise SystemExit(f"vendor_python_fork: --also takes NAME=TARGET, not {spec}")
+        renames.append((name, target))
+    leftovers = [(name, leftover_re(name)) for name, _ in renames]
     files = imports = others = 0
     # A unified diff needs the *whole* fork on disk to apply against, because
     # its paths are relative to the fork root and this vendors a subdirectory
@@ -182,10 +225,18 @@ def main(argv=None):
 
         source = scratch / source.relative_to(root)
 
-    for src in sorted(source.rglob("*")):
+    trees = [(source, Path())]
+    for spec in args.extra_dir:
+        src_dir, sep, rel_dir = spec.partition("=")
+        if not sep or not Path(src_dir).is_dir():
+            raise SystemExit(f"vendor_python_fork: --extra-dir takes SRC=REL "
+                             f"with SRC a directory, not {spec}")
+        trees.append((Path(src_dir), Path(rel_dir)))
+
+    for src, rel in ((s, base / s.relative_to(tree))
+                     for tree, base in trees for s in sorted(tree.rglob("*"))):
         if "__pycache__" in src.parts:
             continue
-        rel = src.relative_to(source)
         dst = staged / rel
         if src.is_dir():
             dst.mkdir(parents=True, exist_ok=True)
@@ -195,16 +246,17 @@ def main(argv=None):
             src = Path(args.patches) / rel        # the patched copy wins
         if src.suffix in TEXT_SUFFIXES:
             text = src.read_text(encoding="utf-8", errors="surrogateescape")
-            text, n_imp, n_oth = rewrite(text, args.name, args.target,
-                                         src.suffix in CONFIG_SUFFIXES)
+            text, n_imp, n_oth = rewrite_all(text, renames,
+                                             src.suffix in CONFIG_SUFFIXES)
             if src.suffix == ".py":
-                bad = leftover.findall(text)
-                if bad:
-                    raise SystemExit(
-                        f"vendor_python_fork: {rel} still imports `{args.name}` "
-                        f"after the rewrite: {bad[:3]}\n"
-                        f"  An import form this script does not know about has "
-                        f"appeared upstream; add a rule for it.")
+                for name, leftover in leftovers:
+                    bad = leftover.findall(text)
+                    if bad:
+                        raise SystemExit(
+                            f"vendor_python_fork: {rel} still imports `{name}` "
+                            f"after the rewrite: {bad[:3]}\n"
+                            f"  An import form this script does not know about "
+                            f"has appeared upstream; add a rule for it.")
             dst.write_text(text, encoding="utf-8", errors="surrogateescape")
             files += 1
             imports += n_imp

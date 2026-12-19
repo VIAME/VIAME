@@ -280,6 +280,44 @@ Vendoring moves a fork's requirements onto us: `viame.rfdetr` and
 `hydra-core`, `iopath` and the rest are ours now. Where floors overlap the
 highest wins -- torch is `>=2.3.1`, sam2's, above rfdetr's `>=2.2.0`.
 
+### Optional dependencies
+
+`cmake/wheel/extras.txt`, passed as `--extras-from`: one `[section]` per
+family of pipelines, each listing what that family imports beyond the base.
+`viame[all]` is generated as their union.
+
+    pip install viame[sam3]        # SAM3 segmentation, text query, tracking
+    pip install viame[all]
+
+| Extra | Pipelines |
+|---|---|
+| `ultralytics` | community-fish |
+| `huggingface` | the zero-shot detectors |
+| `sam3` | SAM3 detection, segmentation, text query, tracking, training |
+| `deimv2` | `train_detector_deimv2_*` |
+| `dino3` | DINOv3 epipolar matching (`epipolar_descriptor_type dino`) |
+| `litdet` | LitDet detection and training |
+| `mit-yolo` | `train_detector_mit_yolo_*`, MIT YOLO detection |
+| `sleap` | SLEAP keypoints; Python 3.10 to 3.13, as sleap-nn declares |
+| `stereo` | FoundationStereo (fdn-stereo) |
+| `colmap` | the sea-lion COLMAP registration |
+| `siammask` | the SiamMask short-term tracker and trainer |
+| `netharn` | netharn classifiers and their training |
+| `train` | tracker evaluation and parameter search |
+
+The research forks behind several of these -- DEIMv2, DINOv3, LitDet,
+MIT-YOLO, SAM3, SLEAP-NN, FoundationStereo, imgaug -- have no wheel on any
+index, or carry a VIAME patch a published wheel lacks. They are vendored the
+way `viame.rfdetr` and `viame.sam2` are: `viame_vendor_fork` in
+`library/object_detectors/CMakeLists.txt` runs
+`cmake/viame/vendor_python_fork.py`, which copies the fork with its patches
+applied and rewrites its imports to `viame.<name>`. FoundationStereo's two
+packages, `core` and `depth_anything`, go under `viame.foundation_stereo`
+rather than claim a name as general as `core`. A checkpoint pickled by a
+fork's own package names its classes by the old module path;
+`viame.utilities.module_aliases.aliased()` maps those to the vendored copy
+while it loads.
+
 ### The CUDA major is ours to declare, and the default variant has nothing to declare
 
 Which CUDA a binary needs is a property of how it was compiled, not of what
@@ -404,12 +442,22 @@ it, as an install does, running `viame pipe-check` over every `.pipe` and
 condition that installs it.
 
 Nearly all of the cost is in the C++ -- Darknet, SVM, the CUDA kernels. With
-`VIAME_INSTALL_PYTHON_DEPS` off no third-party fork is built, so a PyTorch
-option adds only VIAME's wrapper subpackage: a few hundred KB, or 2-3 MB
-for netharn and learn, which carry vendored trees. The
-frameworks those wrappers import (mmdet, ultralytics, sleap-nn, ...) are not
-declared by the wheel; `requirements.txt` declares what the core and the
-default detectors need.
+`VIAME_INSTALL_PYTHON_DEPS` off no third-party fork is *built*, so a PyTorch
+option adds VIAME's wrapper subpackage and, for the research forks below, the
+fork's own python, vendored: 4.4 MB of the compressed wheel for all of
+them together.
+
+Registering a process is not the same as running it. What each family
+imports beyond the base requirements is an extra -- see *Optional
+dependencies* below -- and three families need more than any extra can give:
+
+| Pipelines | Why the wheel cannot run them |
+|---|---|
+| MMDetection (`learn`, `habcam`, netharn's cfrnn) | `mmcv` publishes source only; its CUDA ops must be compiled against the torch in the environment |
+| Detectron2 | not on any index; compiled CUDA ops |
+| `learn` (ReMax, MaskCut, CutLER) | Detectron2, and the `MultiScaleDeformableAttention` kernel |
+
+Each would need a wheel of its own, built per torch and CUDA version.
 
 Off: MDNet and Vertex AI, which no pipeline names; PostgreSQL, whose plugin
 the wheel's contents do not take and which only

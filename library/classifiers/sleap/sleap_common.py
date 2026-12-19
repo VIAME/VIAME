@@ -115,10 +115,10 @@ class SleapPredictor:
     def __init__(self, path, device='auto', threshold=0.2):
         import torch
         from omegaconf import OmegaConf
-        from sleap_nn.architectures.model import Model
-        from sleap_nn.inference.layers.single_instance import SingleInstanceLayer
-        from sleap_nn.inference.layers.backends.torch_backend import TorchBackend
-        from sleap_nn.inference.layers.configs import PostprocessConfig
+        from viame.sleap_nn.architectures.model import Model
+        from viame.sleap_nn.inference.layers.single_instance import SingleInstanceLayer
+        from viame.sleap_nn.inference.layers.backends.torch_backend import TorchBackend
+        from viame.sleap_nn.inference.layers.configs import PostprocessConfig
 
         self.artifact = load_artifact(path)
         self.names = self.artifact['keypoint_names']

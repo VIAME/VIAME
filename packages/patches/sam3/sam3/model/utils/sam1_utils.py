@@ -15,6 +15,16 @@ import torch.nn.functional as F
 from torchvision.transforms import Normalize, Resize, ToTensor
 
 
+def _script(fn):
+    """`torch.jit.script` where it exists, else `fn` as it is.
+
+    TorchScript was removed in torch 2.16, and the eager function or module
+    computes the same thing.
+    """
+    script = getattr(torch.jit, "script", None)
+    return fn if script is None else script(fn)
+
+
 class _SafeNormalize(object):
     """Channel-by-channel normalize to avoid PyTorch SIMD/AVX vectorization
     bug on Windows with large tensors."""
@@ -53,7 +63,7 @@ class SAM2Transforms(nn.Module):
         else:
             self._safe_normalize = None
             self._resize = None
-            self.transforms = torch.jit.script(
+            self.transforms = _script(
                 nn.Sequential(
                     Resize((self.resolution, self.resolution)),
                     Normalize(self.mean, self.std),

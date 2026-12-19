@@ -1391,12 +1391,12 @@ def _add_kwimage_keypoints(detected_object, points, vis_thresh):
 
 
 def make_track_state(ts, det):
-    from kwiver.vital.types import ObjectTrackState
+    from viame.types import ObjectTrackState
     return ObjectTrackState(ts.get_frame(), ts.get_time_usec(), det)
 
 
 def make_track(tid, states):
-    from kwiver.vital.types import Track
+    from viame.types import Track
     trk = Track(id=tid)
     for state in states:
         trk.append(state)

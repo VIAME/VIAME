@@ -95,7 +95,7 @@ class DINOMatcher:
         # Try 1: DINOv3 local package
         if self._model_name.startswith("dinov3_"):
             try:
-                from dinov3.hub import backbones
+                from viame.dinov3.hub import backbones
                 model_fn = getattr(backbones, self._model_name)
                 if self._weights_path:
                     model = model_fn(pretrained=True, weights=self._weights_path)

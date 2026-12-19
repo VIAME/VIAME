@@ -93,7 +93,7 @@ def patch_sdpa_for_pre_ampere():
             return
     except Exception:
         return
-    from sam3.model import decoder as _dec
+    from viame.sam3.model import decoder as _dec
 
     @contextlib.contextmanager
     def _noop(*args, **kwargs):

@@ -146,7 +146,7 @@ def enable_memory_attention_checkpointing(model, fp16=True):
 
 
 def build_trainable_tracker(ckpt_path, device, rank=0, seed=0):
-    from sam3.model_builder import build_sam3_multiplex_video_model
+    from viame.sam3.model_builder import build_sam3_multiplex_video_model
     patch_sdpa_for_pre_ampere()
 
     model = build_sam3_multiplex_video_model(
@@ -360,7 +360,7 @@ def _collate_one(batch):
 def make_input(sample, device):
     """The duck-typed BatchedDatapoint the tracker's training forward needs."""
     import torch
-    from sam3.model.data_misc import NestedTensor
+    from viame.sam3.model.data_misc import NestedTensor
     T = sample["images"].shape[0]
     N = sample["masks"].shape[1]
     return SimpleNamespace(
@@ -383,7 +383,7 @@ def compute_backbone(model, imgs, chunk=2):
     mirroring VideoTrackingMultiplex.forward_image.
     """
     import torch
-    from sam3.model.data_misc import NestedTensor
+    from viame.sam3.model.data_misc import NestedTensor
     outs = []
     with torch.no_grad(), torch.autocast("cuda", dtype=torch.float16):
         for i in range(0, imgs.shape[0], chunk):

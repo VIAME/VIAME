@@ -27,7 +27,7 @@ def import_deimv2():
         stub = types.ModuleType("calflops")
         stub.calculate_flops = lambda **kwargs: ("n/a", "n/a", None)
         sys.modules["calflops"] = stub
-    import deimv2
+    from viame import deimv2
     alias_transform_hooks()
     return deimv2
 
@@ -41,7 +41,7 @@ def alias_transform_hooks():
     import pkgutil
     import importlib
     from torchvision.transforms import v2
-    import deimv2.data.transforms as package
+    import viame.deimv2.data.transforms as package
 
     if not hasattr(v2.Transform, "make_params"):
         return
@@ -56,7 +56,7 @@ def alias_transform_hooks():
 
 
 def variant_config_path(variant):
-    import deimv2.configs
+    import viame.deimv2.configs as _vendored_submodule; from viame import deimv2
     root = list(deimv2.configs.__path__)[0]
     family = "dinov3" if variant in ("s", "m", "l", "x") else "hgnetv2"
     path = os.path.join(root, "deimv2", f"deimv2_{family}_{variant}_coco.yml")
@@ -66,7 +66,7 @@ def variant_config_path(variant):
 
 
 def load_merged_yaml(path):
-    from deimv2.core.yaml_utils import load_config
+    from viame.deimv2.core.yaml_utils import load_config
     # An explicit dict: upstream's default argument is shared between calls.
     return load_config(path, cfg={})
 
@@ -221,7 +221,7 @@ def patch_reduce_dict():
 
     A batch with no boxes has no denoising losses, and upstream's all_reduce of
     differently sized loss dicts hangs until the NCCL watchdog ends the run."""
-    from deimv2.misc import dist_utils
+    from viame.deimv2.misc import dist_utils
     upstream = dist_utils.reduce_dict
 
     def reduce_dict(data, avg=True):
@@ -233,9 +233,9 @@ def patch_reduce_dict():
 
 def train(params):
     import_deimv2()
-    from deimv2.core import YAMLConfig
-    from deimv2.misc import dist_utils
-    from deimv2.solver import TASKS
+    from viame.deimv2.core import YAMLConfig
+    from viame.deimv2.misc import dist_utils
+    from viame.deimv2.solver import TASKS
 
     dist_utils.setup_distributed(0, "builtin", seed=int(params["seed"]))
     patch_reduce_dict()
@@ -284,7 +284,7 @@ def export(params):
     import torch.nn as nn
 
     import_deimv2()
-    from deimv2.core import YAMLConfig
+    from viame.deimv2.core import YAMLConfig
 
     output_dir = params["output_dir"]
     checkpoint, weights = best_checkpoint(output_dir)

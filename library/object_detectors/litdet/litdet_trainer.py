@@ -331,7 +331,7 @@ class LitDetTrainer(KWCocoTrainDetector):
         # Build model config based on type
         if model_type == 'faster_rcnn' or model_type == 'frcnn':
             model_config = {
-                '_target_': 'lightning_hydra_detection.tasks.components.faster_rcnn.build_faster_rcnn_resnet50_fpn',
+                '_target_': 'viame.lightning_hydra_detection.tasks.components.faster_rcnn.build_faster_rcnn_resnet50_fpn',
                 'num_classes': num_classes + 1,  # +1 for background
                 'trainable_backbone_layers': trainable_backbone_layers,
             }
@@ -497,7 +497,7 @@ class LitDetTrainer(KWCocoTrainDetector):
 
             # Data configuration
             'data': {
-                '_target_': 'lightning_hydra_detection.data.coco_datamodule.COCODataModule',
+                '_target_': 'viame.lightning_hydra_detection.data.coco_datamodule.COCODataModule',
                 '_convert_': 'object',
                 'data_dir': str(data_dir),
                 'data_name': '',  # Empty since data_dir already points to the dataset
@@ -510,7 +510,7 @@ class LitDetTrainer(KWCocoTrainDetector):
 
             # Task configuration
             'task': {
-                '_target_': 'lightning_hydra_detection.tasks.detect_module.DetectLitModule',
+                '_target_': 'viame.lightning_hydra_detection.tasks.detect_module.DetectLitModule',
                 'model': model_config,
                 'optimizer': {
                     '_target_': 'torch.optim.Adam',
@@ -639,7 +639,7 @@ class LitDetTrainer(KWCocoTrainDetector):
         GlobalHydra.instance().clear()
 
         # Get the litdet config directory
-        from lightning_hydra_detection import configs as litdet_configs
+        from viame.lightning_hydra_detection import configs as litdet_configs
         config_dir = str(files(litdet_configs))
 
         # Parse training parameters for overrides
@@ -714,7 +714,7 @@ class LitDetTrainer(KWCocoTrainDetector):
                     cfg.callbacks.model_checkpoint.dirpath = str(output_dir / 'checkpoints')
 
             # Import and call the train function
-            from lightning_hydra_detection.train import train
+            from viame.lightning_hydra_detection.train import train
 
             # Signal handler for graceful interruption
             with TrainingInterruptHandler("LitDetTrainer") as handler:

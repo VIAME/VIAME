@@ -148,6 +148,9 @@ add_custom_target( wheel
           # this build actually uses OpenMP
           --bundle     libgomp.so.1
           --requires-from "${VIAME_WHEEL_DIR}/requirements.txt"
+          # `viame[sam3]`, `viame[all]`, ...: what each family of pipelines
+          # imports beyond the base
+          --extras-from "${VIAME_WHEEL_DIR}/extras.txt"
           ${_wheel_variant_requires}
           ${_wheel_variant_args}
           --license-file "${CMAKE_SOURCE_DIR}/LICENSE.txt"

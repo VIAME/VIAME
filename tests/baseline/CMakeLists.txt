@@ -162,6 +162,36 @@ add_test(
 set_property( TEST "baseline:wheel_configs" PROPERTY LABELS BASELINE )
 set_property( TEST "baseline:wheel_configs" PROPERTY TIMEOUT 60 )
 
+# The wheel's metadata, extras included, and the import rewrites that put
+# the research forks inside `viame`: a rule that rewrites the wrong thing --
+# `"sam3.1"` read as a module path -- fails nowhere at build time.
+add_test(
+  NAME "baseline:wheel_builder"
+  COMMAND "${Python3_EXECUTABLE}"
+          "${VIAME_SOURCE_DIR}/cmake/wheel/test_build_wheel.py"
+)
+set_property( TEST "baseline:wheel_builder" PROPERTY LABELS BASELINE )
+set_property( TEST "baseline:wheel_builder" PROPERTY TIMEOUT 60 )
+
+add_test(
+  NAME "baseline:vendor_fork"
+  COMMAND "${Python3_EXECUTABLE}"
+          "${VIAME_SOURCE_DIR}/cmake/viame/test_vendor_python_fork.py"
+)
+set_property( TEST "baseline:vendor_fork" PROPERTY LABELS BASELINE )
+set_property( TEST "baseline:vendor_fork" PROPERTY TIMEOUT 60 )
+
+# VIAME's own python imports `viame.*`, never the pre-phase-11 `kwiver`
+# names: the wheel has no `kwiver` package, and imports inside functions --
+# where merges from `main` put them -- fail only when a pipeline reaches one.
+add_test(
+  NAME "baseline:no_kwiver_imports"
+  COMMAND "${Python3_EXECUTABLE}"
+          "${baseline_dir}/check_no_kwiver_imports.py"
+)
+set_property( TEST "baseline:no_kwiver_imports" PROPERTY LABELS BASELINE )
+set_property( TEST "baseline:no_kwiver_imports" PROPERTY TIMEOUT 60 )
+
 add_test(
   NAME "baseline:fork_cv2_guard"
   COMMAND "${Python3_EXECUTABLE}"

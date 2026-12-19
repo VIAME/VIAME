@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Tests for `vendor_python_fork.py`'s rewrites.
+
+    python3 cmake/viame/test_vendor_python_fork.py      # no pytest needed
+
+Each case is a form some vendored fork actually uses; a form the rules do not
+know is caught at build time by the leftover check, but a rule that rewrites
+the wrong thing is caught nowhere else.
+"""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+import vendor_python_fork as vf  # noqa: E402
+
+
+def code(text, name="sam3", target="viame.sam3"):
+    return vf.rewrite(text, name, target, False)[0]
+
+
+def test_from_imports():
+    assert code("from sam3.model import x\n") == "from viame.sam3.model import x\n"
+    assert code("    from sam3 import y\n") == "    from viame.sam3 import y\n"
+
+
+def test_import_as():
+    # imgaug: `import imgaug as ia`
+    assert (code("import imgaug as ia\n", "imgaug", "viame.imgaug")
+            == "import viame.imgaug as ia\n")
+
+
+def test_bare_import_binds_the_old_name():
+    assert code("import sam3\n") == "from viame import sam3\n"
+    assert (code("import core\n", "core", "viame.foundation_stereo.core")
+            == "from viame.foundation_stereo import core\n")
+
+
+def test_dotted_import_still_binds_the_old_name():
+    # sam3: `import sam3.model.x` then `sam3.model.x.Y`
+    out = code("import sam3.model.sam3_video_base\n")
+    assert out == ("import viame.sam3.model.sam3_video_base as "
+                   "_vendored_submodule; from viame import sam3\n")
+    # imgaug carries a comment after it
+    out = code("import imgaug.augmenters.pillike  # use via: iaa.pillike\n",
+               "imgaug", "viame.imgaug")
+    assert out.startswith("import viame.imgaug.augmenters.pillike as ")
+
+
+def test_version_and_file_strings_are_not_module_paths():
+    # sam3 names its 3.1 release "sam3.1" and writes "sam3.1_config.json"
+    for text in ('v = "sam3.1"\n', "n = 'sam3.1_config.json'\n",
+                 'if v in ("sam3", "3.0"):\n'):
+        assert code(text) == text
+    assert (code('importlib.import_module("sam3.model")\n')
+            == 'importlib.import_module("viame.sam3.model")\n')
+
+
+def test_hydra_targets_and_search_paths():
+    target = "viame.lightning_hydra_detection"
+    name = "lightning_hydra_detection"
+    yaml = vf.rewrite("_target_: lightning_hydra_detection.data.X\n",
+                      name, target, True)[0]
+    assert yaml == "_target_: viame.lightning_hydra_detection.data.X\n"
+    py = vf.rewrite('config_path="pkg://lightning_hydra_detection.configs"\n',
+                    name, target, False)[0]
+    assert py == 'config_path="pkg://viame.lightning_hydra_detection.configs"\n'
+
+
+def test_other_names_are_left_alone():
+    text = "import sam2\nfrom sam30 import x\nimport sam3x\n"
+    assert code(text) == text
+
+
+def test_leftover_check_sees_what_the_rules_miss():
+    assert vf.leftover_re("sam3").findall("import sam3.a, os\n")
+
+
+def main():
+    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
+    failed = 0
+    for t in tests:
+        try:
+            t()
+            print(f"  PASS  {t.__name__}")
+        except AssertionError as e:
+            failed += 1
+            print(f"  FAIL  {t.__name__}: {e}")
+    print(f"  {len(tests) - failed}/{len(tests)} passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

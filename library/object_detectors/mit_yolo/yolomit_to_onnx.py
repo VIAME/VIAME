@@ -9,8 +9,8 @@ def _load_deps():
     global torch, compose, initialize_config_dir, create_model, logger
     import torch
     from hydra import compose, initialize_config_dir
-    from yolo.model.yolo import create_model
-    from yolo.utils.logger import logger
+    from viame.yolo.model.yolo import create_model
+    from viame.yolo.utils.logger import logger
 
 
 

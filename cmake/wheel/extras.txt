@@ -1,0 +1,107 @@
+# Optional dependencies: `pip install viame[<extra>]`, or `viame[all]` for
+# every one of them -- the union is generated, not written here.
+#
+# Each extra is what one family of pipelines imports beyond the base
+# requirements. The research forks behind several of them (DEIMv2, DINOv3,
+# LitDet, MIT-YOLO, SAM3, SLEAP-NN, FoundationStereo, imgaug) are carried
+# inside the wheel as `viame.<name>`; these are *their* dependencies, which a
+# wheel cannot carry. Versions follow cmake/packaging/requirements/*.in, the
+# set the desktop installers lock.
+#
+# An extra a pipeline needs is named in the error that pipeline raises when
+# it is missing; see docs/wheels.md.
+
+# Ultralytics YOLO: the community-fish add-on.
+[ultralytics]
+ultralytics<=8.4.17
+
+# The zero-shot detectors and HuggingFace-hosted models.
+[huggingface]
+transformers>=5.16.0,<5.18.0
+timm
+
+# SAM3: segmentation, text query, tracking and their trainers. Grounding
+# DINO, which proposes boxes for a text query, comes through transformers.
+[sam3]
+timm>=1.0.17
+ftfy
+regex
+einops
+transformers>=5.16.0,<5.18.0
+
+# DEIMv2 training, which logs through torch's TensorBoard writer. The
+# package also imports `calflops`, for one summary line; the launcher stubs
+# it, so a missing calflops costs that line and nothing else.
+[deimv2]
+tensorboard
+
+# DINOv3, the epipolar matcher `epipolar_descriptor_type dino` runs.
+[dino3]
+termcolor
+ftfy
+regex
+omegaconf
+
+# LitDet detection and training.
+[litdet]
+lightning>=2.5
+# its `train.yaml` names `hydra/job_logging: colorlog`
+hydra-colorlog>=1.2
+omegaconf
+rich
+
+# MIT YOLO detection and training. `wandb` is imported by the logging the
+# trainer and the package's own `__init__` reach.
+[mit-yolo]
+lightning>=2.5
+einops
+loguru
+rich
+lazy-loader
+omegaconf
+wandb
+
+# SLEAP keypoints. sleap-nn declares Python 3.10 to 3.13, and so does this.
+[sleap]
+sleap-io>=0.9.2,<0.10.0 ; python_version < "3.14"
+lightning ; python_version < "3.14"
+loguru ; python_version < "3.14"
+attrs ; python_version < "3.14"
+omegaconf ; python_version < "3.14"
+jsonpickle ; python_version < "3.14"
+rich ; python_version < "3.14"
+seaborn ; python_version < "3.14"
+pyzmq ; python_version < "3.14"
+psutil ; python_version < "3.14"
+
+# FoundationStereo, the fdn-stereo add-on.
+[stereo]
+timm
+einops
+omegaconf
+
+# The COLMAP structure-from-motion the sea-lion registration pipelines run.
+# The CPU build: the CUDA one targets CUDA 12, beside this wheel's 13.
+[colmap]
+pycolmap
+
+# SiamMask, the short-term tracker and its trainer.
+[siammask]
+yacs
+tensorboardX
+colorama
+
+# netharn: the classifiers, and the augmentation its training runs through
+# the vendored imgaug.
+[netharn]
+six
+shapely
+scikit-image
+imageio
+matplotlib
+h5py
+
+# Tracker evaluation and parameter search.
+[train]
+motmetrics
+tensorboard

@@ -22,13 +22,14 @@ new one:
 Nothing is imported until an old name is.
 """
 
+import contextlib
 import importlib
 import importlib.abc
 import importlib.machinery
 import importlib.util
 import sys
 
-__all__ = ["install"]
+__all__ = ["install", "aliased", "VENDORED"]
 
 
 class _AliasLoader(importlib.abc.Loader):
@@ -115,3 +116,48 @@ def install(aliases):
     _FINDER.aliases.update(aliases)
     if _FINDER not in sys.meta_path:
         sys.meta_path.insert(0, _FINDER)
+
+
+# The research forks the wheel carries inside `viame` (see
+# `viame_vendor_fork` in library/object_detectors/CMakeLists.txt), by the
+# name each was installed under before. A checkpoint pickled by the fork's
+# own package names those modules, so it loads only with them aliased.
+VENDORED = {
+    "deimv2": "viame.deimv2",
+    "dinov3": "viame.dinov3",
+    "imgaug": "viame.imgaug",
+    "lightning_hydra_detection": "viame.lightning_hydra_detection",
+    "sam3": "viame.sam3",
+    "sleap_nn": "viame.sleap_nn",
+    "yolo": "viame.yolo",
+    "core": "viame.foundation_stereo.core",
+    "depth_anything": "viame.foundation_stereo.depth_anything",
+}
+
+
+@contextlib.contextmanager
+def aliased(*names):
+    """Resolve each of `names` -- keys of `VENDORED` -- to its vendored copy,
+    for the duration of the block.
+
+    For unpickling: classes are looked up by the module path they were saved
+    under, and a checkpoint written by a fork's own package says `yolo.x`
+    where the class now lives at `viame.yolo.x`. Scoped rather than
+    installed, because names like `core` are far too general to claim for a
+    whole process; an alias already installed is left as it was. Whatever
+    the block imported under an old name is dropped from `sys.modules`
+    after it, while the classes it loaded stay the vendored ones.
+    """
+    added = {n: VENDORED[n] for n in names if n not in _FINDER.aliases}
+    before = set(sys.modules)
+    _FINDER.aliases.update(added)
+    if _FINDER not in sys.meta_path:
+        sys.meta_path.insert(0, _FINDER)
+    try:
+        yield
+    finally:
+        for name in added:
+            _FINDER.aliases.pop(name, None)
+        for module in set(sys.modules) - before:
+            if module.split(".", 1)[0] in added:
+                del sys.modules[module]

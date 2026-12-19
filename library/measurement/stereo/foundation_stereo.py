@@ -10,7 +10,6 @@ disparity maps or depth maps depending on configuration.
 """
 
 import os
-import sys
 import json
 import numpy as np
 
@@ -159,22 +158,12 @@ class FoundationStereo(ComputeStereoDepthMap):
                     "calibration_file with valid focal length and baseline required for depth output"
                 )
 
-        # Add foundation-stereo to path
-        foundation_stereo_dir = os.path.join(
-            os.path.dirname(
-                os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-            ),
-            "packages",
-            "pytorch-libs",
-            "foundation-stereo",
-        )
-        if foundation_stereo_dir not in sys.path:
-            sys.path.insert(0, foundation_stereo_dir)
-
-        # Import foundation-stereo modules
+        # FoundationStereo is vendored as viame.foundation_stereo; its own
+        # `core` package is not importable by that name
         from omegaconf import OmegaConf
-        from core.foundation_stereo import FoundationStereo as FoundationStereoModel
-        from core.utils.utils import InputPadder
+        from viame.foundation_stereo.core.foundation_stereo import (
+            FoundationStereo as FoundationStereoModel)
+        from viame.foundation_stereo.core.utils.utils import InputPadder
 
         # Store InputPadder class for later use
         self._InputPadder = InputPadder
@@ -199,7 +188,11 @@ class FoundationStereo(ComputeStereoDepthMap):
         self._model = FoundationStereoModel(model_cfg)
 
         # Load checkpoint
-        ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+        # The release checkpoint was pickled by the fork's own packages
+        from viame.utilities.module_aliases import aliased
+        with aliased("core", "depth_anything"):
+            ckpt = torch.load(checkpoint_path, map_location="cpu",
+                              weights_only=False)
         self._model.load_state_dict(ckpt["model"])
 
         # Resolve device (handle 'auto' mode)

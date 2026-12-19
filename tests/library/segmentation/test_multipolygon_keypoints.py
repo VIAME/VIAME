@@ -43,7 +43,7 @@ def test_passes_one_combined_mask_to_keypoint_algorithm(monkeypatch):
         def __init__(self, bbox, confidence, kind, mask):
             captured.append((bbox, mask))
 
-    monkeypatch.setitem(sys.modules, 'kwiver.vital.types', SimpleNamespace(
+    monkeypatch.setitem(sys.modules, 'viame.types', SimpleNamespace(
         DetectedObject=Detection, DetectedObjectSet=list,
         BoundingBoxD=lambda *bounds: bounds,
         ImageContainer=lambda image: image, Image=lambda array: array,
