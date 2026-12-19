@@ -1,3 +1,11 @@
+v0.23.8 - 12/19/2026
+====================
+
+
+- Improve the PyPI package: more pipelines run from a pip install, with optional extras
+
+
+
 v0.23.7 - 12/10/2026
 ====================
 
