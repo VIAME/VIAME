@@ -68,3 +68,8 @@ exclude **/test/**
 exclude **/*.lib
 exclude **/*.pdb
 exclude **/*.exp
+
+# License for optional CUDA resize coefficient construction. The linux list
+# has carried it since the CUDA kernels went in; this one never did, so the
+# Windows wheels shipped the OpenCV-derived code without its notice.
+include share/viame/licenses/LICENSE_OpenCV_resize.txt -> viame/licenses/
