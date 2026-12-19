@@ -540,6 +540,15 @@ class ColmapRegistration(KwiverProcess):
             else:
                 homogs, height = sfm_surface.sfm_placements(
                     site_folder, flight_logs=self._flight_log, images=images)
+                placed = sum(1 for v in homogs.values()
+                             if v.get('H') is not None)
+                if 2 * placed < len(homogs):
+                    # Mostly water or too little relief: structure from
+                    # motion did not hold the site together.  Its partial
+                    # result would leave most frames unplaced.
+                    _log('method=sfm placed only %d of %d images; using '
+                         'hybrid' % (placed, len(homogs)))
+                    homogs, height = None, {}
         if homogs is None:
             homogs = pcc.compute_frame_homographies(
                 site_folder, flight_logs=self._flight_log,
