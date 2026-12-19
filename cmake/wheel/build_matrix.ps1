@@ -82,6 +82,20 @@ if ($InitialCache -and -not (Test-Path $InitialCache)) {
     Write-Error "no initial cache at $InitialCache"; exit 2
 }
 
+# The research forks the wheel vendors (SAM3, SLEAP-NN, ...) have their VIAME
+# patches applied with `git apply` at configure time, and their submodules
+# must be checked out. Either missing fails the configure of every version,
+# so say so once, here.
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+    Write-Error "git is not on PATH; the configure applies the forks' patches with it"; exit 2
+}
+foreach ($fork in 'sam3', 'sleap-nn', 'deimv2', 'mit-yolo', 'litdet', 'dino3', 'foundation-stereo', 'imgaug') {
+    if (-not (Get-ChildItem (Join-Path $Source "packages\pytorch-libs\$fork") -ErrorAction SilentlyContinue)) {
+        Write-Error ("packages\pytorch-libs\$fork is not checked out, and the wheel " +
+                     "vendors it: git submodule update --init packages/pytorch-libs/$fork"); exit 2
+    }
+}
+
 # The release cache says CUDA 12. Whichever toolkit CMake would find on its own
 # -- CUDA_PATH is usually the newest -- would build a wheel that claims to be
 # cu12 and is not, so the toolkit is named, and its absence stops the build.

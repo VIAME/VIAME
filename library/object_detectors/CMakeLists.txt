@@ -287,6 +287,14 @@ if( VIAME_ENABLE_PYTHON )
     endforeach()
 
     set( patch_arg )
+    # git applies a fork's diff; named rather than left to PATH, which a
+    # Windows build shell (vcvarsall's, the wheel matrix's) may not carry
+    if( NOT GIT_EXECUTABLE )
+      find_package( Git QUIET )
+    endif()
+    if( GIT_EXECUTABLE )
+      list( APPEND patch_arg --git "${GIT_EXECUTABLE}" )
+    endif()
     if( VF_PATCHES AND EXISTS "${VF_PATCHES}" )
       set( patch_arg --patches "${VF_PATCHES}" )
     endif()

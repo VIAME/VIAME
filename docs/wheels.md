@@ -126,12 +126,30 @@ That the wheel *imports* is a separate check, and worth doing on a real one:
 install it into a virtual environment with no VIAME environment sourced, and
 import something that loads native code.
 
-    python3 -c "from kwiver.vital.types import BoundingBoxD; print(BoundingBoxD(1,2,3,4).min_x())"
+    python3 -c "from viame.types import BoundingBoxD; print(BoundingBoxD(1,2,3,4).min_x())"
 
 If the native libraries were not found this fails with a missing shared
 object; if a dependency such as `numpy` is absent it fails with
 `initialization failed` wrapping a `ModuleNotFoundError`, which is a
 different problem and means the packing worked.
+
+**Then run pipelines, on each platform, before an upload.** Importing and
+`viame pipe-check` prove only that processes register: every wrapper imports
+its framework inside a function, so a wheel whose SAM3 cannot load passes
+both. Install with every extra and run one pipeline per family that has
+weights to hand, against an install's `configs/` -- the 0.23.8 set:
+
+    pip install "viame-0.23.8-<tag>.whl[all]"
+    viame run <install>/configs/pipelines/detector_sam3_fish.pipe <images> -o sam3
+    viame run <install>/configs/pipelines/detector_community_fish_yolo12x.pipe <images> -o yolo
+    viame run <install>/configs/pipelines/detector_sea_lion_deim_six_class.pipe <images> -o deim
+    viame run <install>/configs/pipelines/models/gfit_groups_enetv2s_small.zip <images> -o netharn
+
+Each should exit 0 and write detections. This is what found torch 2.16's
+missing `torch.jit.script` and two `kwiver` imports the wheel cannot
+satisfy, neither of which a registration check sees. The Windows wheels
+declare `torch<2.11` (CUDA 12), so they resolve a different torch from the
+Linux ones and need the run of their own.
 
 ## What the wheel needs at runtime
 
@@ -403,6 +421,13 @@ vcvarsall and puts the named CUDA toolkit first, and fails rather than
 guessing if either is missing:
 
     .\cmake\wheel\build_matrix.ps1 -Build C:\wheels
+
+The checkout needs the research forks' submodules (`git submodule update
+--init --recursive`) and `git` on PATH: the configure vendors SAM3, SLEAP-NN,
+DEIMv2, MIT-YOLO, LitDet, DINOv3, FoundationStereo and imgaug into the
+package, applying SAM3's and SLEAP-NN's VIAME patches with `git apply`, and
+skips a fork whose submodule is empty with only a warning. The script checks
+both before it configures anything.
 
 `-CudaRoot` overrides the toolkit (default `CUDA_PATH_V12_8`) and
 `-VcvarsVer` the toolset; `-InitialCache '' -CudaRoot '' -VcvarsVer ''` is a

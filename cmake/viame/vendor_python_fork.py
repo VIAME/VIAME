@@ -142,6 +142,10 @@ def main(argv=None):
                    help="a directory outside --source to vendor as REL "
                         "beneath it, rewritten the same way; e.g. DEIMv2's "
                         "`configs` as `deimv2.configs`. Repeatable")
+    p.add_argument("--git", default="git",
+                   help="the git that applies --diff; CMake passes the one it "
+                        "found, since a Windows build shell need not have git "
+                        "on PATH")
     p.add_argument("--licence", help="LICENSE to copy beside the vendored code")
     p.add_argument("--output", required=True)
     args = p.parse_args(argv)
@@ -207,13 +211,13 @@ def main(argv=None):
         # already. `--reverse --check` is the question "would undoing this
         # work", which is only true when it is.
         already = subprocess.run(
-            ["git", "apply", "--reverse", "--check", "--ignore-whitespace",
+            [args.git, "apply", "--reverse", "--check", "--ignore-whitespace",
              str(diff.resolve())],
             cwd=scratch, capture_output=True, text=True)
 
         if already.returncode != 0:
             applied = subprocess.run(
-                ["git", "apply", "--ignore-whitespace", str(diff.resolve())],
+                [args.git, "apply", "--ignore-whitespace", str(diff.resolve())],
                 cwd=scratch, capture_output=True, text=True)
 
             if applied.returncode != 0:
