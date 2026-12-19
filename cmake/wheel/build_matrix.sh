@@ -97,6 +97,17 @@ fi
 CACHE_ARGS=()
 TOOLCHAIN_ARGS=()
 
+# The research forks the wheel vendors have their VIAME patches applied with
+# `git apply` at configure time, and an empty submodule is skipped with only a
+# warning -- a wheel without that fork. Check both once, before any version.
+command -v git > /dev/null || { echo "git is not on PATH; the configure applies the forks' patches with it" >&2; exit 2; }
+for fork in sam3 sleap-nn deimv2 mit-yolo litdet dino3 foundation-stereo imgaug; do
+  if [ -z "$(ls -A "$SOURCE_DIR/packages/pytorch-libs/$fork" 2>/dev/null)" ]; then
+    echo "packages/pytorch-libs/$fork is not checked out, and the wheel vendors it:" \
+         "git submodule update --init packages/pytorch-libs/$fork" >&2; exit 2
+  fi
+done
+
 if [ -n "$INITIAL_CACHE" ]; then
   if [ ! -f "$INITIAL_CACHE" ]; then
     echo "no initial cache at $INITIAL_CACHE" >&2; exit 2
