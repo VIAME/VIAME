@@ -976,7 +976,58 @@ PROJECT_URLS = (
 )
 
 
-def metadata(name, version, summary, requires, description, requires_python):
+def read_extras(path):
+    """`{extra: [requirement, ...]}` from a file of `[extra]` sections.
+
+    Each line under a `[name]` header is one requirement of that extra, `#`
+    comments ignored, the same as a `--requires-from` file. A line may carry
+    its own environment marker; it is joined to the extra's with `and`.
+    """
+    extras, current = {}, None
+    for number, line in enumerate(Path(path).read_text().splitlines(), 1):
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            current = line[1:-1].strip()
+            if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", current):
+                raise SystemExit(f"{path}:{number}: extra names are lowercase "
+                                 f"words joined by `-`, not `{current}`")
+            extras.setdefault(current, [])
+            continue
+        if current is None:
+            raise SystemExit(f"{path}:{number}: a requirement before any "
+                             f"`[extra]` header")
+        extras[current].append(line)
+    return extras
+
+
+def extra_requirements(extras):
+    """Requires-Dist entries for `extras`, plus an `all` that takes them all.
+
+    `all` is generated rather than written so that it cannot fall behind the
+    extras it is meant to be the union of.
+    """
+    if "all" in extras:
+        raise SystemExit("`all` is generated from the other extras; "
+                         "do not declare it")
+    union = []
+    for reqs in extras.values():
+        union += [r for r in reqs if r not in union]
+    lines = []
+    for name, reqs in list(extras.items()) + [("all", union)]:
+        for req in reqs:
+            spec, _, marker = req.partition(";")
+            marker = marker.strip()
+            cond = f'extra == "{name}"'
+            if marker:
+                cond = f"({marker}) and {cond}"
+            lines.append(f"{spec.strip()} ; {cond}")
+    return list(extras) + ["all"], lines
+
+
+def metadata(name, version, summary, requires, description, requires_python,
+             provides_extra=()):
     lines = [
         "Metadata-Version: 2.1",
         f"Name: {name}",
@@ -988,6 +1039,7 @@ def metadata(name, version, summary, requires, description, requires_python):
     ]
     lines += [f"Project-URL: {label}, {url}" for label, url in PROJECT_URLS]
     lines += [f"Classifier: {c}" for c in CLASSIFIERS]
+    lines += [f"Provides-Extra: {e}" for e in provides_extra]
     lines += [f"Requires-Dist: {r}" for r in requires]
     return "\n".join(lines) + "\n\n" + description + "\n"
 
@@ -1084,6 +1136,11 @@ def build(args):
                 requires.append(line)
     if not requires:
         print("  note: the wheel declares no dependencies", file=sys.stderr)
+    provides_extra = []
+    if args.extras_from:
+        provides_extra, extra_lines = extra_requirements(
+            read_extras(args.extras_from))
+        requires += extra_lines
     records = []
     staged = {}
     raw = packed = 0
@@ -1144,7 +1201,8 @@ def build(args):
                                              requires, args.description,
                                              python_requirement(
                                                  args.abi_tag,
-                                                 args.requires_python)),
+                                                 args.requires_python),
+                                             provides_extra),
                 f"{info}/WHEEL": wheel_metadata(False, tag),
                 f"{info}/top_level.txt": "".join(
                     n + "\n" for n in sorted(args.top_level or [])),
@@ -1248,6 +1306,10 @@ def main(argv=None):
                         "comments ignored; kept as a file so the reasoning for "
                         "each can live beside it. Repeatable, so a CUDA "
                         "variant's list layers over the common one.")
+    p.add_argument("--extras-from",
+                   help="a file of `[extra]` sections, each listing that "
+                        "extra's requirements one per line; an `all` extra "
+                        "is generated as their union")
     p.add_argument("--top-level", action="append", help="a top-level package name; repeatable")
     p.add_argument("--entry-points", help="an entry_points.txt to embed")
     p.add_argument("--license-file")

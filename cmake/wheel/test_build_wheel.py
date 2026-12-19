@@ -344,5 +344,42 @@ def main():
     return 1 if failed else 0
 
 
+def test_extras_carry_their_marker_and_an_all():
+    import tempfile
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "extras.txt"
+        path.write_text("# comment\n[ultralytics]\nultralytics<=8.4.17\n\n"
+                        "[sleap]\nsleap-io>=0.9 ; python_version < \"3.14\"\n"
+                        "ultralytics<=8.4.17  # shared\n")
+        names, lines = bw.extra_requirements(bw.read_extras(path))
+    assert names == ["ultralytics", "sleap", "all"]
+    assert 'ultralytics<=8.4.17 ; extra == "ultralytics"' in lines
+    assert ('sleap-io>=0.9 ; (python_version < "3.14") and extra == "sleap"'
+            in lines)
+    # `all` takes each requirement once, with its own marker kept
+    assert sum(l.endswith('extra == "all"') for l in lines) == 2
+    assert ('sleap-io>=0.9 ; (python_version < "3.14") and extra == "all"'
+            in lines)
+
+
+def test_extras_reject_a_declared_all_and_a_stray_requirement():
+    import tempfile
+    for text in ("[all]\nfoo\n", "foo\n[x]\nbar\n", "[Bad_Name]\nfoo\n"):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "extras.txt"
+            path.write_text(text)
+            try:
+                bw.extra_requirements(bw.read_extras(path))
+            except SystemExit:
+                continue
+            raise AssertionError(f"accepted {text!r}")
+
+
+def test_metadata_lists_provided_extras():
+    text = bw.metadata("viame", "1.0", "s", ['a ; extra == "x"'], "d",
+                       ">=3.10", ["x", "all"])
+    assert "Provides-Extra: x\nProvides-Extra: all\n" in text
+
+
 if __name__ == "__main__":
     sys.exit(main())

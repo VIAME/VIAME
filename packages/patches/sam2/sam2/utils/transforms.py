@@ -13,6 +13,16 @@ import torch.nn.functional as F
 from torchvision.transforms import Normalize, Resize, ToTensor
 
 
+def _script(fn):
+    """`torch.jit.script` where it exists, else `fn` as it is.
+
+    TorchScript was removed in torch 2.16, and the eager function or module
+    computes the same thing.
+    """
+    script = getattr(torch.jit, "script", None)
+    return fn if script is None else script(fn)
+
+
 class _SafeNormalize(object):
     """Per-channel normalization, one channel at a time, avoiding the in-place
     broadcasting sub_/div_ that torchvision.transforms.Normalize uses.
@@ -70,7 +80,7 @@ class SAM2Transforms(nn.Module):
         # per-channel form outside the JIT-scripted pipeline. Gated on Windows
         # because that is where this tree builds torch from source.
         if platform.system() == "Windows":
-            self._resize = torch.jit.script(
+            self._resize = _script(
                 nn.Sequential(
                     Resize((self.resolution, self.resolution)),
                 )
@@ -79,7 +89,7 @@ class SAM2Transforms(nn.Module):
         else:
             self._resize = None
             self._normalize = None
-            self.transforms = torch.jit.script(
+            self.transforms = _script(
                 nn.Sequential(
                     Resize((self.resolution, self.resolution)),
                     Normalize(self.mean, self.std),

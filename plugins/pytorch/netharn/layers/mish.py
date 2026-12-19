@@ -3,7 +3,17 @@ import torch
 import torch.nn.functional as F
 
 
-@torch.jit.script
+def _script(fn):
+    """`torch.jit.script` where it exists, else `fn` as it is.
+
+    TorchScript was removed in torch 2.16, and the eager function or module
+    computes the same thing.
+    """
+    script = getattr(torch.jit, "script", None)
+    return fn if script is None else script(fn)
+
+
+@_script
 def mish(input):
     """
     Applies the mish function element-wise:
