@@ -196,12 +196,15 @@ def _require_ollama(env_dir: Path):
 
 def _make_seal_survey(env_dir: Path):
     from PIL import Image
-    # A controlled camera pan across the labelled seal photograph.
+    # A controlled camera pan across the labelled seal photograph. Numbered
+    # from 1 as a survey's trigger counter is: load_flight_log drops
+    # frame_count 0 (no trigger), and a frame with no pose is left out of
+    # the registration -- its detections then never join a track.
     source = env_dir / "images" / "seal_1.jpg"
     with Image.open(source) as image:
         for i in range(3):
             frame = image.crop((i * 8, 0, image.width - 16 + i * 8, image.height))
-            frame.save(source.with_name(f"seal_seq_{i:04d}.jpg"))
+            frame.save(source.with_name(f"seal_seq_{i + 1:04d}.jpg"))
     source.unlink()
     _write_flight_log(env_dir)
 
