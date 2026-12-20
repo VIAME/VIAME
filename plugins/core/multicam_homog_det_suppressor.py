@@ -163,7 +163,8 @@ def points_in_frames(mapped, sizes):
     return ((0 <= mapped) & (mapped < sizes[:, np.newaxis, :])).all(-1)
 
 def best_view_detections(scores, mapped, inside, names, memory, *,
-                         count_threshold, low_threshold, radius):
+                         count_threshold, low_threshold, radius,
+                         method='mean'):
     """Which detections of one camera to count here although an earlier
     frame covers them
 
@@ -177,14 +178,17 @@ def best_view_detections(scores, mapped, inside, names, memory, *,
     - no covering earlier frame holds such a detection at or above
       count_threshold (the animal is already counted there), and
     - the mean of its score and the best earlier score reaches
-      count_threshold.
+      count_threshold (method 'mean'; with 'max' the better of the two
+      scores decides, which the first condition already settles).
 
     A detection that fires in this view only gets nothing from this: the
     region rule still drops it, which is most of what keeps false alarms out
     of the counts.  Measured on four 2024 rig sites against analyst truth
     (3290 animals, threshold 0.3, low 0.1, radius 100): animals counted
     exactly once 96.8% -> 97.9%, lost 2.7% -> 1.6%, duplicates unchanged at
-    0.2%, detections counted 3311 -> 3378.
+    0.2%, detections counted 3311 -> 3378.  Choosing the settings on three
+    of the sites and scoring the fourth gives the same 97.9%, and picks
+    method 'max' with low 0.02 every time (98.1%, duplicates 0.2%).
 
     memory maps a source image name to (Mx2 centres, M scores).
 
@@ -203,7 +207,7 @@ def best_view_detections(scores, mapped, inside, names, memory, *,
     return (
         (scores >= count_threshold) & inside.any(0)
         & (best >= low_threshold) & (best < count_threshold)
-        & ((scores + best) / 2 >= count_threshold)
+        & ((method == 'max') | ((scores + best) / 2 >= count_threshold))
     )
 
 def link_sightings(mapped, inside, names, memory, next_id, radius,
@@ -615,7 +619,8 @@ def suppress(suppression_poly_class=None, *, past_frames,
              min_region_area_frac=0.0, min_region_fill_ratio=0.0,
              height_model=None, fuse_view_scores=False,
              fuse_count_threshold=0.3, fuse_low_threshold=0.1,
-             fuse_radius=100.0, best_view_attribute='best_view',
+             fuse_radius=100.0, fuse_method='mean',
+             fuse_needs_height=False, best_view_attribute='best_view',
              link_sightings_radius=0.0, sighting_attribute='sighting_id'):
     if past_frames == 'prev_neighbors':
         fshs = find_prev_suppression_homogs_and_sizes()
@@ -628,6 +633,7 @@ def suppress(suppression_poly_class=None, *, past_frames,
     seen_sightings = {}  # source image name -> (centres, sighting ids)
     next_sighting = 1
     warned_unnamed = False
+    warned_unrefined = False
     while True:
         dhss, = yield output
         do_sets, homogs, sizes, names = zip(*dhss)
@@ -664,7 +670,16 @@ def suppress(suppression_poly_class=None, *, past_frames,
                 keep_its = arg_suppress_boxes(boxes, shs)
         else:
             keep_its = [[True] * len(dos) for dos in do_lists]
-        if fuse_view_scores:
+        if fuse_view_scores and fuse_needs_height and hm is None:
+            # A height file was asked for and the registration wrote none:
+            # the placement was not refined.  Fusing on it counts animals
+            # twice (up to 10% on the 2024 rig sites).
+            if not warned_unrefined:
+                logger.warning(
+                    'fuse_view_scores is off for this run: height_file is'
+                    ' missing, so the registration was not refined')
+                warned_unrefined = True
+        elif fuse_view_scores:
             scores = [np.array([do.confidence for do in dos], dtype=float)
                       for dos in do_lists]
             if all(names):
@@ -677,7 +692,8 @@ def suppress(suppression_poly_class=None, *, past_frames,
                         scores[cam], mapped[cam], inside[cam], shs[cam][2],
                         seen_detections,
                         count_threshold=fuse_count_threshold,
-                        low_threshold=fuse_low_threshold, radius=fuse_radius)
+                        low_threshold=fuse_low_threshold, radius=fuse_radius,
+                        method=fuse_method)
                     note = ':' + best_view_attribute + '=true'
                     for i in np.flatnonzero(best):
                         if note not in dos[i].notes:
@@ -844,7 +860,11 @@ class MulticamHomogDetSuppressor(KwiverProcess):
             ' flat footprints.  Loaded lazily, like full_homogs_file.  On'
             ' four flat 2024 rig sites this did not improve the counts'
             ' (96.8% -> 96.5% of animals counted once); it is meant for'
-            ' sites with real relief, where it is not yet measured'
+            ' sites with real relief.  The registration writes the file'
+            ' only for a refined placement (global_refine or method=sfm);'
+            ' when this is set and the file is missing, fuse_view_scores is'
+            ' skipped, because fusing on an unrefined placement counts'
+            ' animals twice'
         ))
         add_declare_config(self, 'fuse_view_scores', 'false', (
             'If true, a detection covered by an earlier frame is still'
@@ -868,6 +888,11 @@ class MulticamHomogDetSuppressor(KwiverProcess):
             ' every view of one animal together.  Uses height_file when'
             ' set.  Needs the file_name ports'
         ))
+        add_declare_config(self, 'fuse_method', 'mean', (
+            '"mean": the mean of the two scores must reach'
+            ' fuse_count_threshold.  "max": the better score decides, so any'
+            ' earlier detection of the spot from fuse_low_threshold up lets'
+            ' the animal be counted here.'))
         add_declare_config(self, 'fuse_count_threshold', '0.3', (
             'Detection score at which detections are counted downstream,'
             ' for fuse_view_scores'
@@ -994,6 +1019,9 @@ class MulticamHomogDetSuppressor(KwiverProcess):
                                         self.config_value('fuse_low_threshold')),
                                     fuse_radius=float(
                                         self.config_value('fuse_radius')),
+                                    fuse_method=self.config_value(
+                                        'fuse_method').strip().lower(),
+                                    fuse_needs_height=hf is not None,
                                     link_sightings_radius=float(
                                         self.config_value('link_sightings_radius')))
         # Determined on the first step (edges are present by then): which

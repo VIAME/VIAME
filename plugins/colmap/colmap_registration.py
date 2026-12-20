@@ -298,6 +298,7 @@ class ColmapRegistration(KwiverProcess):
         except ValueError:
             self._min_metadata_coverage = 1.0
         self._by_name = None                 # basename -> 3x3 or None
+        self._cached_height = {}
         self._frame = 0
         self._last = [None] * self._n_input  # last good homog matrix per cam
         self._warned_missing = 0
@@ -497,18 +498,46 @@ class ColmapRegistration(KwiverProcess):
             return None
         if str(z['key']) != key:       # algorithm signature changed -> stale
             return None
+        if self._export_height and 'height_cell' not in z.files:
+            # Written before the cache carried the terrain height: serving
+            # it would leave export_height without a file.
+            return None
         mats = z['mats']
+        self._cached_height = {
+            k[len('height_'):]: z[k] for k in z.files
+            if k.startswith('height_')}
         return {str(n): (None if bool(m) else mats[i])
                 for i, (n, m) in enumerate(zip(z['names'], z['is_none']))}
 
-    def _save_cache(self, path, key, by_name):
+    def _height_arrays(self, height):
+        """The export_height file's arrays; only 'cell' without a model."""
+        out = {'cell': np.array(int(height.get('cell_px') or 0))}
+        for rel, g in (height.get('grids') or {}).items():
+            out['grid__' + os.path.basename(rel)] = g
+        for rel, v in (height.get('camera_xy') or {}).items():
+            out['camera__' + os.path.basename(rel)] = v
+        return out
+
+    def _write_height(self, arrays):
+        if not self._export_height or len(arrays) < 2:
+            return
+        try:
+            np.savez(self._export_height, **arrays)
+            _log('exported terrain height for %d frames to %s'
+                 % (sum(k.startswith('grid__') for k in arrays),
+                    self._export_height))
+        except OSError as e:
+            _log('could not export terrain height: %s' % e)
+
+    def _save_cache(self, path, key, by_name, height=None):
         names = list(by_name)
         is_none = [by_name[n] is None for n in names]
         mats = np.stack([by_name[n] if by_name[n] is not None else _IDENTITY
                          for n in names]) if names else np.empty((0, 3, 3))
         try:
             np.savez(path, key=key, names=np.array(names),
-                     is_none=np.array(is_none), mats=mats)
+                     is_none=np.array(is_none), mats=mats,
+                     **{'height_' + k: v for k, v in (height or {}).items()})
             _log('cached full-folder registration to %s' % path)
         except OSError as e:
             _log('could not write cache %s: %s' % (path, e))
@@ -524,6 +553,7 @@ class ColmapRegistration(KwiverProcess):
             if cached is not None:
                 _log('reusing full-folder registration from %s (%d frames)'
                      % (self._folder_cache_path(site_folder), len(cached)))
+                self._write_height(self._cached_height)
                 return cached
         scope = ('%d listed frames' % len(images) if images is not None
                  else 'whole folder')
@@ -571,24 +601,14 @@ class ColmapRegistration(KwiverProcess):
                 np.asarray(H, dtype=np.float64)
             n_geo += H is not None
         _log('%d images, %d geo-referenced' % (len(by_name), n_geo))
-        if self._export_height and height.get('grids'):
-            out = {'cell': np.array(int(height['cell_px']))}
-            for rel, g in height['grids'].items():
-                out['grid__' + os.path.basename(rel)] = g
-            for rel, v in height['camera_xy'].items():
-                out['camera__' + os.path.basename(rel)] = v
-            try:
-                np.savez(self._export_height, **out)
-                _log('exported terrain height for %d frames to %s'
-                     % (len(height['grids']), self._export_height))
-            except OSError as e:
-                _log('could not export terrain height: %s' % e)
+        arrays = self._height_arrays(height)
+        self._write_height(arrays)
         # Persist only whole-folder results (the reusable, higher-quality
         # geometry), and only where the data folder is writable.
         if self._use_cache and images is None:
             wpath = self._folder_cache_path(site_folder, for_write=True)
             if wpath:
-                self._save_cache(wpath, folder_key, by_name)
+                self._save_cache(wpath, folder_key, by_name, arrays)
         return by_name
 
     # ---- streaming --------------------------------------------------------
