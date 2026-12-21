@@ -411,3 +411,67 @@ def sfm_placements(site_folder, flight_logs=None, images=None, work_dir=None,
     if own_work and not opts.keep_work:
         shutil.rmtree(work_dir, ignore_errors=True)
     return out, height
+
+
+def mix_placements(sfm, sfm_height, other, other_height):
+    """Structure-from-motion placements where it has them, another
+    registration's for the rest.
+
+    Structure from motion holds the land frames of a site together, with
+    their terrain, and leaves out the frames that are mostly water.  A
+    registration that places every frame (hybrid with the joint refinement)
+    disagrees with it by tens of metres as a whole, so the two cannot be
+    joined by one transform.  The SfM frames keep their placement and height
+    grid.  Every other frame is hung on the SfM frame nearest in time (the
+    same trigger in another camera first) through the other registration's
+    mapping between the two:  H_b = S_a R_a^-1 R_b.
+
+    Only for a site SfM mostly holds.  Measured on the 2024 rig: at Two
+    Headed (208 of 276 frames from SfM, the rest at most 4 triggers from one)
+    detections landing on a detection in the next frame 71% -> 88% and on a
+    repeat pass 20% -> 54% against hybrid with its height model.  Where SfM
+    places a minority (17-32% at Castle Rock, South Rocks, Marmot) the
+    frames hang 10-27 triggers away and repeat passes and counts break.
+
+    Arguments and result are those of sfm_placements().  Returns the mixed
+    (placements, height) and the number of frames attached.
+    """
+    placed = [r for r, v in sfm.items()
+              if v.get('H') is not None and r in other
+              and other[r].get('H') is not None]
+    out = {r: dict(v) for r, v in other.items()}
+    height = {'cell_px': sfm_height.get('cell_px'), 'grids': {},
+              'camera_xy': {}}
+    same_cell = other_height.get('cell_px') == sfm_height.get('cell_px')
+    for r, v in sfm.items():
+        if v.get('H') is not None:
+            out[r] = dict(v)
+            if r in sfm_height['grids'] and r in sfm_height['camera_xy']:
+                height['grids'][r] = sfm_height['grids'][r]
+                height['camera_xy'][r] = sfm_height['camera_xy'][r]
+    if not placed:
+        return out, height, 0
+    step = np.array([sfm[r].get('timestep') or 0 for r in placed], float)
+    cams = [sfm[r].get('cam') for r in placed]
+    attached = 0
+    for r, v in other.items():
+        if sfm.get(r, {}).get('H') is not None or v.get('H') is None:
+            continue
+        t = v.get('timestep') or 0
+        d = np.abs(step - t) + 0.5 * np.array(
+            [c != v.get('cam') for c in cams]) * (step != t)
+        a = placed[int(np.argmin(d))]
+        try:
+            T = np.asarray(sfm[a]['H']) @ np.linalg.inv(other[a]['H'])
+        except np.linalg.LinAlgError:
+            continue
+        H = T @ np.asarray(v['H'])
+        out[r]['H'] = H / H[2, 2]
+        attached += 1
+        g = (other_height.get('grids') or {}).get(r)
+        c = (other_height.get('camera_xy') or {}).get(r)
+        if same_cell and g is not None and c is not None:
+            q = T @ np.array([c[0], c[1], 1.0])
+            height['grids'][r] = g
+            height['camera_xy'][r] = q[:2] / q[2]
+    return out, height, attached

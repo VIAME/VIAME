@@ -456,6 +456,10 @@ class ColmapRegistration(KwiverProcess):
             f'|{self._method}|{fl}|{fl_stamp}|{_REG_ALGO_VERSION}'
             f'|reconcile={self._gps_chain_reconcile}'
             f'|anchored={self._chain_anchored}')
+        if self._method == 'sfm':
+            # Frames SfM leaves out are attached through hybrid since this
+            # was added; a cache from before holds them unplaced.
+            blob += '|attach=1'
         if self._global_refine:
             # Appended only when on, so caches written without the joint
             # refinement keep their key.
@@ -562,6 +566,7 @@ class ColmapRegistration(KwiverProcess):
              % (site_folder, scope, self._method, self._flight_log or 'none'))
         height = {}
         homogs = None
+        sfm_part = None
         if self._method == 'sfm':
             from . import sfm_surface
             why = sfm_surface.unavailable()
@@ -574,10 +579,18 @@ class ColmapRegistration(KwiverProcess):
                              if v.get('H') is not None)
                 if 2 * placed < len(homogs):
                     # Mostly water or too little relief: structure from
-                    # motion did not hold the site together.  Its partial
-                    # result would leave most frames unplaced.
+                    # motion did not hold the site together.  Mixing a
+                    # minority of SfM frames into hybrid was tried and
+                    # breaks repeat passes (detections pairing 38% -> 3% at
+                    # Castle Rock, 54% -> 32% at Marmot) and counts (8%
+                    # duplicates at South Rocks).
                     _log('method=sfm placed only %d of %d images; using '
                          'hybrid' % (placed, len(homogs)))
+                    homogs, height = None, {}
+                elif placed < len(homogs):
+                    # The few frames it left out (mostly water) are placed
+                    # with hybrid and hung on the SfM frames.
+                    sfm_part = (homogs, height)
                     homogs, height = None, {}
         if homogs is None:
             homogs = pcc.compute_frame_homographies(
@@ -593,6 +606,13 @@ class ColmapRegistration(KwiverProcess):
                     'refine_options': {
                         'matcher': self._refine_matcher,
                         'solve_distortion': self._refine_distortion}})
+        if sfm_part is not None:
+            homogs, height, attached = sfm_surface.mix_placements(
+                sfm_part[0], sfm_part[1], homogs, height)
+            _log('method=sfm placed %d of %d images; %d more attached to '
+                 'them through hybrid'
+                 % (sum(1 for v in sfm_part[0].values()
+                        if v.get('H') is not None), len(homogs), attached))
         by_name = {}
         n_geo = 0
         for rel, info in homogs.items():
