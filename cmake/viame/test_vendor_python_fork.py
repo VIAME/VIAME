@@ -76,6 +76,43 @@ def test_leftover_check_sees_what_the_rules_miss():
     assert vf.leftover_re("sam3").findall("import sam3.a, os\n")
 
 
+def test_symlink_stubs_vendor_their_targets():
+    # sam2 commits `sam2/sam2_hiera_l.yaml -> ../configs/...`; a checkout
+    # without symlinks (Windows by default) holds the target path as text
+    import shutil
+    import subprocess
+    import tempfile
+    if shutil.which("git") is None:
+        print("        (no git: skipped)")
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        fork = Path(tmp) / "fork"
+        pkg = fork / "sam2"
+        (fork / "configs").mkdir(parents=True)
+        pkg.mkdir()
+        (pkg / "__init__.py").write_text("")
+        (fork / "configs" / "m.yaml").write_text("_target_: sam2.x.Y\n")
+
+        def git(*a, **kw):
+            return subprocess.run(["git", "-C", str(fork), *a], check=True,
+                                  capture_output=True, **kw)
+        git("init", "-q")
+        git("config", "core.symlinks", "false")
+        git("add", "-A")
+        blob = git("hash-object", "-w", "--stdin",
+                   input=b"../configs/m.yaml").stdout.decode().strip()
+        git("update-index", "--add", "--cacheinfo", f"120000,{blob},sam2/m.yaml")
+        git("checkout", "--", "sam2/m.yaml")
+        assert (pkg / "m.yaml").read_text() == "../configs/m.yaml"
+
+        assert vf.symlink_stubs(fork) == {Path("sam2/m.yaml"):
+                                          Path("configs/m.yaml")}
+        out = Path(tmp) / "out"
+        assert vf.main(["--source", str(pkg), "--name", "sam2",
+                        "--target", "viame.sam2", "--output", str(out)]) == 0
+        assert (out / "m.yaml").read_text() == "_target_: viame.sam2.x.Y\n"
+
+
 def main():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     failed = 0

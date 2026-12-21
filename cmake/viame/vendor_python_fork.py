@@ -116,6 +116,45 @@ def rewrite_all(text, renames, is_config):
     return text, imports, other
 
 
+def fork_root(source):
+    """The checkout `source` is in -- the nearest directory with a `.git`
+    (a submodule's is a file) -- or None."""
+    root = Path(source)
+    while root.parent != root and not (root / ".git").exists():
+        root = root.parent
+    return None if root == root.parent else root
+
+
+def symlink_stubs(root, git="git"):
+    """`{path: target}`, relative to `root`, for each file git records as a
+    symlink (mode 120000) that the working tree holds as a plain file.
+
+    Without symlink support git writes the link's target path as the file's
+    contents. A real link is left out: reading through it already gives the
+    target. So is a stub whose target is missing or outside the checkout.
+    Without git, nothing is resolved and the stubs are copied as they are.
+    """
+    try:
+        listed = subprocess.run([git, "-C", str(root), "ls-files", "-s", "-z"],
+                                capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return {}
+    top = Path(root).resolve()
+    stubs = {}
+    for entry in listed.split(b"\0"):
+        if not entry.startswith(b"120000 "):
+            continue
+        rel = Path(entry.split(b"\t", 1)[1].decode("utf-8"))
+        stub = Path(root) / rel
+        if stub.is_symlink() or not stub.is_file():
+            continue
+        link = stub.read_text(encoding="utf-8", errors="replace").strip()
+        target = (stub.parent / link).resolve()
+        if target.is_file() and top in target.parents:
+            stubs[rel] = target.relative_to(top)
+    return stubs
+
+
 CONFIG_SUFFIXES = (".yaml", ".yml")
 TEXT_SUFFIXES = (".py",) + CONFIG_SUFFIXES
 
@@ -143,9 +182,9 @@ def main(argv=None):
                         "beneath it, rewritten the same way; e.g. DEIMv2's "
                         "`configs` as `deimv2.configs`. Repeatable")
     p.add_argument("--git", default="git",
-                   help="the git that applies --diff; CMake passes the one it "
-                        "found, since a Windows build shell need not have git "
-                        "on PATH")
+                   help="the git that applies --diff and lists symlinks; CMake "
+                        "passes the one it found, since a Windows build shell need "
+                        "not have git on PATH")
     p.add_argument("--licence", help="LICENSE to copy beside the vendored code")
     p.add_argument("--output", required=True)
     args = p.parse_args(argv)
@@ -193,11 +232,9 @@ def main(argv=None):
     # of it. So the fork is copied to a scratch tree, patched there, and the
     # rewrite reads the subdirectory out of that -- the submodule is never
     # touched, which is the same promise the overlay makes.
+    root = fork_root(source)
     if diff is not None:
-        root = source
-        while root.parent != root and not (root / ".git").exists():
-            root = root.parent
-        if root == root.parent:
+        if root is None:
             raise SystemExit(
                 f"vendor_python_fork: cannot find the fork root above {source}")
 
@@ -229,6 +266,18 @@ def main(argv=None):
 
         source = scratch / source.relative_to(root)
 
+    # Symlinks the fork commits arrive as plain files holding the link's
+    # target path where git checks out without them, as on Windows by
+    # default: sam2's four root `sam2_hiera_*.yaml` came out of the 0.23.7
+    # win_amd64 wheels as 30-byte stubs. Ask git which paths are links and
+    # copy what they point at. In the scratch tree when there is one, so a
+    # diff that touches the target is honoured.
+    stubs = {}
+    if root is not None:
+        on_disk = scratch if diff is not None else root
+        stubs = {on_disk / rel: on_disk / target
+                 for rel, target in symlink_stubs(root, args.git).items()}
+
     trees = [(source, Path())]
     for spec in args.extra_dir:
         src_dir, sep, rel_dir = spec.partition("=")
@@ -246,6 +295,7 @@ def main(argv=None):
             dst.mkdir(parents=True, exist_ok=True)
             continue
         dst.parent.mkdir(parents=True, exist_ok=True)
+        src = stubs.get(src, src)
         if rel in patched:
             src = Path(args.patches) / rel        # the patched copy wins
         if src.suffix in TEXT_SUFFIXES:

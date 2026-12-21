@@ -296,7 +296,7 @@ if( VIAME_ENABLE_PYTHON )
       list( APPEND patch_arg --git "${GIT_EXECUTABLE}" )
     endif()
     if( VF_PATCHES AND EXISTS "${VF_PATCHES}" )
-      set( patch_arg --patches "${VF_PATCHES}" )
+      list( APPEND patch_arg --patches "${VF_PATCHES}" )
     endif()
 
     # A fork whose changes are carried as a unified diff rather than as whole
