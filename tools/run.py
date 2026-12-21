@@ -843,6 +843,9 @@ def process_using_kwiver( input_path, options, is_image_list=False,
   # Get video name without extension and full path
   if base_name_override:
     input_id_no_ext = base_name_override
+  elif os.path.isdir( input_path ):
+    # A folder name has no extension: a dot in it is part of the name
+    input_id_no_ext = input_id
   else:
     input_id_no_ext = os.path.splitext( input_id )[0]
 
@@ -850,8 +853,8 @@ def process_using_kwiver( input_path, options, is_image_list=False,
   if auto_detect_gt:
     gt_ext = gt_file_extension( options.auto_detect_gt )
 
-  if not is_image_list and \
-      ( input_ext == '.csv' or input_ext == '.txt' or input_path == "__pycache__" ):
+  is_text_file = not os.path.isdir( input_path ) and input_ext in ( '.csv', '.txt' )
+  if not is_image_list and ( is_text_file or input_path == "__pycache__" ):
     if multi_threaded:
       log_info( 'Skipped {} on GPU {}'.format( input_id, gpu ) + lb1 )
     else:
