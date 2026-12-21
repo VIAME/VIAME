@@ -113,6 +113,37 @@ def test_symlink_stubs_vendor_their_targets():
         assert (out / "m.yaml").read_text() == "_target_: viame.sam2.x.Y\n"
 
 
+def test_diff_applies_inside_another_checkout():
+    # A build tree inside the VIAME checkout puts the scratch copy in a git
+    # repository, where `git apply` reads paths from that repository's top
+    # and skips every one outside the current directory -- exit 0, nothing
+    # patched. The 0.23.8 win_amd64 build did, for sam3 and sleap-nn.
+    import shutil
+    import subprocess
+    import tempfile
+    if shutil.which("git") is None:
+        print("        (no git: skipped)")
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        outer = Path(tmp)
+        subprocess.run(["git", "-C", str(outer), "init", "-q"], check=True)
+        fork = outer / "src" / "fork"
+        pkg = fork / "f"
+        pkg.mkdir(parents=True)
+        (fork / ".git").write_text("gitdir: elsewhere\n")  # as a submodule
+        (pkg / "__init__.py").write_text("x = 1\n")
+        diff = outer / "f.patch"
+        # a git diff, as sam3.patch is: its paths are taken from the top of
+        # the repository the scratch copy is in, not from the current directory
+        diff.write_text("diff --git a/f/__init__.py b/f/__init__.py\n"
+                        "--- a/f/__init__.py\n+++ b/f/__init__.py\n"
+                        "@@ -1 +1 @@\n-x = 1\n+x = 2\n")
+        out = outer / "build" / "vendored" / "f"
+        assert vf.main(["--source", str(pkg), "--name", "f", "--target",
+                        "viame.f", "--diff", str(diff), "--output", str(out)]) == 0
+        assert (out / "__init__.py").read_text() == "x = 2\n"
+
+
 def main():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     failed = 0

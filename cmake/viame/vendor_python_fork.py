@@ -15,6 +15,7 @@ fails at model construction.
 """
 
 import argparse
+import os
 import re
 import shutil
 import subprocess
@@ -243,19 +244,36 @@ def main(argv=None):
         shutil.copytree(root, scratch, symlinks=True,
                         ignore=shutil.ignore_patterns("__pycache__", ".git"))
 
+        # The scratch copy is not a repository, but a build tree inside the
+        # VIAME checkout puts it inside one. There `git apply` reads a git
+        # diff's paths from that repository's top and skips every path
+        # outside the current directory -- all of them -- and exits 0: the
+        # 0.23.8 win_amd64 build vendored sam3 and sleap-nn unpatched that
+        # way. A ceiling above the copy keeps git from finding the checkout,
+        # and a skip that happens anyway is an error.
+        apply_env = dict(os.environ,
+                         GIT_CEILING_DIRECTORIES=str(scratch.resolve().parent))
+
+        def git_apply(*flags):
+            run = subprocess.run(
+                [args.git, "apply", "--verbose", *flags, "--ignore-whitespace",
+                 str(diff.resolve())],
+                cwd=scratch, env=apply_env, capture_output=True, text=True)
+            if "Skipped patch" in run.stderr:
+                raise SystemExit(
+                    f"vendor_python_fork: git skipped files of {diff} in "
+                    f"{scratch}; it is applying them relative to some other "
+                    f"directory.\n{run.stderr}")
+            return run
+
         # Already in? The copy came from a working tree the build may have
         # patched in place for the wheel, so the diff is often applied
         # already. `--reverse --check` is the question "would undoing this
         # work", which is only true when it is.
-        already = subprocess.run(
-            [args.git, "apply", "--reverse", "--check", "--ignore-whitespace",
-             str(diff.resolve())],
-            cwd=scratch, capture_output=True, text=True)
+        already = git_apply("--reverse", "--check")
 
         if already.returncode != 0:
-            applied = subprocess.run(
-                [args.git, "apply", "--ignore-whitespace", str(diff.resolve())],
-                cwd=scratch, capture_output=True, text=True)
+            applied = git_apply()
 
             if applied.returncode != 0:
                 raise SystemExit(
