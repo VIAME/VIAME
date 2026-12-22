@@ -39,6 +39,10 @@ Detectors trained with minor class differences can be reconciled with the
 followed by any synonyms for it), and detectors with hierarchical class
 differences can additionally use the same label_dic / pseudo_dic /
 pseudo_ind options supported by the runtime fusion process.
+
+When only one detector classifies well (a groups or species model next to
+single-class or weaker ones), -label-model N fits the fusion on boxes alone
+and has the runtime process label every fused box from detector N.
 """
 
 import argparse
@@ -511,6 +515,11 @@ def write_pipe_config( args, best, label_dic, pseudo_dic, pseudo_ind,
   if rescore_file:
     entries.append( ( 'rescore_model_file', rescore_file ) )
   entries.append( ( 'label_dic', format_dict( label_dic ) ) )
+  if args.label_model:
+    entries.append( ( 'label_model', str( args.label_model ) ) )
+    entries.append( ( 'match_iou', '{:g}'.format( args.match_iou ) ) )
+    if args.label_fallback:
+      entries.append( ( 'label_fallback', args.label_fallback ) )
   if pseudo_dic:
     entries.append( ( 'match_iou', '{:g}'.format( args.match_iou ) ) )
     entries.append( ( 'pseudo_dic', format_dict( pseudo_dic ) ) )
@@ -600,6 +609,13 @@ def main():
   parser.add_argument( '-pseudo-ind', dest='pseudo_ind', default='',
     help='Optional detector index pseudonym mapping applied before fusion, '
          'using the same syntax as the runtime process' )
+  parser.add_argument( '-label-model', dest='label_model', type=int, default=0,
+    help='Fuse boxes without regard to class and label each fused box from '
+         'this detector (1-based -computed index), e.g. the one classifier '
+         'among single-class detectors. 0 disables it' )
+  parser.add_argument( '-label-fallback', dest='label_fallback', default='',
+    help='With -label-model, the label of a fused box no detector box '
+         'overlaps by -match-iou; by default the nearest box names it' )
   parser.add_argument( '-match-iou', dest='match_iou', type=float, default=0.5,
     help='IoU used when matching boxes during pseudonym upsampling' )
   parser.add_argument( '-calibration-min-samples',
@@ -658,6 +674,18 @@ def main():
   seq_computed = [ [ parse_viame_csv( grp[s], class_map )
                      for grp in args.computed ]
                    for s in range( len( args.truth ) ) ]
+
+  # Label transfer fits the fusion on boxes alone, as one class
+  if args.label_model:
+    if not 0 < args.label_model <= n_models:
+      print_and_exit( "-label-model must name one of the -computed inputs" )
+    methods = [ m for m in methods if m != 'proben' ]
+    if not methods:
+      print_and_exit( "-label-model cannot be used with proben fusion" )
+    for sequence in seq_truth + [ m for seq in seq_computed for m in seq ]:
+      for dets in sequence.values():
+        for d in dets:
+          d[5], d[6] = 'object', { 'object': d[4] }
 
   # Class names are schema metadata; include held-out-only categories so
   # their missed objects still contribute to held-out recall.

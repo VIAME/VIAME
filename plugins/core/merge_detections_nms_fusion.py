@@ -102,6 +102,11 @@ class MergeDetectionsNMSFusion( MergeDetections ):
         # 0 disables it (default). Lowers detection mAP but gives a cleaner
         # one-box-per-object output (WBF/ProbEn only merge within a label).
         self._cross_class_merge_iou = 0.0
+        # Label transfer: when > 0 (1-based model index) boxes are fused without
+        # regard to class and each fused box takes that model's label.
+        self._label_model = 0
+        # Label for a fused box that no model's box overlaps by match_iou
+        self._label_fallback = ''
 
         # These parameters should be deprecated longer-term
         self._height = 1
@@ -134,6 +139,8 @@ class MergeDetectionsNMSFusion( MergeDetections ):
         cfg.set_value( "box_anchor_iou", str( self._box_anchor_iou ) )
         cfg.set_value( "cross_class_merge_iou",
                        str( self._cross_class_merge_iou ) )
+        cfg.set_value( "label_model", str( self._label_model ) )
+        cfg.set_value( "label_fallback", self._label_fallback )
 
         cfg.set_value( "height", str( self._height ) )
         cfg.set_value( "width", str( self._width ) )
@@ -164,6 +171,10 @@ class MergeDetectionsNMSFusion( MergeDetections ):
         self._box_anchor_iou = float( cfg.get_value( "box_anchor_iou" ) )
         self._cross_class_merge_iou = float(
           cfg.get_value( "cross_class_merge_iou" ) )
+        self._label_model = int( cfg.get_value( "label_model" ) )
+        self._label_fallback = str( cfg.get_value( "label_fallback" ) )
+        if self._label_model > 0 and self._fusion_type == 'proben':
+            raise ValueError( "label_model cannot be used with proben fusion" )
 
         self._height = float( cfg.get_value( "height" ) )
         self._width = float( cfg.get_value( "width" ) )
@@ -227,7 +238,12 @@ class MergeDetectionsNMSFusion( MergeDetections ):
                 class_scores = {}
                 for class_name in det.type.class_names():
                     if not class_name in self._label_dic:
-                        continue
+                        if self._label_model <= 0:
+                            continue
+                        # Label transfer passes names through, listed or not
+                        label_id = max( self._id_dic, default=0 ) + 1
+                        self._label_dic[ class_name ] = label_id
+                        self._id_dic[ label_id ] = class_name
                     class_score = det.type.score( class_name )
                     if model_cal is not None:
                         class_score = dfc.calibrate_model_score(
@@ -301,6 +317,12 @@ class MergeDetectionsNMSFusion( MergeDetections ):
                             labels_list[ chk_list_ind ][ chk_ind ] = new_label
                             break
 
+        # Label transfer fuses every box as one class and names them afterwards
+        source_labels = None
+        if self._label_model > 0:
+            source_labels = labels_list
+            labels_list = [ [ 0 ] * len( x ) for x in source_labels ]
+
         # Run merging algorithm
         need_contribs = self._rescore_model is not None or self._fuse_masks
         contributors = None
@@ -369,6 +391,29 @@ class MergeDetectionsNMSFusion( MergeDetections ):
                 contributors, fused_dists, self._cross_class_merge_iou )
             out_scores = np.array( out_scores, dtype=float )
 
+        # Label transfer: the label model's overlapping box names the fused
+        # box, then any other model's, then the fallback label.
+        out_names = None
+        if source_labels is not None:
+            order = [ self._label_model - 1 ] + [ m for m in range( n_models )
+              if m != self._label_model - 1 ]
+            order = [ m for m in order if m < n_models and boxes_list[ m ] ]
+            index = { m: dfc.BoxSpatialIndex( boxes_list[ m ] ) for m in order }
+            out_names = []
+            for box in out_boxes:
+                name = self._label_fallback
+                # Without a fallback label any overlapping box will do
+                for min_iou in ( self._match_iou, ) + \
+                               ( () if name else ( 0.0, ) ):
+                    for m in order:
+                        j, _iou = index[ m ].find_matching_box( box, min_iou )
+                        if j >= 0:
+                            name = self._id_dic[ source_labels[ m ][ j ] ]
+                            break
+                    if j >= 0:
+                        break
+                out_names.append( name )
+
         # Compile output detections
         output = DetectedObjectSet()
 
@@ -382,7 +427,11 @@ class MergeDetectionsNMSFusion( MergeDetections ):
               box[2] * norm_width,
               box[3] * norm_height )
 
-            if merge_class_scores is not None:
+            if out_names is not None:
+                if not out_names[i]:
+                    continue
+                dot = DetectedObjectType( out_names[i], score )
+            elif merge_class_scores is not None:
                 # Keep every label the merged cluster carried, so the one box
                 # still competes for each class (pup AND dead_pup, etc.).
                 dot = DetectedObjectType()
