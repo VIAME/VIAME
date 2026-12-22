@@ -13,5 +13,5 @@ such as the Coonamessett Farm Foundation (CFF).
 Additional thanks goes to the Air Force Research Laboratory (AFRL)
 RY and RI divisions, with some features developed across SBIRS/STTRS
 (e.g. PR# 88ABW-2019-4904) in addition to other government and commercial
-partners who have funded different components and tookits which VIAME
+partners who have funded different components and toolkits which VIAME
 uses.

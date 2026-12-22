@@ -184,7 +184,7 @@ minimum Python 3.10 or above is necessary, alongside having pip installed.
 
 To build on the command line in Linux, use the following commands, only replacing [source-directory]
 and [build-directory] with locations of your choice. While these directories can be the same,
-it's good practice to have a 'src' checkout then a seperate 'build' directory alongside it:
+it's good practice to have a 'src' checkout then a separate 'build' directory alongside it:
 
 	git clone https://github.com/VIAME/VIAME.git [source-directory]
 
@@ -276,7 +276,7 @@ Source Code Layout
    │   └── prj-windows     # Default windows project files 
    ├── examples            # All runnable examples and example tutorials
    ├── packages            # External projects used by the system
-   │   ├── kwiver          # Processing backend infastructure
+   │   ├── kwiver          # Processing backend infrastructure
    │   ├── fletch          # Dependency builder for things which don't change often
    │   ├── vivia           # Baseline desktop GUIs (v1.0)
    │   └── ...             # Assorted other packages (typically for algorithms)
