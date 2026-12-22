@@ -50,6 +50,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <fstream>
 #include <iostream>
 #include <cstdio>
 #if defined( _WIN32 )
@@ -200,6 +201,66 @@ public:
         m_applet_args.push_back( (*p_argv)[i] );
       }
     } // end for
+  }
+
+  // --------------------------------------------------------------------------
+  /// Send "runner" to the run applet when its pipe file is split into stages.
+  ///
+  /// The pipeline runner executes one pipeline, so a file of "pipeline stage
+  /// N:" sections needs the run applet. DIVE and the batch driver both call
+  /// "viame runner -p <file>", and this keeps such files working from them.
+  void route_staged_pipeline()
+  {
+    if( m_applet_name != "runner" )
+    {
+      return;
+    }
+
+    const std::string long_flag = "--pipe-file";
+    std::vector< std::string > args;
+    std::string pipe_file;
+
+    for( size_t i = 0; i < m_applet_args.size(); ++i )
+    {
+      const std::string& arg = m_applet_args[i];
+
+      if( ( arg == "-p" || arg == long_flag ) && i + 1 < m_applet_args.size() )
+      {
+        pipe_file = m_applet_args[++i];
+        args.push_back( pipe_file );
+      }
+      else if( arg.compare( 0, long_flag.size() + 1, long_flag + "=" ) == 0 )
+      {
+        pipe_file = arg.substr( long_flag.size() + 1 );
+        args.push_back( pipe_file );
+      }
+      else
+      {
+        if( i > 0 && pipe_file.empty() && ends_with( arg, ".pipe" ) &&
+            m_applet_args[i - 1] != "-s" && m_applet_args[i - 1] != "-c" &&
+            m_applet_args[i - 1] != "-I" )
+        {
+          pipe_file = arg;
+        }
+        args.push_back( arg );
+      }
+    }
+
+    std::ifstream stream( pipe_file );
+    std::string line;
+
+    while( !pipe_file.empty() && std::getline( stream, line ) )
+    {
+      const size_t start = line.find_first_not_of( " \t" );
+
+      if( start != std::string::npos &&
+          line.compare( start, 15, "pipeline stage " ) == 0 )
+      {
+        m_applet_name = "run";
+        m_applet_args = args;
+        return;
+      }
+    }
   }
 
   // ----------------------
@@ -465,6 +526,7 @@ int main(int argc, char *argv[])
   tool_context->m_wtb.set_indent_string( "      " );
 
   command_line_parser options( argc, &argv );
+  options.route_staged_pipeline();
 
   try
   {

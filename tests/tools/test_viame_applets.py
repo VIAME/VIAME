@@ -1133,6 +1133,29 @@ class TestRunDispatch:
         assert (tmp_path / "out.csv").exists()
         assert not list(tmp_path.glob(".viame_stage_*"))
 
+    def test_runner_runs_a_staged_pipeline(
+        self, viame_env, hough_pipeline, circles_image, tmp_path
+    ):
+        # DIVE and the batch driver call "viame runner -p <file>"
+        body = hough_pipeline.read_text().replace(
+            "include common_default_input_with_downsampler.pipe",
+            f"include {hough_pipeline.parent}/common_default_input_with_downsampler.pipe",
+        )
+        staged = tmp_path / "staged.pipe"
+        staged.write_text(f"pipeline stage 1:\n{body}\npipeline stage 2:\n{body}\n")
+        (tmp_path / "list.txt").write_text(f"{circles_image}\n")
+
+        result = run_viame(
+            viame_env, "runner", "-p", str(staged),
+            "-s", "input:video_filename=list.txt",
+            "-s", "detector_writer:file_name=out.csv",
+            cwd=tmp_path,
+        )
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "All 2 pipeline stage(s) completed successfully" in result.stdout
+        assert (tmp_path / "out.csv").exists()
+
     def test_help_describes_the_shorthand(self, viame_env):
         result = run_viame(viame_env, "run", "--help")
         assert "viame run <pipeline> <video|image|image-list.txt|folder>" in result.stdout
