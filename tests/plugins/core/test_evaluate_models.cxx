@@ -572,6 +572,38 @@ TEST_F( evaluate_models_test, maxn_missed_and_phantom_classes )
   EXPECT_DOUBLE_EQ( 0.0, mapped.maxn_phantom );
 }
 
+// Classes outside the MaxN class lists are dropped from both sides
+TEST_F( evaluate_models_test, maxn_class_lists )
+{
+  auto truth = write_csv( "truth.csv", {
+    box( 1, 0, 1.0, "fish" ), box( 2, 0, 1.0, "crab", 100 ),
+    box( 3, 0, 1.0, "unknown", 200 ) } );
+  auto computed = write_csv( "computed.csv", {
+    box( 1, 0, 0.9, "fish" ), box( 2, 0, 0.9, "unknown", 100 ),
+    box( 3, 0, 0.9, "unknown", 300 ) } );
+
+  viame::evaluation_config config;
+  auto everything = evaluate( { computed }, { truth }, config );
+  EXPECT_DOUBLE_EQ( 3.0, everything.maxn_truth );
+  EXPECT_DOUBLE_EQ( 3.0, everything.maxn_truth_pairs );
+  EXPECT_DOUBLE_EQ( 2.0, everything.maxn_error );
+
+  config.maxn_ignore_classes = { "unknown" };
+  auto ignored = evaluate( { computed }, { truth }, config );
+  EXPECT_DOUBLE_EQ( 2.0, ignored.maxn_truth );
+  EXPECT_DOUBLE_EQ( 1.0, ignored.maxn_computed );
+  EXPECT_DOUBLE_EQ( 2.0, ignored.maxn_truth_pairs );
+  EXPECT_DOUBLE_EQ( 1.0, ignored.maxn_missed );
+  EXPECT_DOUBLE_EQ( 0.0, ignored.maxn_phantom );
+
+  config.maxn_classes = { "fish", "unknown" };
+  auto listed = evaluate( { computed }, { truth }, config );
+  EXPECT_DOUBLE_EQ( 1.0, listed.maxn_truth );
+  EXPECT_DOUBLE_EQ( 1.0, listed.maxn_truth_pairs );
+  EXPECT_DOUBLE_EQ( 0.0, listed.maxn_error );
+  EXPECT_DOUBLE_EQ( 1.0, listed.maxn_frame_hits );
+}
+
 // A pair passes on the right count at the right time; the same count reached
 // only away from the groundtruth peak does not
 TEST_F( evaluate_models_test, maxn_pass_needs_count_near_truth_peak )
@@ -741,6 +773,199 @@ TEST_F( evaluate_models_test, maxn_pass_margin_uses_sequence_frame_rate )
   auto both = evaluate( { computed, computed }, { truth, truth_10 } );
   EXPECT_DOUBLE_EQ( 2.0, both.maxn_pairs );
   EXPECT_DOUBLE_EQ( 1.0, both.maxn_passed );
+}
+
+// The proposed frame (centre of the computed peak) hits when it is within the
+// margin of a groundtruth peak frame, whatever the computed count
+TEST_F( evaluate_models_test, maxn_frame_hit_needs_proposal_near_truth_peak )
+{
+  auto truth = write_csv( "truth.csv", school( 3, 10, 12 ) );
+
+  // Proposed frame 16 is 4 frames (0.8 s at the fallback 5 fps) past the peak
+  auto near = evaluate( { write_csv( "c0.csv", school( 3, 15, 17 ) ) },
+                        { truth } );
+  EXPECT_DOUBLE_EQ( 1.0, near.maxn_truth_pairs );
+  EXPECT_DOUBLE_EQ( 1.0, near.maxn_frame_hits );
+  EXPECT_DOUBLE_EQ( 1.0, near.maxn_frame_hit_rate );
+  EXPECT_DOUBLE_EQ( 1.0, near.maxn_frame_recall );
+  EXPECT_NEAR( 0.8, near.maxn_frame_distance, 1e-12 );
+  EXPECT_DOUBLE_EQ( 1.0, near.maxn_all_frame_hit_rate );
+  EXPECT_DOUBLE_EQ( 1.0, near.all_metrics.at( "maxn_frame_hit_rate" ) );
+  EXPECT_DOUBLE_EQ( 1.0, near.all_metrics.at( "maxn_truth_pairs" ) );
+
+  // Proposed frame 19 is 7 frames out, with no groundtruth in its window
+  auto late = write_csv( "c1.csv", school( 3, 18, 20 ) );
+  auto far = evaluate( { late }, { truth } );
+  EXPECT_DOUBLE_EQ( 1.0, far.maxn_truth_pairs );
+  EXPECT_DOUBLE_EQ( 0.0, far.maxn_frame_hits );
+  EXPECT_DOUBLE_EQ( 0.0, far.maxn_frame_hit_rate );
+  EXPECT_DOUBLE_EQ( 0.0, far.maxn_frame_recall );
+  EXPECT_NEAR( 1.4, far.maxn_frame_distance, 1e-12 );
+  EXPECT_DOUBLE_EQ( 0.0, far.maxn_all_frame_hit_rate );
+  EXPECT_NEAR( 1.4, far.maxn_all_frame_distance, 1e-12 );
+
+  viame::evaluation_config config;
+  config.maxn_time_margin = 2.0;
+  auto wide = evaluate( { late }, { truth }, config );
+  EXPECT_DOUBLE_EQ( 1.0, wide.maxn_frame_hits );
+  EXPECT_DOUBLE_EQ( 1.0, wide.maxn_frame_recall );
+
+  // A wrong count in the right place still hits
+  auto few = evaluate( { write_csv( "c2.csv", school( 1, 11, 11 ) ) },
+                       { truth } );
+  EXPECT_DOUBLE_EQ( 2.0, few.maxn_error );
+  EXPECT_DOUBLE_EQ( 0.0, few.maxn_passed );
+  EXPECT_DOUBLE_EQ( 1.0, few.maxn_frame_hits );
+  EXPECT_DOUBLE_EQ( 0.0, few.maxn_frame_distance );
+
+  // 9 frames late is outside 1 s at 5 fps and inside it at the file's 10 fps
+  auto later = write_csv( "c3.csv", school( 3, 20, 22 ) );
+  auto truth_10 = write_csv( "truth_10.csv", school( 3, 10, 12 ), 10.0 );
+  auto slow = evaluate( { later }, { truth } );
+  auto fast = evaluate( { later }, { truth_10 } );
+  EXPECT_DOUBLE_EQ( 0.0, slow.maxn_frame_hits );
+  EXPECT_NEAR( 1.8, slow.maxn_frame_distance, 1e-12 );
+  EXPECT_DOUBLE_EQ( 1.0, fast.maxn_frame_hits );
+  EXPECT_NEAR( 0.9, fast.maxn_frame_distance, 1e-12 );
+}
+
+// A long groundtruth plateau is hit anywhere along it; a computed tie proposes
+// the centre of its longest run, the earliest when runs are equal
+TEST_F( evaluate_models_test, maxn_frame_plateaus_and_ties )
+{
+  auto plateau = write_csv( "plateau.csv", school( 4, 0, 100 ) );
+  for( int frame : { 0, 60, 100 } )
+  {
+    auto results = evaluate(
+      { write_csv( "c.csv", school( 4, frame, frame ) ) }, { plateau } );
+    EXPECT_DOUBLE_EQ( 1.0, results.maxn_frame_hits ) << frame;
+    EXPECT_DOUBLE_EQ( 0.0, results.maxn_frame_distance ) << frame;
+    EXPECT_DOUBLE_EQ( 1.0, results.maxn_frame_recall ) << frame;
+  }
+
+  // Runs of 3, 21 and 3 frames at a count of 2: the proposal is frame 30
+  auto truth = write_csv( "truth.csv", school( 2, 30, 30 ) );
+  auto rows = school( 2, 0, 2 );
+  for( const auto& r : school( 2, 20, 40, "fish", 3 ) ) { rows.push_back( r ); }
+  for( const auto& r : school( 2, 60, 62, "fish", 5 ) ) { rows.push_back( r ); }
+  auto longest = evaluate( { write_csv( "c1.csv", rows ) }, { truth } );
+  EXPECT_DOUBLE_EQ( 1.0, longest.maxn_frame_hits );
+  EXPECT_DOUBLE_EQ( 0.0, longest.maxn_frame_distance );
+
+  // Two runs of 3: the first wins, its centre frame 1 is 29 frames away
+  rows = school( 2, 0, 2 );
+  for( const auto& r : school( 2, 29, 31, "fish", 3 ) ) { rows.push_back( r ); }
+  auto earliest = evaluate( { write_csv( "c2.csv", rows ) }, { truth } );
+  EXPECT_DOUBLE_EQ( 0.0, earliest.maxn_frame_hits );
+  EXPECT_NEAR( 5.8, earliest.maxn_frame_distance, 1e-12 );
+
+  // An even run 10..13 centres on frame 11
+  auto single = write_csv( "single.csv", school( 1, 0, 0 ) );
+  auto even = evaluate( { write_csv( "c3.csv", school( 1, 10, 13 ) ) },
+                        { single } );
+  EXPECT_NEAR( 2.2, even.maxn_frame_distance, 1e-12 );
+
+  // With a frame list a run is made of the listed frames: 0, 10 and 20
+  auto gappy = school( 3, 0, 0 );
+  for( const auto& r : school( 3, 20, 20 ) ) { gappy.push_back( r ); }
+  viame::evaluation_config config;
+  config.frame_whitelist = { "frame_0.png", "frame_10.png", "frame_20.png" };
+  auto listed = evaluate( { write_csv( "c4.csv", gappy ) },
+    { write_csv( "truth_10.csv", school( 3, 10, 12 ) ) }, config );
+  EXPECT_DOUBLE_EQ( 1.0, listed.maxn_frame_hits );
+  EXPECT_DOUBLE_EQ( 0.0, listed.maxn_frame_distance );
+}
+
+// Frame recall is the share of the true MaxN on screen near the proposal, and
+// the distance to the true peak saturates at the cap
+TEST_F( evaluate_models_test, maxn_frame_recall_and_distance_cap )
+{
+  // Three fish throughout and a fourth on frames 20..22 only
+  auto rows = school( 3, 0, 30 );
+  for( const auto& r : school( 1, 20, 22, "fish", 4 ) ) { rows.push_back( r ); }
+  auto truth = write_csv( "truth.csv", rows );
+
+  auto partial = evaluate( { write_csv( "c0.csv", school( 4, 5, 5 ) ) },
+                           { truth } );
+  EXPECT_DOUBLE_EQ( 0.0, partial.maxn_error );
+  EXPECT_DOUBLE_EQ( 0.0, partial.maxn_frame_hits );
+  EXPECT_DOUBLE_EQ( 0.75, partial.maxn_frame_recall );
+  EXPECT_DOUBLE_EQ( 0.75, partial.maxn_all_frame_recall );
+  EXPECT_NEAR( 3.0, partial.maxn_frame_distance, 1e-12 );
+
+  // The window of frame 15 reaches the peak at frame 20
+  auto edge = evaluate( { write_csv( "c1.csv", school( 4, 15, 15 ) ) },
+                        { truth } );
+  EXPECT_DOUBLE_EQ( 1.0, edge.maxn_frame_hits );
+  EXPECT_DOUBLE_EQ( 1.0, edge.maxn_frame_recall );
+
+  // 100 frames is 20 s: capped at the default 10 s, then at a configured 4 s
+  auto single = write_csv( "single.csv", school( 1, 0, 0 ) );
+  auto distant = write_csv( "c2.csv", school( 1, 100, 100 ) );
+  EXPECT_DOUBLE_EQ( 10.0, evaluate( { distant }, { single } ).maxn_frame_distance );
+
+  viame::evaluation_config config;
+  config.maxn_distance_cap = 4.0;
+  auto capped = evaluate( { distant }, { single }, config );
+  EXPECT_DOUBLE_EQ( 4.0, capped.maxn_frame_distance );
+  EXPECT_DOUBLE_EQ( 4.0, capped.maxn_all_frame_distance );
+  EXPECT_DOUBLE_EQ( 0.0, capped.maxn_frame_recall );
+}
+
+// A class with nothing computed is a miss with no recall at the distance cap;
+// phantom classes are not truth pairs
+TEST_F( evaluate_models_test, maxn_frame_missing_class_and_wrong_labels )
+{
+  auto rows = school( 3, 10, 12 );
+  for( const auto& r : school( 2, 10, 12, "crab", 4 ) ) { rows.push_back( r ); }
+  auto truth = write_csv( "truth.csv", rows );
+
+  auto computed_rows = school( 3, 10, 12 );
+  for( const auto& r : school( 1, 50, 50, "weed", 9 ) )
+  {
+    computed_rows.push_back( r );
+  }
+
+  viame::evaluation_config config;
+  config.compute_per_class_metrics = true;
+  auto results = evaluate( { write_csv( "c0.csv", computed_rows ) },
+                           { truth }, config );
+
+  EXPECT_DOUBLE_EQ( 2.0, results.maxn_truth_pairs );
+  EXPECT_DOUBLE_EQ( 1.0, results.maxn_frame_hits );
+  EXPECT_DOUBLE_EQ( 0.5, results.maxn_frame_hit_rate );
+  EXPECT_DOUBLE_EQ( 0.5, results.maxn_frame_recall );
+  EXPECT_DOUBLE_EQ( 5.0, results.maxn_frame_distance );
+  EXPECT_DOUBLE_EQ( 1.0, results.maxn_phantom );
+
+  const auto& fish = results.per_class_metrics.at( "fish" );
+  const auto& crab = results.per_class_metrics.at( "crab" );
+  const auto& weed = results.per_class_metrics.at( "weed" );
+  EXPECT_DOUBLE_EQ( 1.0, fish.at( "maxn_truth_pairs" ) );
+  EXPECT_DOUBLE_EQ( 1.0, fish.at( "maxn_frame_hits" ) );
+  EXPECT_DOUBLE_EQ( 1.0, fish.at( "maxn_frame_hit_rate" ) );
+  EXPECT_DOUBLE_EQ( 1.0, fish.at( "maxn_frame_recall" ) );
+  EXPECT_DOUBLE_EQ( 0.0, fish.at( "maxn_frame_distance" ) );
+  EXPECT_DOUBLE_EQ( 1.0, crab.at( "maxn_truth_pairs" ) );
+  EXPECT_DOUBLE_EQ( 0.0, crab.at( "maxn_frame_hits" ) );
+  EXPECT_DOUBLE_EQ( 0.0, crab.at( "maxn_frame_hit_rate" ) );
+  EXPECT_DOUBLE_EQ( 0.0, crab.at( "maxn_frame_recall" ) );
+  EXPECT_DOUBLE_EQ( 10.0, crab.at( "maxn_frame_distance" ) );
+  EXPECT_DOUBLE_EQ( 0.0, weed.at( "maxn_truth_pairs" ) );
+  EXPECT_DOUBLE_EQ( 0.0, weed.at( "maxn_frame_hit_rate" ) );
+
+  // Right place under the wrong label: every class misses, all-class hits
+  auto single = write_csv( "single.csv", school( 3, 10, 12 ) );
+  auto mislabelled = evaluate(
+    { write_csv( "c1.csv", school( 3, 10, 12, "crab" ) ) }, { single } );
+  EXPECT_DOUBLE_EQ( 1.0, mislabelled.maxn_truth_pairs );
+  EXPECT_DOUBLE_EQ( 0.0, mislabelled.maxn_frame_hit_rate );
+  EXPECT_DOUBLE_EQ( 0.0, mislabelled.maxn_frame_recall );
+  EXPECT_DOUBLE_EQ( 10.0, mislabelled.maxn_frame_distance );
+  EXPECT_DOUBLE_EQ( 1.0, mislabelled.maxn_all_frame_hit_rate );
+  EXPECT_DOUBLE_EQ( 1.0, mislabelled.maxn_all_frame_recall );
+  EXPECT_DOUBLE_EQ( 0.0, mislabelled.maxn_all_frame_distance );
+  EXPECT_DOUBLE_EQ( 1.0, mislabelled.all_metrics.at( "maxn_all_frame_hit_rate" ) );
 }
 
 // States under the confidence threshold are gone before tracks are counted,

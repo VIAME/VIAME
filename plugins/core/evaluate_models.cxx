@@ -3398,6 +3398,106 @@ maxn_near_peak( const std::map< int, int >& gt, const std::map< int, int >& comp
   return false;
 }
 
+/// Frame to review for a class: the centre of the longest run of (countable)
+/// frames at the peak count, earliest run on a tie. False when nothing counts.
+bool
+maxn_proposed_frame( const std::map< int, int >& deltas,
+                     const std::set< int >* allowed, int& frame )
+{
+  const int peak = maxn_peak( deltas, allowed );
+  if( peak <= 0 )
+  {
+    return false;
+  }
+
+  int best_length = 0;
+
+  if( !allowed )
+  {
+    int running = 0, start = 0, end = 0;
+    bool open = false;
+
+    for( auto it = deltas.begin(); it != deltas.end(); ++it )
+    {
+      running += it->second;
+      auto next = std::next( it );
+      if( next == deltas.end() || running != peak )
+      {
+        continue;
+      }
+
+      // Adjacent constant-count pieces at the peak are one run
+      start = ( open && end == it->first ) ? start : it->first;
+      end = next->first;
+      open = true;
+
+      if( end - start > best_length )
+      {
+        best_length = end - start;
+        frame = start + ( best_length - 1 ) / 2;
+      }
+    }
+    return best_length > 0;
+  }
+
+  // With a frame list a run is consecutive listed frames at the peak
+  std::vector< int > run;
+  int running = 0;
+  auto it = deltas.begin();
+
+  for( int f : *allowed )
+  {
+    for( ; it != deltas.end() && it->first <= f; ++it )
+    {
+      running += it->second;
+    }
+    if( running != peak )
+    {
+      run.clear();
+      continue;
+    }
+    run.push_back( f );
+    if( static_cast< int >( run.size() ) > best_length )
+    {
+      best_length = static_cast< int >( run.size() );
+      frame = run[( run.size() - 1 ) / 2];
+    }
+  }
+  return best_length > 0;
+}
+
+/// Largest count of a frame -> count-change map on frames first to last.
+int
+maxn_window_peak( const std::map< int, int >& deltas, int first, int last )
+{
+  int running = 0;
+  int peak = 0;
+
+  for( auto it = deltas.begin(); it != deltas.end() && it->first <= last; ++it )
+  {
+    running += it->second;
+    auto next = std::next( it );
+    if( next == deltas.end() || next->first > first )
+    {
+      peak = std::max( peak, running );
+    }
+  }
+  return peak;
+}
+
+/// Frames from a frame to the nearest groundtruth frame at the given count.
+int
+maxn_peak_distance( const std::map< int, int >& gt, int truth, int frame )
+{
+  int distance = std::numeric_limits< int >::max();
+  for( const auto& run : maxn_runs( gt, truth, truth ) )
+  {
+    distance = std::min( distance,
+      std::max( { 0, run.first - frame, frame - ( run.second - 1 ) } ) );
+  }
+  return distance;
+}
+
 } // end anonymous namespace
 
 void
@@ -3412,9 +3512,21 @@ model_evaluator::priv::compute_maxn_metrics( evaluation_results& results )
   typedef std::map< std::string, std::map< int, int > > class_deltas;
   std::map< int, class_deltas > gt_deltas, comp_deltas;
 
+  // Classes outside the MaxN class lists are counted on neither side
+  auto counted = [&]( const std::string& name )
+  {
+    return !m_config.maxn_ignore_classes.count( name ) &&
+      ( m_config.maxn_classes.empty() || m_config.maxn_classes.count( name ) );
+  };
+
   // Groundtruth is counted from its states as annotated, no gap filling
   for( const auto& d : m_groundtruth )
   {
+    if( !counted( d.class_name ) )
+    {
+      continue;
+    }
+
     auto& seq = gt_deltas[d.sequence_id];
     for( const std::string& name : { d.class_name, std::string() } )
     {
@@ -3467,6 +3579,11 @@ model_evaluator::priv::compute_maxn_metrics( evaluation_results& results )
       }
     }
 
+    if( !counted( *label ) )
+    {
+      continue;
+    }
+
     auto& seq = comp_deltas[track.sequence_id];
     for( const std::string& name : { *label, std::string() } )
     {
@@ -3506,6 +3623,7 @@ model_evaluator::priv::compute_maxn_metrics( evaluation_results& results )
 
   // Each sequence is counted on its own, then the counts are summed
   std::map< std::string, std::map< std::string, double > > per_class;
+  double all_truth_pairs = 0.0, all_frame_hits = 0.0;
 
   for( int sequence_id : sequences )
   {
@@ -3534,9 +3652,34 @@ model_evaluator::priv::compute_maxn_metrics( evaluation_results& results )
         ( comp_it != comp.end() ) ? maxn_peak( comp_it->second, allowed ) : 0;
       const double error = std::abs( truth - computed );
 
+      // Judge the frame the computed peak sends a reviewer to
+      bool frame_hit = false;
+      double frame_recall = 0.0;
+      double frame_distance = m_config.maxn_distance_cap;
+      int proposed = 0;
+
+      if( truth > 0 && comp_it != comp.end() &&
+          maxn_proposed_frame( comp_it->second, allowed, proposed ) )
+      {
+        const int distance =
+          maxn_peak_distance( gt_it->second, truth, proposed );
+        frame_hit = distance <= margin;
+        frame_recall = static_cast< double >( maxn_window_peak(
+          gt_it->second, proposed - margin, proposed + margin ) ) / truth;
+        frame_distance = std::min( frame_distance,
+          ( fps > 0 ) ? distance / fps : 0.0 );
+      }
+
       if( name.empty() )
       {
         results.maxn_all_error += error;
+        if( truth > 0 )
+        {
+          all_truth_pairs += 1;
+          all_frame_hits += frame_hit ? 1 : 0;
+          results.maxn_all_frame_recall += frame_recall;
+          results.maxn_all_frame_distance += frame_distance;
+        }
         continue;
       }
 
@@ -3550,6 +3693,18 @@ model_evaluator::priv::compute_maxn_metrics( evaluation_results& results )
       entry["maxn_error"] += error;
       entry["maxn_truth"] += truth;
       entry["maxn_computed"] += computed;
+
+      if( truth > 0 )
+      {
+        results.maxn_truth_pairs += 1;
+        results.maxn_frame_hits += frame_hit ? 1 : 0;
+        results.maxn_frame_recall += frame_recall;
+        results.maxn_frame_distance += frame_distance;
+        entry["maxn_truth_pairs"] += 1;
+        entry["maxn_frame_hits"] += frame_hit ? 1 : 0;
+        entry["maxn_frame_recall"] += frame_recall;
+        entry["maxn_frame_distance"] += frame_distance;
+      }
 
       if( truth == 0 && computed == 0 )
       {
@@ -3579,13 +3734,27 @@ model_evaluator::priv::compute_maxn_metrics( evaluation_results& results )
     results.maxn_rel_error /= results.maxn_pairs;
     results.maxn_pass_rate = results.maxn_passed / results.maxn_pairs;
   }
+  if( results.maxn_truth_pairs > 0 )
+  {
+    results.maxn_frame_hit_rate =
+      results.maxn_frame_hits / results.maxn_truth_pairs;
+    results.maxn_frame_recall /= results.maxn_truth_pairs;
+    results.maxn_frame_distance /= results.maxn_truth_pairs;
+  }
+  if( all_truth_pairs > 0 )
+  {
+    results.maxn_all_frame_hit_rate = all_frame_hits / all_truth_pairs;
+    results.maxn_all_frame_recall /= all_truth_pairs;
+    results.maxn_all_frame_distance /= all_truth_pairs;
+  }
 
   // Fill the per-class table, when there is one; uncounted classes get zeros
   for( auto& entry : results.per_class_metrics )
   {
     const auto& counts = per_class[entry.first];
     for( const char* key : { "maxn_error", "maxn_truth", "maxn_computed",
-                             "maxn_pairs", "maxn_passed" } )
+                             "maxn_pairs", "maxn_passed",
+                             "maxn_truth_pairs", "maxn_frame_hits" } )
     {
       auto it = counts.find( key );
       entry.second[key] = ( it != counts.end() ) ? it->second : 0.0;
@@ -3598,6 +3767,17 @@ model_evaluator::priv::compute_maxn_metrics( evaluation_results& results )
       ( pairs > 0 && rel != counts.end() ) ? rel->second / pairs : 0.0;
     entry.second["maxn_pass_rate"] =
       ( pairs > 0 ) ? entry.second["maxn_passed"] / pairs : 0.0;
+
+    // Frame metrics are means over the class's truth pairs
+    const double truth_pairs = entry.second["maxn_truth_pairs"];
+    entry.second["maxn_frame_hit_rate"] = ( truth_pairs > 0 )
+      ? entry.second["maxn_frame_hits"] / truth_pairs : 0.0;
+    for( const char* key : { "maxn_frame_recall", "maxn_frame_distance" } )
+    {
+      auto it = counts.find( key );
+      entry.second[key] = ( truth_pairs > 0 && it != counts.end() )
+        ? it->second / truth_pairs : 0.0;
+    }
   }
 }
 
@@ -3694,6 +3874,14 @@ evaluation_results::populate_all_metrics()
   all_metrics["maxn_pairs"] = maxn_pairs;
   all_metrics["maxn_passed"] = maxn_passed;
   all_metrics["maxn_pass_rate"] = maxn_pass_rate;
+  all_metrics["maxn_truth_pairs"] = maxn_truth_pairs;
+  all_metrics["maxn_frame_hits"] = maxn_frame_hits;
+  all_metrics["maxn_frame_hit_rate"] = maxn_frame_hit_rate;
+  all_metrics["maxn_frame_recall"] = maxn_frame_recall;
+  all_metrics["maxn_frame_distance"] = maxn_frame_distance;
+  all_metrics["maxn_all_frame_hit_rate"] = maxn_all_frame_hit_rate;
+  all_metrics["maxn_all_frame_recall"] = maxn_all_frame_recall;
+  all_metrics["maxn_all_frame_distance"] = maxn_all_frame_distance;
 
   // Normalized rates
   all_metrics["mt_ratio"] = mt_ratio;

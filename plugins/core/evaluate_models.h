@@ -90,6 +90,16 @@ struct VIAME_CORE_EXPORT evaluation_config
   /// Frame rate for the time margin when a sequence's files carry no
   /// "# metadata, fps: N" line (groundtruth file first, then computed).
   double maxn_frame_rate = 5.0;
+
+  /// Seconds at which maxn_frame_distance saturates; also charged to a
+  /// (sequence, class) pair with no proposed frame.
+  double maxn_distance_cap = 10.0;
+
+  /// If non-empty, MaxN is counted for these classes alone (canonical names)
+  std::set< std::string > maxn_classes;
+
+  /// Classes left out of MaxN on both sides, such as an "unknown" label
+  std::set< std::string > maxn_ignore_classes;
 };
 
 // ----------------------------------------------------------------------------
@@ -280,6 +290,23 @@ struct VIAME_CORE_EXPORT evaluation_results
   double maxn_passed = 0.0;
   /// maxn_passed / maxn_pairs
   double maxn_pass_rate = 0.0;
+
+  // -- MaxN frame metrics: is the frame of the computed peak worth reviewing --
+
+  /// (sequence, class) pairs with a non-zero groundtruth MaxN
+  double maxn_truth_pairs = 0.0;
+  /// Truth pairs whose proposed frame is within the margin of a truth peak
+  double maxn_frame_hits = 0.0;
+  /// maxn_frame_hits / maxn_truth_pairs
+  double maxn_frame_hit_rate = 0.0;
+  /// Mean share of the groundtruth MaxN in view near the proposed frame
+  double maxn_frame_recall = 0.0;
+  /// Mean seconds from the proposed frame to a truth peak, capped
+  double maxn_frame_distance = 0.0;
+  /// The same three per sequence with every object treated as one class
+  double maxn_all_frame_hit_rate = 0.0;
+  double maxn_all_frame_recall = 0.0;
+  double maxn_all_frame_distance = 0.0;
 
   // -- Normalized rates --
 

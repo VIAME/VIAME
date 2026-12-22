@@ -873,6 +873,34 @@ class TestScoreMaxN:
         assert "MaxN Err" in result.stdout
         assert "MaxN Pass" in result.stdout
 
+        # Truth pairs are a's fish and crab and b's fish; crab has no proposal
+        assert scores["maxn_truth_pairs"] == 3
+        assert scores["maxn_frame_hits"] == 2
+        assert scores["maxn_frame_hit_rate"] == pytest.approx(2 / 3)
+        assert scores["maxn_frame_recall"] == pytest.approx(2 / 3)
+        assert scores["maxn_frame_distance"] == pytest.approx(10 / 3)
+        assert scores["maxn_all_frame_hit_rate"] == 1
+        assert scores["maxn_all_frame_recall"] == 1
+        assert scores["maxn_all_frame_distance"] == 0
+        assert scores["config"]["maxn_distance_cap"] == 10
+        assert (fish["maxn_frame_hits"], fish["maxn_truth_pairs"]) == (2, 2)
+        assert fish["maxn_frame_hit_rate"] == 1
+        assert fish["maxn_frame_recall"] == 1
+        assert fish["maxn_frame_distance"] == 0
+        crab = scores["per_class"]["crab"]
+        assert (crab["maxn_frame_hits"], crab["maxn_truth_pairs"]) == (0, 1)
+        assert crab["maxn_frame_recall"] == 0
+        assert crab["maxn_frame_distance"] == 10
+        assert scores["per_class"]["weed"]["maxn_truth_pairs"] == 0
+
+        assert "MaxN frame:" in result.stdout
+        assert "Hit Rate:             2/3 (66.7%)" in result.stdout
+        assert "Recall:               0.6667" in result.stdout
+        assert "Mean Distance:        3.3333 s" in result.stdout
+        assert "Hit Rate (all):       100.0%" in result.stdout
+        assert "Frame Hit" in result.stdout
+        assert "Frame Dist" in result.stdout
+
     def test_maxn_no_fill_gaps(self, viame_env, maxn_data, tmp_path):
         computed, truth = maxn_data
         scores = self.score(viame_env, computed, truth, tmp_path,
@@ -980,6 +1008,134 @@ class TestScoreMaxN:
                              "--maxn-tolerance", "0.5")
         assert (phantom["maxn_passed"], phantom["maxn_pairs"]) == (1, 2)
         assert phantom["maxn_rel_error"] == pytest.approx(0.5)
+
+    @staticmethod
+    def tracks(count, first, last, label="fish", first_id=1):
+        """count tracks of a label with a state on every frame first..last."""
+        return "".join(
+            f"{i},f{frame}.png,{frame},{50 * i},10,{50 * i + 20},30,0.9,-1,"
+            f"{label},0.9\n" for i in range(first_id, first_id + count)
+            for frame in range(first, last + 1))
+
+    def test_maxn_frame_hit_needs_the_right_place(self, viame_env, tmp_path):
+        truth = tmp_path / "truth.csv"
+        computed = tmp_path / "computed.csv"
+        truth.write_text(self.school(2, 10))
+
+        # 4 frames late is 0.8 s at the fallback 5 fps, with the wrong count
+        computed.write_text(self.school(5, 14))
+        near = self.score(viame_env, computed, truth, tmp_path)
+        assert near["maxn_passed"] == 0
+        assert (near["maxn_frame_hits"], near["maxn_truth_pairs"]) == (1, 1)
+        assert near["maxn_frame_hit_rate"] == 1
+        assert near["maxn_frame_recall"] == 1
+        assert near["maxn_frame_distance"] == pytest.approx(0.8)
+
+        computed.write_text(self.school(2, 18))
+        far = self.score(viame_env, computed, truth, tmp_path)
+        assert (far["maxn_frame_hits"], far["maxn_truth_pairs"]) == (0, 1)
+        assert far["maxn_frame_recall"] == 0
+        assert far["maxn_frame_distance"] == pytest.approx(1.6)
+        assert far["maxn_all_frame_hit_rate"] == 0
+
+        wide = self.score(viame_env, computed, truth, tmp_path,
+                          "--maxn-time-margin", "2")
+        assert wide["maxn_frame_hits"] == 1
+        assert wide["maxn_frame_recall"] == 1
+
+        # 8 frames is 0.8 s at the groundtruth file's 10 fps
+        truth.write_text(self.school(2, 10, fps=10))
+        fast = self.score(viame_env, computed, truth, tmp_path)
+        assert fast["maxn_frame_hits"] == 1
+        assert fast["maxn_frame_distance"] == pytest.approx(0.8)
+
+    def test_maxn_frame_plateaus_and_ties(self, viame_env, tmp_path):
+        truth = tmp_path / "truth.csv"
+        computed = tmp_path / "computed.csv"
+
+        # Truth sits at its MaxN for 101 frames: anywhere along it hits
+        truth.write_text(self.tracks(4, 0, 100))
+        for frame in (0, 60, 100):
+            computed.write_text(self.school(4, frame))
+            scores = self.score(viame_env, computed, truth, tmp_path)
+            assert scores["maxn_frame_hits"] == 1, frame
+            assert scores["maxn_frame_distance"] == 0, frame
+
+        # Computed runs of 3, 21 and 3 frames tie: the proposal is frame 30
+        truth.write_text(self.school(2, 30))
+        computed.write_text(self.tracks(2, 0, 2) + self.tracks(2, 20, 40, first_id=3)
+                            + self.tracks(2, 60, 62, first_id=5))
+        longest = self.score(viame_env, computed, truth, tmp_path)
+        assert longest["maxn_frame_hits"] == 1
+        assert longest["maxn_frame_distance"] == 0
+
+        # Equal runs: the first one wins, centred 29 frames from the truth
+        computed.write_text(self.tracks(2, 0, 2) + self.tracks(2, 29, 31, first_id=3))
+        earliest = self.score(viame_env, computed, truth, tmp_path)
+        assert earliest["maxn_frame_hits"] == 0
+        assert earliest["maxn_frame_distance"] == pytest.approx(5.8)
+
+    def test_maxn_frame_recall_and_distance_cap(self, viame_env, tmp_path):
+        truth = tmp_path / "truth.csv"
+        computed = tmp_path / "computed.csv"
+
+        # Three fish throughout, a fourth on frames 20..22; proposal at frame 5
+        truth.write_text(self.tracks(3, 0, 30) + self.tracks(1, 20, 22, first_id=4))
+        computed.write_text(self.school(4, 5))
+        partial = self.score(viame_env, computed, truth, tmp_path)
+        assert partial["maxn_error"] == 0
+        assert partial["maxn_frame_hits"] == 0
+        assert partial["maxn_frame_recall"] == pytest.approx(0.75)
+        assert partial["maxn_all_frame_recall"] == pytest.approx(0.75)
+        assert partial["maxn_frame_distance"] == pytest.approx(3.0)
+
+        # 100 frames is 20 s, capped at 10 s by default
+        truth.write_text(self.school(1, 0))
+        computed.write_text(self.school(1, 100))
+        assert self.score(viame_env, computed, truth,
+                          tmp_path)["maxn_frame_distance"] == 10
+        capped = self.score(viame_env, computed, truth, tmp_path,
+                            "--maxn-distance-cap", "4")
+        assert capped["maxn_frame_distance"] == 4
+        assert capped["maxn_all_frame_distance"] == 4
+        assert capped["config"]["maxn_distance_cap"] == 4
+
+    def test_maxn_frame_wrong_labels(self, viame_env, tmp_path):
+        truth = tmp_path / "truth.csv"
+        computed = tmp_path / "computed.csv"
+        truth.write_text(self.tracks(3, 10, 12))
+
+        # Right place under the wrong label: the class misses, all-class hits
+        computed.write_text(self.tracks(3, 10, 12, label="crab"))
+        scores = self.score(viame_env, computed, truth, tmp_path, "--per-class")
+        assert (scores["maxn_frame_hits"], scores["maxn_truth_pairs"]) == (0, 1)
+        assert scores["maxn_frame_hit_rate"] == 0
+        assert scores["maxn_frame_recall"] == 0
+        assert scores["maxn_frame_distance"] == 10
+        assert scores["maxn_all_frame_hit_rate"] == 1
+        assert scores["maxn_all_frame_recall"] == 1
+        assert scores["maxn_all_frame_distance"] == 0
+        assert scores["per_class"]["fish"]["maxn_frame_distance"] == 10
+        assert scores["per_class"]["crab"]["maxn_truth_pairs"] == 0
+
+    def test_maxn_class_lists(self, viame_env, tmp_path):
+        truth = tmp_path / "truth.csv"
+        computed = tmp_path / "computed.csv"
+        truth.write_text(self.tracks(3, 10, 12) + self.tracks(2, 10, 12, label="unknown", first_id=4))
+        computed.write_text(self.tracks(3, 10, 12))
+
+        scores = self.score(viame_env, computed, truth, tmp_path)
+        assert (scores["maxn_frame_hits"], scores["maxn_truth_pairs"]) == (1, 2)
+
+        # An ignored class is no longer something to find
+        scores = self.score(viame_env, computed, truth, tmp_path,
+                            "--maxn-ignore-classes", "unknown")
+        assert (scores["maxn_frame_hits"], scores["maxn_truth_pairs"]) == (1, 1)
+        assert scores["maxn_error"] == 0
+
+        scores = self.score(viame_env, computed, truth, tmp_path,
+                            "--maxn-classes", "unknown")
+        assert (scores["maxn_frame_hits"], scores["maxn_truth_pairs"]) == (0, 1)
 
     def test_maxn_absent_without_tracking(self, viame_env, maxn_data, tmp_path):
         computed, truth = maxn_data
