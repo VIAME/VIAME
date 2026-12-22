@@ -48,7 +48,8 @@ protected:
 
   /// Write rows to a VIAME CSV and return its path
   std::string write_csv( const std::string& name,
-                         const std::vector< row >& rows )
+                         const std::vector< row >& rows,
+                         double fps = 0.0 )
   {
     const std::string path = ( m_dir / name ).string();
 
@@ -56,6 +57,10 @@ protected:
     file << "# 1: Detection or Track Id, 2: Video or Image String, "
          << "3: Frame Number, 4-7: Bounding Box, 8: Confidence, "
          << "9: Length, 10+: Class name / score pairs\n";
+    if( fps > 0.0 )
+    {
+      file << "# metadata, fps: " << fps << "\n";
+    }
 
     for( const auto& r : rows )
     {
@@ -68,6 +73,24 @@ protected:
     }
 
     return path;
+  }
+
+  /// count same-class tracks, each with a state on every frame first..last
+  static std::vector< row > school( int count, int first, int last,
+                                    const std::string& class_name = "fish",
+                                    int first_track = 1 )
+  {
+    std::vector< row > rows;
+    for( int i = 0; i < count; ++i )
+    {
+      for( int frame = first; frame <= last; ++frame )
+      {
+        rows.push_back( { first_track + i, frame, 10.0 + 50 * ( first_track + i ),
+                          10, 30.0 + 50 * ( first_track + i ), 30, 0.9,
+                          class_name } );
+      }
+    }
+    return rows;
   }
 
   /// A box that overlaps the given box exactly (IoU of 1)
@@ -408,4 +431,340 @@ TEST_F( evaluate_models_test, detections_with_no_ground_truth_are_all_false_posi
   EXPECT_DOUBLE_EQ( 2.0, results.false_positives );
   EXPECT_DOUBLE_EQ( 0.0, results.average_precision );
   EXPECT_TRUE( std::isfinite( results.mcc ) );
+}
+
+// =============================================================================
+// MaxN count metrics
+// =============================================================================
+
+// A computed track counts on the frames between its states; groundtruth is
+// counted only where it is annotated
+TEST_F( evaluate_models_test, maxn_fills_track_gaps )
+{
+  auto truth = write_csv( "truth.csv", {
+    box( 1, 0, 1.0 ), box( 1, 1, 1.0 ), box( 1, 2, 1.0 ), box( 1, 3, 1.0 ),
+    box( 1, 4, 1.0 ), box( 2, 2, 1.0, "fish", 100 ) } );
+  auto computed = write_csv( "computed.csv", {
+    box( 1, 0, 0.9 ), box( 1, 4, 0.9 ), box( 2, 2, 0.8, "fish", 100 ) } );
+
+  auto filled = evaluate( { computed }, { truth } );
+
+  EXPECT_DOUBLE_EQ( 2.0, filled.maxn_truth );
+  EXPECT_DOUBLE_EQ( 2.0, filled.maxn_computed );
+  EXPECT_DOUBLE_EQ( 0.0, filled.maxn_error );
+  EXPECT_DOUBLE_EQ( 0.0, filled.maxn_all_error );
+  EXPECT_DOUBLE_EQ( 0.0, filled.all_metrics.at( "maxn_error" ) );
+
+  viame::evaluation_config config;
+  config.maxn_fill_gaps = false;
+  auto unfilled = evaluate( { computed }, { truth }, config );
+
+  EXPECT_DOUBLE_EQ( 2.0, unfilled.maxn_truth );
+  EXPECT_DOUBLE_EQ( 1.0, unfilled.maxn_computed );
+  EXPECT_DOUBLE_EQ( 1.0, unfilled.maxn_error );
+  EXPECT_DOUBLE_EQ( 1.0, unfilled.all_metrics.at( "maxn_error" ) );
+
+  // A gap in a groundtruth track is not filled
+  auto gappy_truth = write_csv( "gappy_truth.csv", {
+    box( 1, 0, 1.0 ), box( 1, 4, 1.0 ), box( 2, 2, 1.0, "fish", 100 ) } );
+  auto gappy = evaluate( { computed }, { gappy_truth } );
+
+  EXPECT_DOUBLE_EQ( 1.0, gappy.maxn_truth );
+  EXPECT_DOUBLE_EQ( 2.0, gappy.maxn_computed );
+  EXPECT_DOUBLE_EQ( 1.0, gappy.maxn_error );
+}
+
+// A track carries one label, the class with the largest summed score, and is
+// counted under it on every frame
+TEST_F( evaluate_models_test, maxn_labels_tracks_by_weighted_vote )
+{
+  auto truth = write_csv( "truth.csv", {
+    box( 1, 0, 1.0, "fish" ), box( 1, 1, 1.0, "fish" ), box( 1, 2, 1.0, "fish" ),
+    box( 2, 0, 1.0, "crab", 100 ), box( 2, 1, 1.0, "crab", 100 ),
+    box( 2, 2, 1.0, "crab", 100 ) } );
+
+  // Track 1: fish 0.9 outweighs weed 0.3 + 0.3 despite fewer states.
+  // Track 2: crab 0.4 + 0.4 outweighs fish 0.7.
+  auto computed = write_csv( "computed.csv", {
+    box( 1, 0, 0.9, "fish" ), box( 1, 1, 0.3, "weed" ), box( 1, 2, 0.3, "weed" ),
+    box( 2, 0, 0.4, "crab", 100 ), box( 2, 1, 0.7, "fish", 100 ),
+    box( 2, 2, 0.4, "crab", 100 ) } );
+
+  viame::evaluation_config config;
+  config.compute_per_class_metrics = true;
+  auto results = evaluate( { computed }, { truth }, config );
+
+  EXPECT_DOUBLE_EQ( 2.0, results.maxn_truth );
+  EXPECT_DOUBLE_EQ( 2.0, results.maxn_computed );
+  EXPECT_DOUBLE_EQ( 0.0, results.maxn_error );
+  EXPECT_DOUBLE_EQ( 0.0, results.maxn_missed );
+  EXPECT_DOUBLE_EQ( 0.0, results.maxn_phantom );
+
+  const auto& fish = results.per_class_metrics.at( "fish" );
+  const auto& crab = results.per_class_metrics.at( "crab" );
+  const auto& weed = results.per_class_metrics.at( "weed" );
+  EXPECT_DOUBLE_EQ( 1.0, fish.at( "maxn_truth" ) );
+  EXPECT_DOUBLE_EQ( 1.0, fish.at( "maxn_computed" ) );
+  EXPECT_DOUBLE_EQ( 0.0, fish.at( "maxn_error" ) );
+  EXPECT_DOUBLE_EQ( 1.0, crab.at( "maxn_computed" ) );
+  EXPECT_DOUBLE_EQ( 0.0, weed.at( "maxn_truth" ) );
+  EXPECT_DOUBLE_EQ( 0.0, weed.at( "maxn_computed" ) );
+}
+
+// MaxN is taken per sequence and summed: pooling these two sequences would
+// hide both errors (five fish against five)
+TEST_F( evaluate_models_test, maxn_is_per_sequence )
+{
+  auto truth_a = write_csv( "truth_a.csv", {
+    box( 1, 0, 1.0 ), box( 2, 0, 1.0, "fish", 100 ) } );
+  auto truth_b = write_csv( "truth_b.csv", {
+    box( 1, 0, 1.0 ), box( 2, 0, 1.0, "fish", 100 ),
+    box( 3, 0, 1.0, "fish", 200 ) } );
+  auto computed_a = write_csv( "computed_a.csv", {
+    box( 1, 0, 0.9 ), box( 2, 0, 0.9, "fish", 100 ),
+    box( 3, 0, 0.9, "fish", 200 ) } );
+  auto computed_b = write_csv( "computed_b.csv", {
+    box( 1, 0, 0.9 ), box( 2, 0, 0.9, "fish", 100 ) } );
+
+  viame::evaluation_config config;
+  config.compute_per_class_metrics = true;
+  auto results = evaluate( { computed_a, computed_b }, { truth_a, truth_b },
+                           config );
+
+  EXPECT_DOUBLE_EQ( 5.0, results.maxn_truth );
+  EXPECT_DOUBLE_EQ( 5.0, results.maxn_computed );
+  EXPECT_DOUBLE_EQ( 2.0, results.maxn_error );
+  EXPECT_DOUBLE_EQ( 2.0, results.maxn_all_error );
+  EXPECT_DOUBLE_EQ( 2.0, results.per_class_metrics.at( "fish" ).at( "maxn_error" ) );
+  EXPECT_DOUBLE_EQ( 5.0, results.per_class_metrics.at( "fish" ).at( "maxn_truth" ) );
+}
+
+// A class present in only one of the two files is missed or phantom, and the
+// class-agnostic error ignores the labels altogether
+TEST_F( evaluate_models_test, maxn_missed_and_phantom_classes )
+{
+  auto truth = write_csv( "truth.csv", {
+    box( 1, 0, 1.0, "fish" ), box( 2, 0, 1.0, "crab", 100 ),
+    box( 3, 0, 1.0, "crab", 200 ) } );
+  auto computed = write_csv( "computed.csv", {
+    box( 1, 0, 0.9, "fish" ), box( 2, 0, 0.9, "weed", 100 ),
+    box( 3, 0, 0.9, "weed", 200 ), box( 4, 0, 0.9, "weed", 300 ) } );
+
+  viame::evaluation_config config;
+  config.compute_per_class_metrics = true;
+  auto results = evaluate( { computed }, { truth }, config );
+
+  EXPECT_DOUBLE_EQ( 3.0, results.maxn_truth );
+  EXPECT_DOUBLE_EQ( 4.0, results.maxn_computed );
+  EXPECT_DOUBLE_EQ( 5.0, results.maxn_error );
+  EXPECT_DOUBLE_EQ( 1.0, results.maxn_missed );
+  EXPECT_DOUBLE_EQ( 1.0, results.maxn_phantom );
+  EXPECT_DOUBLE_EQ( 1.0, results.maxn_all_error );
+  EXPECT_DOUBLE_EQ( 2.0, results.per_class_metrics.at( "crab" ).at( "maxn_error" ) );
+  EXPECT_DOUBLE_EQ( 3.0, results.per_class_metrics.at( "weed" ).at( "maxn_error" ) );
+
+  // Synonyms are applied before counting, so the renamed class lines up
+  config.label_synonyms["weed"] = "crab";
+  auto mapped = evaluate( { computed }, { truth }, config );
+
+  EXPECT_DOUBLE_EQ( 1.0, mapped.maxn_error );
+  EXPECT_DOUBLE_EQ( 0.0, mapped.maxn_missed );
+  EXPECT_DOUBLE_EQ( 0.0, mapped.maxn_phantom );
+}
+
+// A pair passes on the right count at the right time; the same count reached
+// only away from the groundtruth peak does not
+TEST_F( evaluate_models_test, maxn_pass_needs_count_near_truth_peak )
+{
+  auto truth = write_csv( "truth.csv", school( 3, 10, 12 ) );
+
+  auto on_time = evaluate( { write_csv( "c0.csv", school( 3, 10, 12 ) ) },
+                           { truth } );
+  EXPECT_DOUBLE_EQ( 1.0, on_time.maxn_pairs );
+  EXPECT_DOUBLE_EQ( 1.0, on_time.maxn_passed );
+  EXPECT_DOUBLE_EQ( 1.0, on_time.maxn_pass_rate );
+  EXPECT_DOUBLE_EQ( 0.0, on_time.maxn_rel_error );
+  EXPECT_DOUBLE_EQ( 1.0, on_time.all_metrics.at( "maxn_pass_rate" ) );
+  EXPECT_DOUBLE_EQ( 1.0, on_time.all_metrics.at( "maxn_pairs" ) );
+
+  // Default margin is 1 s at the fallback 5 fps: frames 5 to 17
+  auto near = evaluate( { write_csv( "c1.csv", school( 3, 17, 19 ) ) },
+                        { truth } );
+  EXPECT_DOUBLE_EQ( 0.0, near.maxn_error );
+  EXPECT_DOUBLE_EQ( 1.0, near.maxn_passed );
+
+  auto late = write_csv( "c2.csv", school( 3, 18, 20 ) );
+  auto far = evaluate( { late }, { truth } );
+  EXPECT_DOUBLE_EQ( 0.0, far.maxn_error );
+  EXPECT_DOUBLE_EQ( 0.0, far.maxn_rel_error );
+  EXPECT_DOUBLE_EQ( 1.0, far.maxn_pairs );
+  EXPECT_DOUBLE_EQ( 0.0, far.maxn_passed );
+  EXPECT_DOUBLE_EQ( 0.0, far.maxn_pass_rate );
+
+  auto early = evaluate( { write_csv( "c3.csv", school( 3, 2, 4 ) ) },
+                         { truth } );
+  EXPECT_DOUBLE_EQ( 0.0, early.maxn_passed );
+
+  viame::evaluation_config config;
+  config.maxn_time_margin = 2.0;
+  EXPECT_DOUBLE_EQ( 1.0, evaluate( { late }, { truth }, config ).maxn_passed );
+
+  // The gap of a filled track counts toward the peak-time check
+  auto gappy = school( 3, 0, 0 );
+  for( const auto& r : school( 3, 20, 20 ) ) { gappy.push_back( r ); }
+  auto filled = write_csv( "c4.csv", gappy );
+  EXPECT_DOUBLE_EQ( 1.0, evaluate( { filled }, { truth } ).maxn_passed );
+
+  config = viame::evaluation_config();
+  config.maxn_fill_gaps = false;
+  EXPECT_DOUBLE_EQ( 0.0, evaluate( { filled }, { truth }, config ).maxn_passed );
+
+  // With a frame list the filled gap still counts on the surviving peak frame
+  config = viame::evaluation_config();
+  config.frame_whitelist = { "frame_0.png", "frame_10.png", "frame_20.png" };
+  auto listed = evaluate( { filled }, { truth }, config );
+  EXPECT_DOUBLE_EQ( 3.0, listed.maxn_truth );
+  EXPECT_DOUBLE_EQ( 1.0, listed.maxn_passed );
+}
+
+// A much higher computed peak elsewhere fails although the count at the
+// groundtruth peak is right, and its relative error is capped at 1
+TEST_F( evaluate_models_test, maxn_pass_fails_on_higher_peak_elsewhere )
+{
+  auto truth = write_csv( "truth.csv", school( 3, 10, 12 ) );
+
+  auto rows = school( 3, 10, 12 );
+  for( const auto& r : school( 8, 30, 32, "fish", 100 ) ) { rows.push_back( r ); }
+  auto results = evaluate( { write_csv( "computed.csv", rows ) }, { truth } );
+
+  EXPECT_DOUBLE_EQ( 8.0, results.maxn_computed );
+  EXPECT_DOUBLE_EQ( 5.0, results.maxn_error );
+  EXPECT_DOUBLE_EQ( 1.0, results.maxn_rel_error );
+  EXPECT_DOUBLE_EQ( 1.0, results.maxn_pairs );
+  EXPECT_DOUBLE_EQ( 0.0, results.maxn_passed );
+}
+
+// The tolerance is floor( 0.2 * truth ): one either way at 5, exact at 4
+TEST_F( evaluate_models_test, maxn_pass_tolerance_scales_with_truth )
+{
+  auto truth5 = write_csv( "truth5.csv", school( 5, 0, 2 ) );
+  auto truth4 = write_csv( "truth4.csv", school( 4, 0, 2 ) );
+
+  auto count = [&]( int n ) {
+    return write_csv( "c" + std::to_string( n ) + ".csv", school( n, 0, 2 ) );
+  };
+
+  viame::evaluation_config config;
+  config.compute_per_class_metrics = true;
+
+  auto at5 = evaluate( { count( 4 ), count( 6 ), count( 3 ), count( 7 ) },
+                       { truth5, truth5, truth5, truth5 }, config );
+  EXPECT_DOUBLE_EQ( 4.0, at5.maxn_pairs );
+  EXPECT_DOUBLE_EQ( 2.0, at5.maxn_passed );
+  EXPECT_DOUBLE_EQ( 0.5, at5.maxn_pass_rate );
+  EXPECT_NEAR( ( 0.2 + 0.2 + 0.4 + 0.4 ) / 4, at5.maxn_rel_error, 1e-12 );
+
+  const auto& fish = at5.per_class_metrics.at( "fish" );
+  EXPECT_DOUBLE_EQ( 4.0, fish.at( "maxn_pairs" ) );
+  EXPECT_DOUBLE_EQ( 2.0, fish.at( "maxn_passed" ) );
+  EXPECT_DOUBLE_EQ( 0.5, fish.at( "maxn_pass_rate" ) );
+  EXPECT_NEAR( 0.3, fish.at( "maxn_rel_error" ), 1e-12 );
+
+  auto at4 = evaluate( { count( 3 ), count( 5 ), count( 4 ) },
+                       { truth4, truth4, truth4 }, config );
+  EXPECT_DOUBLE_EQ( 3.0, at4.maxn_pairs );
+  EXPECT_DOUBLE_EQ( 1.0, at4.maxn_passed );
+  EXPECT_NEAR( ( 0.25 + 0.25 ) / 3, at4.maxn_rel_error, 1e-12 );
+
+  // A wider tolerance lets the off-by-one through at 4 as well
+  config.maxn_count_tolerance = 0.25;
+  EXPECT_DOUBLE_EQ( 3.0, evaluate( { count( 3 ), count( 5 ), count( 4 ) },
+    { truth4, truth4, truth4 }, config ).maxn_passed );
+}
+
+// Phantom and missed classes fail with a relative error of exactly 1, however
+// large the phantom count, and the rates are per class
+TEST_F( evaluate_models_test, maxn_pass_phantom_and_missed_fail )
+{
+  auto truth_rows = school( 2, 0, 2, "fish" );
+  for( const auto& r : school( 2, 0, 2, "crab", 100 ) ) { truth_rows.push_back( r ); }
+  auto computed_rows = school( 2, 0, 2, "fish" );
+  for( const auto& r : school( 6, 0, 2, "weed", 200 ) ) { computed_rows.push_back( r ); }
+
+  viame::evaluation_config config;
+  config.compute_per_class_metrics = true;
+  auto results = evaluate( { write_csv( "computed.csv", computed_rows ) },
+                           { write_csv( "truth.csv", truth_rows ) }, config );
+
+  EXPECT_DOUBLE_EQ( 3.0, results.maxn_pairs );
+  EXPECT_DOUBLE_EQ( 1.0, results.maxn_passed );
+  EXPECT_NEAR( 1.0 / 3, results.maxn_pass_rate, 1e-12 );
+  EXPECT_NEAR( 2.0 / 3, results.maxn_rel_error, 1e-12 );
+
+  const auto& fish = results.per_class_metrics.at( "fish" );
+  const auto& crab = results.per_class_metrics.at( "crab" );
+  const auto& weed = results.per_class_metrics.at( "weed" );
+  EXPECT_DOUBLE_EQ( 1.0, fish.at( "maxn_pass_rate" ) );
+  EXPECT_DOUBLE_EQ( 0.0, fish.at( "maxn_rel_error" ) );
+  EXPECT_DOUBLE_EQ( 0.0, crab.at( "maxn_pass_rate" ) );
+  EXPECT_DOUBLE_EQ( 1.0, crab.at( "maxn_rel_error" ) );
+  EXPECT_DOUBLE_EQ( 1.0, weed.at( "maxn_pairs" ) );
+  EXPECT_DOUBLE_EQ( 0.0, weed.at( "maxn_passed" ) );
+  EXPECT_DOUBLE_EQ( 1.0, weed.at( "maxn_rel_error" ) );
+}
+
+// The margin is in seconds: the frame rate comes from the groundtruth file's
+// metadata line, else the computed file's, else the config fallback
+TEST_F( evaluate_models_test, maxn_pass_margin_uses_sequence_frame_rate )
+{
+  const auto truth_rows = school( 3, 10, 12 );
+  const auto computed_rows = school( 3, 20, 22 );
+
+  auto truth = write_csv( "truth.csv", truth_rows );
+  auto computed = write_csv( "computed.csv", computed_rows );
+  auto truth_10 = write_csv( "truth_10.csv", truth_rows, 10.0 );
+  auto computed_10 = write_csv( "computed_10.csv", computed_rows, 10.0 );
+  auto truth_2 = write_csv( "truth_2.csv", truth_rows, 2.0 );
+
+  // 8 frames late: outside 1 s at 5 fps, inside it at 10 fps
+  EXPECT_DOUBLE_EQ( 0.0, evaluate( { computed }, { truth } ).maxn_passed );
+  EXPECT_DOUBLE_EQ( 1.0, evaluate( { computed }, { truth_10 } ).maxn_passed );
+  EXPECT_DOUBLE_EQ( 1.0, evaluate( { computed_10 }, { truth } ).maxn_passed );
+  EXPECT_DOUBLE_EQ( 0.0, evaluate( { computed_10 }, { truth_2 } ).maxn_passed );
+
+  viame::evaluation_config config;
+  config.maxn_frame_rate = 10.0;
+  EXPECT_DOUBLE_EQ( 1.0, evaluate( { computed }, { truth }, config ).maxn_passed );
+  EXPECT_DOUBLE_EQ( 0.0, evaluate( { computed }, { truth_2 }, config ).maxn_passed );
+
+  // Each sequence keeps its own rate
+  auto both = evaluate( { computed, computed }, { truth, truth_10 } );
+  EXPECT_DOUBLE_EQ( 2.0, both.maxn_pairs );
+  EXPECT_DOUBLE_EQ( 1.0, both.maxn_passed );
+}
+
+// States under the confidence threshold are gone before tracks are counted,
+// and nothing is reported when tracking metrics are off
+TEST_F( evaluate_models_test, maxn_honours_threshold_and_tracking_switch )
+{
+  auto truth = write_csv( "truth.csv", {
+    box( 1, 0, 1.0 ), box( 2, 0, 1.0, "fish", 100 ) } );
+  auto computed = write_csv( "computed.csv", {
+    box( 1, 0, 0.9 ), box( 2, 0, 0.2, "fish", 100 ) } );
+
+  viame::evaluation_config config;
+  config.confidence_threshold = 0.5;
+  config.compute_per_class_metrics = true;
+  auto thresholded = evaluate( { computed }, { truth }, config );
+
+  EXPECT_DOUBLE_EQ( 2.0, thresholded.maxn_truth );
+  EXPECT_DOUBLE_EQ( 1.0, thresholded.maxn_computed );
+  EXPECT_DOUBLE_EQ( 1.0, thresholded.maxn_error );
+
+  config.compute_tracking_metrics = false;
+  auto untracked = evaluate( { computed }, { truth }, config );
+
+  EXPECT_DOUBLE_EQ( 0.0, untracked.maxn_truth );
+  EXPECT_DOUBLE_EQ( 0.0, untracked.maxn_error );
+  EXPECT_EQ( 0u, untracked.per_class_metrics.at( "fish" ).count( "maxn_error" ) );
 }

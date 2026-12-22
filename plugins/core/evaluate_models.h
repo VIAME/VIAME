@@ -74,6 +74,22 @@ struct VIAME_CORE_EXPORT evaluation_config
   /// fraction of the groundtruth reference length (its head-to-tail distance,
   /// else its length column, else its box diagonal) of the true point.
   double keypoint_threshold = 0.1;
+
+  /// MaxN counts a computed track on every frame from its first to its last
+  /// state, including frames where it has none (annotators interpolate these).
+  bool maxn_fill_gaps = true;
+
+  /// A MaxN pair passes when the computed count is within
+  /// floor( maxn_count_tolerance * groundtruth MaxN ) of the groundtruth MaxN.
+  double maxn_count_tolerance = 0.2;
+
+  /// Seconds either side of a groundtruth peak frame within which the
+  /// computed count must also reach the tolerance for the pair to pass.
+  double maxn_time_margin = 1.0;
+
+  /// Frame rate for the time margin when a sequence's files carry no
+  /// "# metadata, fps: N" line (groundtruth file first, then computed).
+  double maxn_frame_rate = 5.0;
 };
 
 // ----------------------------------------------------------------------------
@@ -241,6 +257,29 @@ struct VIAME_CORE_EXPORT evaluation_results
   double track_completeness = 0.0;
   /// Average length of gaps within fragmented tracks
   double avg_gap_length = 0.0;
+
+  // -- MaxN count metrics (per sequence and class, summed over sequences) --
+
+  /// Sum over sequences and classes of |groundtruth MaxN - computed MaxN|
+  double maxn_error = 0.0;
+  /// Summed groundtruth MaxN (most objects of a class on any one frame)
+  double maxn_truth = 0.0;
+  /// Summed computed MaxN, counted from tracks labelled by weighted vote
+  double maxn_computed = 0.0;
+  /// (sequence, class) pairs with groundtruth present and nothing computed
+  double maxn_missed = 0.0;
+  /// (sequence, class) pairs with something computed and no groundtruth
+  double maxn_phantom = 0.0;
+  /// MaxN error with every object treated as one class
+  double maxn_all_error = 0.0;
+  /// Mean over (sequence, class) pairs of min( 1, error / max( truth, 1 ) )
+  double maxn_rel_error = 0.0;
+  /// (sequence, class) pairs with a non-zero MaxN on either side
+  double maxn_pairs = 0.0;
+  /// Pairs within the count tolerance, overall and near a groundtruth peak
+  double maxn_passed = 0.0;
+  /// maxn_passed / maxn_pairs
+  double maxn_pass_rate = 0.0;
 
   // -- Normalized rates --
 

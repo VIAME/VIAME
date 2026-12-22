@@ -784,6 +784,218 @@ def geometry_data(tmp_path):
     return computed, truth
 
 
+# MaxN sequences. a: computed track 1 skips frame 1, crab is missed, weed is
+# phantom. b: fish over-counted, so pooling the two sequences would differ.
+MAXN_TRUTH = {
+    "a": """\
+1,a0.png,0,10,10,30,30,1,-1,fish,1
+1,a1.png,1,10,10,30,30,1,-1,fish,1
+1,a2.png,2,10,10,30,30,1,-1,fish,1
+2,a1.png,1,100,10,120,30,1,-1,fish,1
+3,a0.png,0,200,10,220,30,1,-1,crab,1
+""",
+    "b": """\
+1,b0.png,0,10,10,30,30,1,-1,fish,1
+""",
+}
+
+MAXN_COMPUTED = {
+    "a": """\
+1,a0.png,0,10,10,30,30,0.9,-1,fish,0.9
+1,a2.png,2,10,10,30,30,0.9,-1,fish,0.9
+2,a1.png,1,100,10,120,30,0.8,-1,fish,0.8
+4,a2.png,2,300,10,320,30,0.7,-1,weed,0.7
+""",
+    "b": """\
+1,b0.png,0,10,10,30,30,0.9,-1,fish,0.9
+2,b0.png,0,100,10,120,30,0.9,-1,fish,0.9
+3,b0.png,0,200,10,220,30,0.9,-1,fish,0.9
+""",
+}
+
+
+@pytest.fixture
+def maxn_data(tmp_path):
+    for name, content in (("computed", MAXN_COMPUTED), ("truth", MAXN_TRUTH)):
+        (tmp_path / name).mkdir()
+        for sequence, text in content.items():
+            (tmp_path / name / f"{sequence}.csv").write_text(text)
+    return tmp_path / "computed", tmp_path / "truth"
+
+
+class TestScoreMaxN:
+    def test_maxn_in_json_and_report(self, viame_env, maxn_data, tmp_path):
+        computed, truth = maxn_data
+        metrics = tmp_path / "metrics.json"
+
+        result = run_viame(
+            viame_env, "score", str(computed), str(truth),
+            "--per-class", "-o", str(metrics),
+        )
+
+        assert result.returncode == 0, result.stderr
+        scores = json.loads(metrics.read_text())
+
+        # a: fish 2 vs 2, crab 1 vs 0, weed 0 vs 1; b: fish 1 vs 3
+        assert scores["maxn_truth"] == 4
+        assert scores["maxn_computed"] == 6
+        assert scores["maxn_error"] == 4
+        assert scores["maxn_missed"] == 1
+        assert scores["maxn_phantom"] == 1
+        # a peaks at 2 on both sides, b is 1 against 3
+        assert scores["maxn_all_error"] == 2
+
+        fish = scores["per_class"]["fish"]
+        assert fish["maxn_truth"] == 3
+        assert fish["maxn_computed"] == 5
+        assert fish["maxn_error"] == 2
+        assert scores["per_class"]["crab"]["maxn_error"] == 1
+        assert scores["per_class"]["weed"]["maxn_computed"] == 1
+
+        # Only a's fish passes; the other three pairs each cap at 1
+        assert scores["maxn_pairs"] == 4
+        assert scores["maxn_passed"] == 1
+        assert scores["maxn_pass_rate"] == pytest.approx(0.25)
+        assert scores["maxn_rel_error"] == pytest.approx(0.75)
+        assert fish["maxn_pairs"] == 2
+        assert fish["maxn_passed"] == 1
+        assert fish["maxn_pass_rate"] == pytest.approx(0.5)
+        assert fish["maxn_rel_error"] == pytest.approx(0.5)
+        assert scores["per_class"]["weed"]["maxn_rel_error"] == 1
+        assert scores["per_class"]["weed"]["maxn_pass_rate"] == 0
+        assert scores["config"]["maxn_count_tolerance"] == pytest.approx(0.2)
+        assert scores["config"]["maxn_fill_gaps"] is True
+
+        assert "--- MaxN ---" in result.stdout
+        assert "MaxN Error:             4" in result.stdout
+        assert "MaxN Rel Error:         0.7500" in result.stdout
+        assert "MaxN Pass Rate:         1/4 (25.0%)" in result.stdout
+        assert "MaxN Err" in result.stdout
+        assert "MaxN Pass" in result.stdout
+
+    def test_maxn_no_fill_gaps(self, viame_env, maxn_data, tmp_path):
+        computed, truth = maxn_data
+        scores = self.score(viame_env, computed, truth, tmp_path,
+                            "--maxn-no-fill-gaps")
+
+        # a's track 1 no longer counts on frame 1, so its fish are 2 vs 1
+        assert scores["maxn_error"] == 5
+        assert scores["maxn_passed"] == 0
+        assert scores["config"]["maxn_fill_gaps"] is False
+
+    @staticmethod
+    def score(viame_env, computed, truth, tmp_path, *options):
+        metrics = tmp_path / "metrics.json"
+        result = run_viame(
+            viame_env, "score", str(computed), str(truth),
+            "-o", str(metrics), *options,
+        )
+        assert result.returncode == 0, result.stderr
+        return json.loads(metrics.read_text())
+
+    @staticmethod
+    def school(count, frame, fps=None):
+        """count one-frame fish tracks on a frame, as VIAME CSV text."""
+        head = f"# metadata, fps: {fps}\n" if fps else ""
+        return head + "".join(
+            f"{i},f{frame}.png,{frame},{50 * i},10,{50 * i + 20},30,0.9,-1,"
+            "fish,0.9\n" for i in range(1, count + 1))
+
+    def test_maxn_pass_needs_the_right_time(self, viame_env, tmp_path):
+        truth = tmp_path / "truth.csv"
+        computed = tmp_path / "computed.csv"
+        truth.write_text(self.school(2, 10))
+
+        computed.write_text(self.school(2, 10))
+        on_time = self.score(viame_env, computed, truth, tmp_path)
+        assert (on_time["maxn_passed"], on_time["maxn_pairs"]) == (1, 1)
+        assert on_time["maxn_pass_rate"] == 1
+
+        # Same count 8 frames late: 1.6 s at the fallback 5 fps
+        computed.write_text(self.school(2, 18))
+        late = self.score(viame_env, computed, truth, tmp_path)
+        assert late["maxn_error"] == 0
+        assert late["maxn_rel_error"] == 0
+        assert (late["maxn_passed"], late["maxn_pairs"]) == (0, 1)
+
+        wide = self.score(viame_env, computed, truth, tmp_path,
+                          "--maxn-time-margin", "2")
+        assert wide["maxn_passed"] == 1
+        assert wide["config"]["maxn_time_margin"] == 2
+
+        fast = self.score(viame_env, computed, truth, tmp_path,
+                          "--maxn-frame-rate", "10")
+        assert fast["maxn_passed"] == 1
+
+        # A much higher peak elsewhere fails, with the error capped at 1
+        computed.write_text(self.school(2, 10) + self.school(9, 40))
+        high = self.score(viame_env, computed, truth, tmp_path)
+        assert high["maxn_error"] == 7
+        assert high["maxn_rel_error"] == 1
+        assert high["maxn_passed"] == 0
+
+    def test_maxn_frame_rate_from_metadata(self, viame_env, tmp_path):
+        truth = tmp_path / "truth.csv"
+        computed = tmp_path / "computed.csv"
+        computed.write_text(self.school(2, 18))
+
+        # 8 frames is 0.8 s at the file's 10 fps, whatever the fallback says
+        truth.write_text(self.school(2, 10, fps=10))
+        assert self.score(viame_env, computed, truth, tmp_path)["maxn_passed"] == 1
+        assert self.score(viame_env, computed, truth, tmp_path,
+                          "--maxn-frame-rate", "1")["maxn_passed"] == 1
+        assert self.score(viame_env, computed, truth, tmp_path,
+                          "--maxn-time-margin", "0.5")["maxn_passed"] == 0
+
+        # The groundtruth file's rate wins over the computed file's
+        truth.write_text(self.school(2, 10, fps=2))
+        computed.write_text(self.school(2, 18, fps=10))
+        assert self.score(viame_env, computed, truth, tmp_path)["maxn_passed"] == 0
+
+        truth.write_text(self.school(2, 10))
+        assert self.score(viame_env, computed, truth, tmp_path)["maxn_passed"] == 1
+
+    def test_maxn_tolerance(self, viame_env, tmp_path):
+        truth = tmp_path / "truth.csv"
+        computed = tmp_path / "computed.csv"
+
+        # Off by one passes at a truth of 5 (floor(0.2 * 5) = 1), not at 4
+        for count, expected in ((5, 1), (4, 0)):
+            truth.write_text(self.school(count, 3))
+            for off in (-1, 1):
+                computed.write_text(self.school(count + off, 3))
+                scores = self.score(viame_env, computed, truth, tmp_path)
+                assert scores["maxn_passed"] == expected, (count, off)
+                assert scores["maxn_rel_error"] == pytest.approx(1 / count)
+
+        truth.write_text(self.school(5, 3))
+        computed.write_text(self.school(4, 3))
+        strict = self.score(viame_env, computed, truth, tmp_path,
+                            "--maxn-tolerance", "0.1")
+        assert strict["maxn_passed"] == 0
+
+        # A phantom class fails however loose the tolerance
+        computed.write_text(self.school(5, 3) + "9,f3.png,3,900,10,920,30,0.9,-1,weed,0.9\n")
+        phantom = self.score(viame_env, computed, truth, tmp_path,
+                             "--maxn-tolerance", "0.5")
+        assert (phantom["maxn_passed"], phantom["maxn_pairs"]) == (1, 2)
+        assert phantom["maxn_rel_error"] == pytest.approx(0.5)
+
+    def test_maxn_absent_without_tracking(self, viame_env, maxn_data, tmp_path):
+        computed, truth = maxn_data
+        metrics = tmp_path / "metrics.json"
+
+        result = run_viame(
+            viame_env, "score", str(computed), str(truth),
+            "--per-class", "--no-tracking", "-o", str(metrics),
+        )
+
+        assert result.returncode == 0, result.stderr
+        scores = json.loads(metrics.read_text())
+        assert scores["maxn_truth"] == 0
+        assert "maxn_error" not in scores["per_class"]["fish"]
+
+
 class TestScoreApplet:
     def test_positional_files(self, viame_env, scoring_data, tmp_path):
         computed, truth = scoring_data

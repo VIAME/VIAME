@@ -4,6 +4,7 @@
 
 #include "evaluate_models.h"
 #include "read_detected_object_set_viame_csv.h"
+#include "utilities_file.h"
 
 #include <vital/logger/logger.h>
 #include <vital/algo/algorithm.txx>
@@ -380,6 +381,7 @@ public:
   void compute_multi_threshold_ap( evaluation_results& results );
   void compute_classification_metrics( evaluation_results& results );
   void compute_per_class_metrics( evaluation_results& results );
+  void compute_maxn_metrics( evaluation_results& results );
 
   // -------------------------------------------------------------------------
   // Average precision helpers
@@ -414,6 +416,9 @@ public:
   std::map< std::pair< int, int >, int > m_comp_track_id_map;
   int m_next_frame_key = 0;
   int m_next_track_key = 0;
+
+  /// Frame rate read from each sequence's CSV metadata line, when it has one
+  std::map< int, double > m_sequence_fps;
 };
 
 // =============================================================================
@@ -3296,6 +3301,307 @@ model_evaluator::priv::compute_per_class_metrics( evaluation_results& results )
 }
 
 // =============================================================================
+// MaxN count metrics
+
+namespace
+{
+
+/// Largest running total of a frame -> count-change map. When allowed is
+/// given, the total is only sampled on those frames.
+int
+maxn_peak( const std::map< int, int >& deltas,
+           const std::set< int >* allowed = nullptr )
+{
+  int running = 0;
+  int peak = 0;
+
+  if( !allowed )
+  {
+    for( const auto& d : deltas )
+    {
+      running += d.second;
+      peak = std::max( peak, running );
+    }
+    return peak;
+  }
+
+  auto it = deltas.begin();
+  for( int frame : *allowed )
+  {
+    for( ; it != deltas.end() && it->first <= frame; ++it )
+    {
+      running += it->second;
+    }
+    peak = std::max( peak, running );
+  }
+  return peak;
+}
+
+/// Constant-count frame runs [first, second) of a frame -> count-change map
+/// whose count lies in [low, high].
+std::vector< std::pair< int, int > >
+maxn_runs( const std::map< int, int >& deltas, int low, int high )
+{
+  std::vector< std::pair< int, int > > runs;
+  int running = 0;
+
+  for( auto it = deltas.begin(); it != deltas.end(); ++it )
+  {
+    running += it->second;
+    auto next = std::next( it );
+    if( next != deltas.end() && running >= low && running <= high )
+    {
+      runs.emplace_back( it->first, next->first );
+    }
+  }
+  return runs;
+}
+
+/// Whether the computed count is within tolerance of the groundtruth MaxN on
+/// a (countable) frame no more than margin frames from a groundtruth peak.
+bool
+maxn_near_peak( const std::map< int, int >& gt, const std::map< int, int >& comp,
+                int truth, int tolerance, int margin,
+                const std::set< int >* allowed )
+{
+  // A tolerance this loose accepts an empty frame, and the peak is countable
+  if( tolerance >= truth )
+  {
+    return true;
+  }
+
+  const auto peaks = maxn_runs( gt, truth, truth );
+  const auto close = maxn_runs( comp, truth - tolerance, truth + tolerance );
+
+  for( const auto& peak : peaks )
+  {
+    for( const auto& run : close )
+    {
+      const int first = std::max( peak.first - margin, run.first );
+      const int last = std::min( peak.second + margin, run.second ) - 1;
+
+      if( first > last )
+      {
+        continue;
+      }
+      if( !allowed )
+      {
+        return true;
+      }
+      auto it = allowed->lower_bound( first );
+      if( it != allowed->end() && *it <= last )
+      {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+} // end anonymous namespace
+
+void
+model_evaluator::priv::compute_maxn_metrics( evaluation_results& results )
+{
+  if( !m_config.compute_tracking_metrics )
+  {
+    return;
+  }
+
+  // Count changes per frame, keyed by sequence then class; "" is all classes
+  typedef std::map< std::string, std::map< int, int > > class_deltas;
+  std::map< int, class_deltas > gt_deltas, comp_deltas;
+
+  // Groundtruth is counted from its states as annotated, no gap filling
+  for( const auto& d : m_groundtruth )
+  {
+    auto& seq = gt_deltas[d.sequence_id];
+    for( const std::string& name : { d.class_name, std::string() } )
+    {
+      seq[name][d.orig_frame_id] += 1;
+      seq[name][d.orig_frame_id + 1] -= 1;
+    }
+  }
+
+  // Ids from the non-CSV readers restart on every frame, so are not tracks
+  const bool ids_are_tracks = ( m_config.input_format.empty() ||
+                                m_config.input_format == "viame_csv" );
+
+  struct track_info
+  {
+    int sequence_id = 0;
+    std::set< int > frames;
+    std::map< std::string, std::pair< double, int > > votes;
+  };
+
+  std::map< int, track_info > tracks;
+  int next_single_key = -1;
+
+  for( const auto& d : m_computed )
+  {
+    // A detection without a track id is its own one-frame track
+    const int key = ( ids_are_tracks && d.track_id >= 0 ) ? d.track_id
+                                                          : next_single_key--;
+    auto& track = tracks[key];
+    track.sequence_id = d.sequence_id;
+    track.frames.insert( d.orig_frame_id );
+
+    auto& vote = track.votes[d.class_name];
+    vote.first += std::max( 0.0, d.class_confidence );
+    vote.second += 1;
+  }
+
+  for( const auto& t : tracks )
+  {
+    const auto& track = t.second;
+
+    // Weighted vote; ties fall to the state count, then to name order
+    const std::string* label = nullptr;
+    std::pair< double, int > best( -1.0, 0 );
+    for( const auto& v : track.votes )
+    {
+      if( v.second > best )
+      {
+        best = v.second;
+        label = &v.first;
+      }
+    }
+
+    auto& seq = comp_deltas[track.sequence_id];
+    for( const std::string& name : { *label, std::string() } )
+    {
+      auto& deltas = seq[name];
+      if( m_config.maxn_fill_gaps )
+      {
+        deltas[*track.frames.begin()] += 1;
+        deltas[*track.frames.rbegin() + 1] -= 1;
+        continue;
+      }
+      for( int frame : track.frames )
+      {
+        deltas[frame] += 1;
+        deltas[frame + 1] -= 1;
+      }
+    }
+  }
+
+  // With a frame list, a filled gap only counts on frames that survived it
+  // (those holding a state on either side); the rest were never scored.
+  std::map< int, std::set< int > > kept_frames;
+  if( !m_config.frame_whitelist.empty() )
+  {
+    for( const auto& d : m_groundtruth )
+    {
+      kept_frames[d.sequence_id].insert( d.orig_frame_id );
+    }
+    for( const auto& d : m_computed )
+    {
+      kept_frames[d.sequence_id].insert( d.orig_frame_id );
+    }
+  }
+
+  std::set< int > sequences;
+  for( const auto& s : gt_deltas ) { sequences.insert( s.first ); }
+  for( const auto& s : comp_deltas ) { sequences.insert( s.first ); }
+
+  // Each sequence is counted on its own, then the counts are summed
+  std::map< std::string, std::map< std::string, double > > per_class;
+
+  for( int sequence_id : sequences )
+  {
+    const auto& gt = gt_deltas[sequence_id];
+    const auto& comp = comp_deltas[sequence_id];
+    const std::set< int >* allowed =
+      m_config.frame_whitelist.empty() ? nullptr : &kept_frames[sequence_id];
+
+    // Time margin in frames, at the sequence's own frame rate when known
+    auto fps_it = m_sequence_fps.find( sequence_id );
+    const double fps = ( fps_it != m_sequence_fps.end() )
+      ? fps_it->second : m_config.maxn_frame_rate;
+    const int margin = std::max( 0, static_cast< int >(
+      std::lround( m_config.maxn_time_margin * fps ) ) );
+
+    std::set< std::string > names;
+    for( const auto& c : gt ) { names.insert( c.first ); }
+    for( const auto& c : comp ) { names.insert( c.first ); }
+
+    for( const auto& name : names )
+    {
+      auto gt_it = gt.find( name );
+      auto comp_it = comp.find( name );
+      const int truth = ( gt_it != gt.end() ) ? maxn_peak( gt_it->second ) : 0;
+      const int computed =
+        ( comp_it != comp.end() ) ? maxn_peak( comp_it->second, allowed ) : 0;
+      const double error = std::abs( truth - computed );
+
+      if( name.empty() )
+      {
+        results.maxn_all_error += error;
+        continue;
+      }
+
+      results.maxn_error += error;
+      results.maxn_truth += truth;
+      results.maxn_computed += computed;
+      results.maxn_missed += ( truth > 0 && computed == 0 ) ? 1 : 0;
+      results.maxn_phantom += ( computed > 0 && truth == 0 ) ? 1 : 0;
+
+      auto& entry = per_class[name];
+      entry["maxn_error"] += error;
+      entry["maxn_truth"] += truth;
+      entry["maxn_computed"] += computed;
+
+      if( truth == 0 && computed == 0 )
+      {
+        continue;
+      }
+
+      // Right total, and reached within the margin of a groundtruth peak
+      const int tolerance = static_cast< int >(
+        std::floor( m_config.maxn_count_tolerance * truth + 1e-9 ) );
+      const bool passed = truth > 0 && error <= tolerance &&
+        comp_it != comp.end() &&
+        maxn_near_peak( gt_it->second, comp_it->second, truth, tolerance,
+                        margin, allowed );
+      const double rel_error = std::min( 1.0, error / std::max( truth, 1 ) );
+
+      results.maxn_pairs += 1;
+      results.maxn_passed += passed ? 1 : 0;
+      results.maxn_rel_error += rel_error;
+      entry["maxn_pairs"] += 1;
+      entry["maxn_passed"] += passed ? 1 : 0;
+      entry["maxn_rel_error"] += rel_error;
+    }
+  }
+
+  if( results.maxn_pairs > 0 )
+  {
+    results.maxn_rel_error /= results.maxn_pairs;
+    results.maxn_pass_rate = results.maxn_passed / results.maxn_pairs;
+  }
+
+  // Fill the per-class table, when there is one; uncounted classes get zeros
+  for( auto& entry : results.per_class_metrics )
+  {
+    const auto& counts = per_class[entry.first];
+    for( const char* key : { "maxn_error", "maxn_truth", "maxn_computed",
+                             "maxn_pairs", "maxn_passed" } )
+    {
+      auto it = counts.find( key );
+      entry.second[key] = ( it != counts.end() ) ? it->second : 0.0;
+    }
+
+    // Rates are means over the class's own pairs
+    const double pairs = entry.second["maxn_pairs"];
+    auto rel = counts.find( "maxn_rel_error" );
+    entry.second["maxn_rel_error"] =
+      ( pairs > 0 && rel != counts.end() ) ? rel->second / pairs : 0.0;
+    entry.second["maxn_pass_rate"] =
+      ( pairs > 0 ) ? entry.second["maxn_passed"] / pairs : 0.0;
+  }
+}
+
+// =============================================================================
 // evaluation_results implementation
 
 void
@@ -3377,6 +3683,18 @@ evaluation_results::populate_all_metrics()
   all_metrics["track_completeness"] = track_completeness;
   all_metrics["avg_gap_length"] = avg_gap_length;
 
+  // MaxN count metrics
+  all_metrics["maxn_error"] = maxn_error;
+  all_metrics["maxn_truth"] = maxn_truth;
+  all_metrics["maxn_computed"] = maxn_computed;
+  all_metrics["maxn_missed"] = maxn_missed;
+  all_metrics["maxn_phantom"] = maxn_phantom;
+  all_metrics["maxn_all_error"] = maxn_all_error;
+  all_metrics["maxn_rel_error"] = maxn_rel_error;
+  all_metrics["maxn_pairs"] = maxn_pairs;
+  all_metrics["maxn_passed"] = maxn_passed;
+  all_metrics["maxn_pass_rate"] = maxn_pass_rate;
+
   // Normalized rates
   all_metrics["mt_ratio"] = mt_ratio;
   all_metrics["pt_ratio"] = pt_ratio;
@@ -3446,6 +3764,7 @@ model_evaluator::evaluate(
   d->m_comp_track_id_map.clear();
   d->m_next_frame_key = 0;
   d->m_next_track_key = 0;
+  d->m_sequence_fps.clear();
 
   // Load all files. Each computed/truth pair is one sequence: frame and track
   // IDs are remapped per sequence so that identically numbered frames or
@@ -3472,6 +3791,17 @@ model_evaluator::evaluate(
                                     true, sequence_id ) ) )
     {
       LOG_WARN( d->m_logger, "Failed to parse groundtruth file: " << groundtruth_files[i] );
+    }
+
+    // The groundtruth file's frame rate wins, as peak frames are its frames
+    for( const auto& file : { groundtruth_files[i], computed_files[i] } )
+    {
+      const double fps = use_csv ? get_file_frame_rate( file ) : -1.0;
+      if( fps > 0.0 )
+      {
+        d->m_sequence_fps[sequence_id] = fps;
+        break;
+      }
     }
   }
 
@@ -3510,6 +3840,7 @@ model_evaluator::evaluate(
   d->compute_average_precision( results );
   d->compute_multi_threshold_ap( results );
   d->compute_per_class_metrics( results );
+  d->compute_maxn_metrics( results );
   d->compute_classification_metrics( results );
 
   // Populate the combined map
@@ -4177,6 +4508,7 @@ model_evaluator::evaluate_loaded( double confidence_threshold,
   d->compute_track_quality_metrics( results );
   d->compute_average_precision( results );
   d->compute_multi_threshold_ap( results );
+  d->compute_maxn_metrics( results );
   d->compute_classification_metrics( results );
 
   results.populate_all_metrics();
