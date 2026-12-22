@@ -124,6 +124,7 @@ set( CORE_PIPELINE_FILES
   train_aug_add_optical_flow_adaptive.pipe
   train_aug_all_motion.pipe
   train_aug_double_motion_and_flow.pipe
+  train_aug_motion_flow_diff.pipe
   train_aug_enhance_and_add_motion.pipe
   train_aug_hue_shifting_only.pipe
   train_aug_intensity_color_freq_motion.pipe
@@ -243,7 +244,6 @@ if( VIAME_ENABLE_PYTORCH-RF-DETR )
     train_detector_rf_detr_l_1728_video_long.conf
     train_detector_rf_detr_l_1728_video_context_grad.conf
     train_detector_rf_detr_l_1728_video_1s2s.conf
-    train_detector_rf_detr_l_1728_mot_all.conf
     train_detector_rf_detr_l_1728_mot_mim.conf
     train_detector_rf_detr_l_1728_mot_opt.conf
     train_detector_rf_detr_l_seg_1728.conf

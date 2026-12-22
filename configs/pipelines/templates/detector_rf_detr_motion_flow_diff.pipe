@@ -1,0 +1,182 @@
+# =============================================================================
+# Title: Detector Rf Detr Motion Flow Diff Template
+#
+# Description: Standalone counterpart of embedded_rf_detr_motion_flow_diff.pipe, runnable directly on
+# input imagery from disk.
+# =============================================================================
+
+config _pipeline:_edge
+  :capacity                                    5
+
+config _scheduler
+  :type                                        pythread_per_process
+
+# Standard image or video input plus downsampler
+include $ENV{VIAME_INSTALL}/configs/pipelines/common_default_input_with_downsampler.pipe
+
+process detector_input
+  :: image_filter
+  :filter:type                                 vxl_convert_image
+
+  block filter:vxl_convert_image
+    :format                                    byte
+    :single_channel                            true
+  endblock
+
+# ======================= OPTICAL-FLOW MOTION CHANNEL =========================
+# Background-compensated Farneback flow magnitude between consecutive frames,
+# the shortest baseline of the three channels and the only one that measures
+# displacement rather than a change in brightness. Magnitude, not the (dx, dy)
+# vector, so flips stay valid. Adaptive scaling maps each frame's own 99th
+# percentile to full scale, floored at 0.5 px so still footage stays dark.
+process flow_filter
+  :: image_filter
+  :filter:type                                 ocv_optical_flow
+
+  block filter:ocv_optical_flow
+    :output                                    magnitude
+    :normalize                                 adaptive
+    :adaptive_percentile                       99.0
+    :adaptive_min_scale                        0.5
+    :scale                                     8.0
+    :compensate_background                     true
+  endblock
+
+connect from detector_input.image
+        to   flow_filter.image
+
+process motion_filter1
+  :: timed_image_filter
+  :filter:type                                 vxl_average
+  :window_seconds                              1.0
+
+  block filter:vxl_average
+    :type                                      window
+    :round                                     false
+    :output_variance                           true
+  endblock
+
+connect from detector_input.image
+        to   motion_filter1.image
+connect from downsampler.frame_rate
+        to   motion_filter1.frame_rate
+
+process float_to_byte1
+  :: image_filter
+  :filter:type                                 vxl_convert_image
+
+  block filter:vxl_convert_image
+    :format                                    byte
+    :scale_factor                              0.50
+  endblock
+
+connect from motion_filter1.image
+        to   float_to_byte1.image
+
+process ensure_color
+  :: image_filter
+  :filter:type                                 vxl_convert_image
+
+  block filter:vxl_convert_image
+    :format                                    byte
+    :force_three_channel                       true
+  endblock
+
+connect from detector_input.image
+        to   ensure_color.image
+
+# 3-frame difference |A-C| + |C-B| - |A-B| with B, A at 3 and 6 frames back:
+# bright only where the CURRENT frame differs from both, so it is aligned with
+# the current frame's fish instead of trailing them like the 6 s variance.
+process frame_diff
+  :: detect_motion
+  :algo:type                                   ocv_3frame_differencing
+
+  block algo:ocv_3frame_differencing
+    :frame_separation                          3
+    :jitter_radius                             1
+    :max_foreground_fract                      1
+  endblock
+
+connect from ensure_color.image
+        to   frame_diff.image
+
+process float_to_byte2
+  :: image_filter
+  :filter:type                                 vxl_convert_image
+
+  block filter:vxl_convert_image
+    :format                                    byte
+    :single_channel                            true
+    :scale_factor                              4.0
+  endblock
+
+connect from frame_diff.motion_heat_map
+        to   float_to_byte2.image
+
+# =============================================================================
+
+process image_merger1
+  :: merge_images
+  :merge_images:type                           ocv
+
+connect from float_to_byte1.image
+        to   image_merger1.image1
+connect from flow_filter.image
+        to   image_merger1.image2
+
+process image_merger2
+  :: merge_images
+  :merge_images:type                           ocv
+
+connect from image_merger1.image
+        to   image_merger2.image1
+connect from float_to_byte2.image
+        to   image_merger2.image2
+
+# =============================================================================
+
+process detector1
+  :: image_object_detector
+  [-DETECTOR-IMPL-]
+
+connect from image_merger2.image
+        to   detector1.image
+
+# =============================================================================
+
+process detector_merger
+  :: merge_detection_sets
+
+connect from detector1.detected_object_set
+        to   detector_merger.detected_object_set1
+
+process detector_output
+  :: refine_detections
+  :refiner:type                                nms
+
+  block refiner:nms
+    :max_overlap                               0.50
+    :nms_scale_factor                          1.0
+    :output_scale_factor                       1.0
+  endblock
+
+connect from detector_merger.detected_object_set
+        to   detector_output.detected_object_set
+
+connect from downsampler.output_1
+        to   detector_input.image
+
+# =============================================================================
+
+process detector_writer
+  :: detected_object_output
+  :file_name                                   computed_detections.csv
+  :writer:type                                 viame_csv
+
+connect from detector_output.detected_object_set
+        to   detector_writer.detected_object_set
+connect from downsampler.output_2
+        to   detector_writer.image_file_name
+connect from downsampler.timestamp
+        to   detector_writer.timestamp

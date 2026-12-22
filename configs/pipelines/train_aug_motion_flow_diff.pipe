@@ -1,0 +1,172 @@
+# =============================================================================
+# Title: Training - Aug Motion, Flow And Frame Difference (three motion channels)
+#
+# Description: Source-driven augmentation that reads directly from the
+# common_default_input source, so the same pipeline handles both videos and
+# image sequences in a single pass. Each downsampled frame is replaced by three
+# motion channels and no intensity:
+#
+#     [ motion over 1 s, optical-flow magnitude, 3-frame difference ]
+#
+# The first two channels are those of train_aug_double_motion_and_flow; its
+# 6 s variance is replaced by a 3-frame difference (frames 3 and 6 back),
+# which lights the fish where it is in the current frame instead of along a
+# 6 s trail. Requires temporally ordered input frames.
+#
+# The train tool drives this via 'viame runner' with -s overrides for
+# input:video_filename, input:video_reader:type, downsampler:target_frame_rate
+# and image_writer:file_name_template.
+# =============================================================================
+
+config _pipeline:_edge
+  :capacity                                    5
+
+config _scheduler
+  :type                                        pythread_per_process
+
+# ============================= FRAME SOURCE =================================
+# video_input; reader switches between vidl_ffmpeg (video) and image_list
+# (image sequence) via -s input:video_reader:type at run time.
+
+include common_default_input_with_downsampler.pipe
+
+# ============================ MOTION AUGMENTATION ============================
+
+process rgb_to_grey
+  :: image_filter
+  :filter:type                                 vxl_convert_image
+
+  block filter:vxl_convert_image
+    :format                                    byte
+    :single_channel                            true
+  endblock
+
+connect from downsampler.output_1
+        to   rgb_to_grey.image
+
+# ======================= OPTICAL-FLOW MOTION CHANNEL =========================
+# Background-compensated Farneback flow magnitude between consecutive frames,
+# the shortest baseline of the three channels and the only one that measures
+# displacement rather than a change in brightness. Magnitude, not the (dx, dy)
+# vector, so flips stay valid. Adaptive scaling maps each frame's own 99th
+# percentile to full scale, floored at 0.5 px so still footage stays dark.
+process flow_filter
+  :: image_filter
+  :filter:type                                 ocv_optical_flow
+
+  block filter:ocv_optical_flow
+    :output                                    magnitude
+    :normalize                                 adaptive
+    :adaptive_percentile                       99.0
+    :adaptive_min_scale                        0.5
+    :scale                                     8.0
+    :compensate_background                     true
+  endblock
+
+connect from rgb_to_grey.image
+        to   flow_filter.image
+
+process motion_filter1
+  :: timed_image_filter
+  :filter:type                                 vxl_average
+  :window_seconds                              1.0
+
+  block filter:vxl_average
+    :type                                      window
+    :round                                     false
+    :output_variance                           true
+  endblock
+
+connect from rgb_to_grey.image
+        to   motion_filter1.image
+connect from downsampler.frame_rate
+        to   motion_filter1.frame_rate
+
+process float_to_byte1
+  :: image_filter
+  :filter:type                                 vxl_convert_image
+
+  block filter:vxl_convert_image
+    :format                                    byte
+    :scale_factor                              0.50
+  endblock
+
+connect from motion_filter1.image
+        to   float_to_byte1.image
+
+process ensure_color
+  :: image_filter
+  :filter:type                                 vxl_convert_image
+
+  block filter:vxl_convert_image
+    :format                                    byte
+    :force_three_channel                       true
+  endblock
+
+connect from downsampler.output_1
+        to   ensure_color.image
+
+# 3-frame difference |A-C| + |C-B| - |A-B| with B, A at 3 and 6 frames back:
+# bright only where the CURRENT frame differs from both, so it is aligned with
+# the current frame's fish instead of trailing them like the 6 s variance.
+process frame_diff
+  :: detect_motion
+  :algo:type                                   ocv_3frame_differencing
+
+  block algo:ocv_3frame_differencing
+    :frame_separation                          3
+    :jitter_radius                             1
+    :max_foreground_fract                      1
+  endblock
+
+connect from ensure_color.image
+        to   frame_diff.image
+
+process float_to_byte2
+  :: image_filter
+  :filter:type                                 vxl_convert_image
+
+  block filter:vxl_convert_image
+    :format                                    byte
+    :single_channel                            true
+    :scale_factor                              4.0
+  endblock
+
+connect from frame_diff.motion_heat_map
+        to   float_to_byte2.image
+
+# =============================================================================
+
+process image_merger1
+  :: merge_images
+  :merge_images:type                           ocv
+
+connect from float_to_byte1.image
+        to   image_merger1.image1
+connect from flow_filter.image
+        to   image_merger1.image2
+
+process image_merger2
+  :: merge_images
+  :merge_images:type                           ocv
+
+connect from image_merger1.image
+        to   image_merger2.image1
+connect from float_to_byte2.image
+        to   image_merger2.image2
+
+# ================================== OUTPUT ===================================
+# Frame names come solely from the template counter (set by the train tool), so
+# numbering is identical whether the source is a video or an image list, and the
+# original images are never overwritten.
+
+process image_writer
+ :: image_writer
+ :file_name_template                            frame%06d.png
+ :image_writer:type                             vxl
+ :image_writer:vxl:split_channels               false
+
+connect from image_merger2.image
+        to   image_writer.image
+
+# -- end of file --
