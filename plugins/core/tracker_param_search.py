@@ -89,6 +89,129 @@ def _groundtruth_by_frame( track_set ):
     return out
 
 
+def _groundtruth_labels( track_set ):
+    """track id -> the class its states name most often."""
+    out = {}
+
+    for track in track_set.tracks():
+        votes = {}
+
+        for state in track:
+            det = state.detection()
+
+            if det is None or det.type is None:
+                continue
+
+            name = det.type.get_most_likely_class()
+            votes[ name ] = votes.get( name, 0 ) + 1
+
+        if votes:
+            out[ track.id ] = max( votes, key=votes.get )
+
+    return out
+
+
+def _maxn( truth, hypothesis, labels=None, confidence_threshold=0.0,
+           tolerance=0.2, margin=5 ):
+    """MaxN terms of one clip: ( count error, groundtruth count, relative
+    error, class pairs, pairs passed ), each summed over the classes.
+
+    MaxN is the most objects of a class on any one frame. A computed track
+    takes the class its states vote for by confidence and counts on every
+    frame from its first to its last, as an annotator interpolating its gaps
+    would show it. Without labels everything is one class.
+
+    A class's relative error is its count error over the groundtruth count,
+    at most 1. It passes when the computed MaxN is within tolerance (a
+    fraction of the groundtruth count, rounded down) and that count is also
+    reached within margin frames of a frame holding the groundtruth MaxN.
+    """
+    def per_frame( frames_of ):
+        counts = {}
+
+        for name, frames in frames_of:
+            frame_counts = counts.setdefault( name, {} )
+
+            for frame_id in frames:
+                frame_counts[ frame_id ] = frame_counts.get( frame_id, 0 ) + 1
+
+        return counts
+
+    want = per_frame(
+        ( labels.get( g[ 4 ], "" ) if labels else "", ( frame_id, ) )
+        for frame_id, rows in truth.items() for g in rows )
+
+    tracks = {}
+
+    for frame_id, rows in hypothesis.items():
+        for h in rows:
+            if h[ 4 ] >= confidence_threshold:
+                tracks.setdefault( h[ 5 ], [] ).append(
+                    ( frame_id, h[ 4 ], h[ 6 ] if labels and len( h ) > 6
+                      else "" ) )
+
+    spans = []
+
+    for states in tracks.values():
+        votes = {}
+
+        for _frame_id, confidence, name in states:
+            votes[ name ] = votes.get( name, 0.0 ) + confidence
+
+        frames = [ s[ 0 ] for s in states ]
+        spans.append( ( max( votes, key=votes.get ),
+                        range( min( frames ), max( frames ) + 1 ) ) )
+
+    got = per_frame( spans )
+    error = total = pairs = passed = 0
+    relative = 0.0
+
+    for name in set( want ) | set( got ):
+        truth_counts = want.get( name, {} )
+        computed_counts = got.get( name, {} )
+        peak = max( truth_counts.values(), default=0 )
+        computed = max( computed_counts.values(), default=0 )
+        allowed = int( tolerance * peak )
+
+        error += abs( peak - computed )
+        total += peak
+        pairs += 1
+        relative += min( 1.0, abs( peak - computed ) / float( max( peak, 1 ) ) )
+
+        if peak and abs( peak - computed ) <= allowed:
+            at_peak = [ f for f, n in truth_counts.items() if n == peak ]
+            passed += any(
+                abs( n - peak ) <= allowed and
+                any( abs( f - g ) <= margin for g in at_peak )
+                for f, n in computed_counts.items() )
+
+    return error, total, relative, pairs, passed
+
+
+# Search metric name -> ( numerator, denominator ) columns of the _maxn terms
+# and whether the ratio is an error to take from 1
+MAXN_METRICS = {
+    'maxn': ( 0, 1, True ),
+    'maxn_rel': ( 2, 3, True ),
+    'maxn_pass': ( 4, 3, False ),
+}
+
+
+def _maxn_score( terms, pooled, metric='maxn' ):
+    """A MaxN metric over the clips: 1 minus the count error as a fraction of
+    the groundtruth count (maxn), 1 minus the mean relative error per class
+    (maxn_rel), or the fraction of classes that pass (maxn_pass)."""
+    top, bottom, is_error = MAXN_METRICS[ metric ]
+
+    if pooled:
+        terms = [ [ sum( t[ i ] for t in terms ) for i in range( 5 ) ] ]
+
+    values = [ t[ top ] / float( t[ bottom ] ) for t in terms if t[ bottom ] ]
+    values = [ 1.0 - v if is_error else v for v in values ]
+
+    return float( np.mean( values ) ) if values else 0.0
+
+
 def collect_sequences( track_sets, image_files, directory,
                        sequence_manifest="", max_sequences=0,
                        min_boxes=20 ):
@@ -148,7 +271,8 @@ def collect_sequences( track_sets, image_files, directory,
 def _run_tracker( implementation, params, detections, frame_rate ):
     """Drive the tracker over one clip's detections, without imagery.
 
-    Returns frame id -> list of ( x1, y1, x2, y2, confidence, track id ).
+    Returns frame id -> list of ( x1, y1, x2, y2, confidence, track id,
+    class name ). A detection may carry its class name as a sixth value.
     """
     from kwiver.vital.algo import TrackObjects
     from kwiver.vital.types import (
@@ -178,17 +302,20 @@ def _run_tracker( implementation, params, detections, frame_rate ):
             return
 
         box = det.bounding_box
+        name = det.type.get_most_likely_class() if det.type else ""
         tracks.setdefault( state.frame_id, [] ).append(
             ( box.min_x(), box.min_y(), box.max_x(), box.max_y(),
-              det.confidence, track.id ) )
+              det.confidence, track.id, name ) )
 
     for frame_id in sorted( detections ):
         detected = DetectedObjectSet()
 
-        for x1, y1, x2, y2, confidence in detections[ frame_id ]:
+        for row in detections[ frame_id ]:
+            x1, y1, x2, y2, confidence = row[ :5 ]
+            name = row[ 5 ] if len( row ) > 5 and row[ 5 ] else "object"
             detected.add( DetectedObject(
                 BoundingBoxD( x1, y1, x2, y2 ), confidence,
-                DetectedObjectType( "object", confidence ) ) )
+                DetectedObjectType( name, confidence ) ) )
 
         stamp = Timestamp()
         stamp.set_frame( frame_id )
@@ -312,13 +439,23 @@ def search_parameters( implementation, seed_params, sequences,
     The objective is the mean of metrics (motmetrics names), by default IDF1
     averaged over the clips. pooled scores all clips as one, so a clip weighs
     by its size; min_gain is how much better a candidate must be to be kept.
+    The names maxn, maxn_rel and maxn_pass add the MaxN count scores (see
+    _maxn_score), for trackers whose tracks are counted rather than followed.
 
     A sequence may carry a third element, parameters that hold for that clip
-    alone, such as a model fitted without it. workers above 1 tracks clips
-    in forked processes.
+    alone, such as a model fitted without it, and a fourth, the class of each
+    groundtruth track id, which makes maxn count per class. workers above 1
+    tracks clips in forked processes.
     """
+    metrics = [ m.lower() for m in metrics ]
+    maxn_metrics = [ m for m in metrics if m in MAXN_METRICS ]
+    mot_metrics = [ m for m in metrics if m not in MAXN_METRICS ]
+    # Counts are matched within a second of the groundtruth's busiest frame
+    maxn_margin = int( round( frame_rate or 5 ) )
+
     try:
-        import motmetrics  # noqa: F401
+        if mot_metrics:
+            import motmetrics  # noqa: F401
     except ImportError:
         log( "  motmetrics is unavailable, keeping the estimated parameters" )
         return dict( seed_params ), []
@@ -338,17 +475,33 @@ def search_parameters( implementation, seed_params, sequences,
         sequence = sequences[ index ]
         clip_params = dict( params )
 
-        if len( sequence ) > 2:
+        if len( sequence ) > 2 and sequence[ 2 ]:
             clip_params.update( sequence[ 2 ] )
 
         tracks = _run_tracker( implementation, clip_params, sequence[ 0 ],
                                frame_rate )
-        return _accumulate( sequence[ 1 ], tracks, confidence_threshold )
+        labels = sequence[ 3 ] if len( sequence ) > 3 else None
+        return (
+            _accumulate( sequence[ 1 ], tracks, confidence_threshold )
+            if mot_metrics else None,
+            _maxn( sequence[ 1 ], tracks, labels, confidence_threshold,
+                   margin=maxn_margin )
+            if maxn_metrics else None )
 
     def evaluate( params ):
         jobs = [ ( params, i ) for i in range( len( sequences ) ) ]
-        accumulators = _map_forked( track_clip, jobs, workers, log )
-        return _score( accumulators, metrics, pooled )
+        results = _map_forked( track_clip, jobs, workers, log )
+        total = 0.0
+
+        if mot_metrics:
+            total += len( mot_metrics ) * _score(
+                [ r[ 0 ] for r in results ], mot_metrics, pooled )
+
+        for metric in maxn_metrics:
+            total += _maxn_score( [ r[ 1 ] for r in results ], pooled,
+                                  metric )
+
+        return total / len( metrics )
 
     best = evaluate( current )
     report.append( ( 'seed', None, best ) )

@@ -122,5 +122,17 @@ if( VIAME_ENABLE_PYTHON AND VIAME_ENABLE_VXL )
   )
 endif()
 
+if( VIAME_ENABLE_PYTHON )
+  viame_add_pytest_test(
+    NAME viame_plugins:core:maxn_and_label_transfer
+    TARGET
+      "${CMAKE_CURRENT_SOURCE_DIR}/test_maxn_and_label_transfer.py"
+    LABELS UNIT CORE
+    TIMEOUT 120
+    WORKING_DIRECTORY "${VIAME_BUILD_INSTALL_PREFIX}"
+    SOURCE_SETUP
+  )
+endif()
+
 kwiver_discover_gtests( viame_core utilities_target_clfr
   LIBRARIES ${test_libraries} )

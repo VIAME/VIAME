@@ -14,7 +14,9 @@ The gates (low_thresh, new_track_thresh, confirm_thresh, p_match, track_buffer)
 are then searched by running the tracker. To keep that honest every clip is tracked
 with a scorer that never saw it: the clips are split in two by a hash of their
 names and each half is tracked with the scorer fitted on the other. The
-objective is by default the mean of MOTA and IDF1 pooled over all clips. The
+objective is by default the mean of MOTA and IDF1 pooled over all clips; naming
+maxn, maxn_rel or maxn_pass in search_metrics selects them by the per-class
+MaxN count instead. The
 shipped scorer is refitted on every clip. Fitting needs scikit-learn; running
 does not.
 """
@@ -201,7 +203,8 @@ class TreeLinkTrainer(TrainTracker):
         # 0 tracks every held-out clip
         self._search_max_sequences = 0
         self._search_confidence = 0.0
-        # Objective: mean of these motmetrics names, pooled over clips or per clip
+        # Objective: mean of these motmetrics names, or maxn, maxn_rel and
+        # maxn_pass for the per-class count, pooled over clips or per clip
         self._search_metrics = "mota,idf1"
         self._search_pooled = True
         # A gate moves only for a gain above this, so ties keep the seed
@@ -209,6 +212,7 @@ class TreeLinkTrainer(TrainTracker):
         # Processes tracking clips during the search, 0 picks from the CPU count
         self._search_workers = 0
 
+        self._categories = None
         self._train_image_files = []
         self._train_tracks = []
         self._test_image_files = []
@@ -261,10 +265,20 @@ class TreeLinkTrainer(TrainTracker):
         print("  Test files: ", len(test_files))
         print("  Test tracks: ", len(test_tracks))
 
+        self._categories = categories
         self._train_image_files = list(train_files)
         self._train_tracks = list(train_tracks)
         self._test_image_files = list(test_files)
         self._test_tracks = list(test_tracks)
+
+    def _class_name(self, name):
+        """The training category a label or one of its synonyms belongs to."""
+        try:
+            if self._categories is not None and self._categories.has_class_name(name):
+                return self._categories.get_class_name(name)
+        except Exception:
+            pass
+        return name
 
     def _clips(self):
         """[(detections, truth)] per clip, both keyed by frame id."""
@@ -286,6 +300,9 @@ class TreeLinkTrainer(TrainTracker):
 
         clips, missing = [], 0
         self._clip_names = []
+        # Class names, only read when the gates are searched on MaxN
+        count_maxn = "maxn" in self._search_metrics.lower()
+        self._clip_labels = []
         for i, track_set in enumerate(track_sets):
             if track_set is None:
                 continue
@@ -294,16 +311,33 @@ class TreeLinkTrainer(TrainTracker):
                 continue
             if self._computed_detections:
                 name = names[i] if names else None
-                computed = load_computed_detections(self._computed_detections, name)
+                computed = load_computed_detections(
+                    self._computed_detections, name, with_labels=count_maxn)
                 if not computed:
                     missing += 1
                     continue
             else:
                 computed = {f: [g[:4] + (1.0,) for g in rows] for f, rows in truth.items()}
+            labelled = None
+            if count_maxn and self._computed_detections:
+                from viame.core.tracker_param_search import _groundtruth_labels
+                labelled = (
+                    {f: [r[:5] + (self._class_name(r[5]),) for r in rows]
+                     for f, rows in computed.items()},
+                    {k: self._class_name(v)
+                     for k, v in _groundtruth_labels(track_set).items()})
+                computed = {f: [r[:5] for r in rows] for f, rows in computed.items()}
             clips.append((computed, truth))
             self._clip_names.append(names[i] if names else None)
+            self._clip_labels.append(labelled)
         if missing:
             print("  {} clips had no detection file and were skipped".format(missing))
+        if any(self._clip_labels):
+            # No shared names means the two sides label in different vocabularies
+            want = {n for c in self._clip_labels if c for n in c[1].values()}
+            got = {r[5] for c in self._clip_labels if c for rows in c[0].values() for r in rows}
+            print("  MaxN classes: {} in the groundtruth, {} in the detections, {} in both".format(
+                len(want), len(got), len(want & got)))
         return clips
 
     def _fit(self, clips, pairs):
@@ -351,8 +385,12 @@ class TreeLinkTrainer(TrainTracker):
         for i in held:
             computed, truth = clips[i]
             last = max(max(computed), max(truth))
-            sequences.append(({f: computed.get(f, []) for f in range(last + 1)}, truth,
-                              {"model_file": scorer_for[i]}))
+            labelled = self._clip_labels[i] if i < len(self._clip_labels) else None
+            if labelled:
+                computed = labelled[0]
+            sequence = ({f: computed.get(f, []) for f in range(last + 1)}, truth,
+                        {"model_file": scorer_for[i]})
+            sequences.append(sequence + (labelled[1],) if labelled else sequence)
 
         workers = self._search_workers or max(1, min(8, (os.cpu_count() or 2) // 2))
         options = dict(

@@ -489,7 +489,7 @@ def sequence_image_map( sequence_files ):
 # Computed detections
 # ---------------------------------------------------------------------------
 
-def load_computed_detections( directory, sequence_name ):
+def load_computed_detections( directory, sequence_name, with_labels=False ):
     """Read a detector's output for one clip.
 
     Looks for <sequence_name>.csv in directory, in VIAME CSV, which is what
@@ -499,7 +499,8 @@ def load_computed_detections( directory, sequence_name ):
 
     Returns:
         frame id -> list of ( x1, y1, x2, y2, confidence ), empty when there
-        is no file for this clip.
+        is no file for this clip. with_labels appends each box's first class
+        name, empty when it has none.
     """
     if not directory or not sequence_name:
         return {}
@@ -550,8 +551,12 @@ def load_computed_detections( directory, sequence_name ):
             if x2 <= x1 or y2 <= y1:
                 continue
 
-            detections.setdefault( frame, [] ).append(
-                ( x1, y1, x2, y2, confidence ) )
+            row = ( x1, y1, x2, y2, confidence )
+
+            if with_labels:
+                row += ( fields[ 9 ].strip() if len( fields ) > 9 else "", )
+
+            detections.setdefault( frame, [] ).append( row )
 
     return detections
 
