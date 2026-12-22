@@ -14,7 +14,7 @@ def test_maxn_counts_each_class_at_its_busiest_frame():
     # Two snapper on frame 0, one of them and a grouper on frame 1
     truth = {0: [box + (1,), box + (2,)], 1: [box + (1,), box + (3,)]}
     labels = {1: "snapper", 2: "snapper", 3: "grouper"}
-    tracks = {0: [box + (0.9, 7, "snapper")], 1: [box + (0.9, 7, "snapper")]}
+    tracks = {0: [box + (0.9, 7, {"snapper": 1.0})], 1: [box + (0.9, 7, {"snapper": 1.0})]}
 
     # One snapper and the grouper are missed: half and all of each class
     assert _maxn(truth, tracks, labels)[:5] == (2, 3, 1.5, 2, 0)
@@ -45,7 +45,7 @@ def test_maxn_frame_terms_judge_where_a_reviewer_is_sent():
     truth[30] = [box + (i,) for i in range(3)]
 
     def sent_to(*frames):
-        return {f: [box + (0.9, 7, "object")] for f in frames}
+        return {f: [box + (0.9, 7, {"object": 1.0})] for f in frames}
 
     # hits, groundtruth classes, recall, distance as a fraction of the cap
     assert _maxn(truth, sent_to(14), margin=5, distance_cap=50)[5:] == (1, 1, 1.0, 0.04)
@@ -53,7 +53,7 @@ def test_maxn_frame_terms_judge_where_a_reviewer_is_sent():
     assert _maxn(truth, sent_to(200), margin=5, distance_cap=50)[5:] == (0, 1, 0.0, 1.0)
     # The centre of the longest run at the computed peak is where it sends them
     runs = sent_to(8, 9, 10, 11, 12)
-    runs[100] = [box + (0.9, 8, "object")]
+    runs[100] = [box + (0.9, 8, {"object": 1.0})]
     assert _maxn(truth, runs, margin=1)[5] == 1
     # Nothing computed is a miss at the full distance
     assert _maxn(truth, {}, margin=5)[5:] == (0, 1, 0.0, 1.0)
@@ -66,14 +66,14 @@ def test_maxn_passes_only_near_the_busiest_frame():
     truth = {10: [box + (1,), box + (2,)], 50: [box + (1,)]}
 
     def tracks_at(frame):
-        return {frame: [box + (0.9, 7, "object"), box + (0.9, 8, "object")]}
+        return {frame: [box + (0.9, 7, {"object": 1.0}), box + (0.9, 8, {"object": 1.0})]}
 
     assert _maxn(truth, tracks_at(12), margin=5)[4] == 1
     # The right count a long way from where the groundtruth peaks
     assert _maxn(truth, tracks_at(50), margin=5)[4] == 0
     # Five where there are four is outside a fifth; five for five is not
     four = {0: [box + (i,) for i in range(4)]}
-    five = {0: [box + (0.9, i, "object") for i in range(5)]}
+    five = {0: [box + (0.9, i, {"object": 1.0}) for i in range(5)]}
     assert _maxn(four, five)[4] == 0
     assert _maxn({0: four[0] + [box + (9,)]}, five)[4] == 1
 
@@ -86,12 +86,22 @@ def test_maxn_fills_gaps_and_votes_one_label_per_track():
     labels = {1: "snapper", 2: "snapper"}
     # Track 7 has no state on frame 1 but spans it; its weak state says grouper
     tracks = {
-        0: [box + (0.9, 7, "snapper")],
-        1: [box + (0.8, 8, "snapper")],
-        2: [box + (0.2, 7, "grouper")],
+        0: [box + (0.9, 7, {"snapper": 1.0})],
+        1: [box + (0.8, 8, {"snapper": 1.0})],
+        2: [box + (0.2, 7, {"grouper": 1.0})],
     }
 
     assert _maxn(truth, tracks, labels)[:2] == (0, 2)
+    # A whole distribution is averaged: two weak grouper leanings lose to one
+    # sure snapper, and an ignored name never wins while another has a say
+    mixed = {
+        0: [box + (0.9, 7, {"snapper": 0.9, "grouper": 0.1})],
+        1: [box + (0.8, 8, {"snapper": 1.0}),
+            box + (0.5, 7, {"grouper": 0.6, "snapper": 0.4})],
+        2: [box + (0.5, 7, {"unknown": 0.9, "grouper": 0.1})],
+    }
+    assert _maxn(truth, mixed, labels)[:2] == (0, 2)
+    assert _maxn(truth, mixed, labels, ignore={"unknown"})[:2] == (0, 2)
     # Below the threshold track 7 is only its first state and misses frame 1
     assert _maxn(truth, tracks, labels, confidence_threshold=0.5)[:2] == (1, 2)
 

@@ -499,8 +499,8 @@ def load_computed_detections( directory, sequence_name, with_labels=False ):
 
     Returns:
         frame id -> list of ( x1, y1, x2, y2, confidence ), empty when there
-        is no file for this clip. with_labels appends each box's first class
-        name, empty when it has none.
+        is no file for this clip. with_labels appends each box's class scores
+        as { name: score }, empty when it has none.
     """
     if not directory or not sequence_name:
         return {}
@@ -554,7 +554,21 @@ def load_computed_detections( directory, sequence_name, with_labels=False ):
             row = ( x1, y1, x2, y2, confidence )
 
             if with_labels:
-                row += ( fields[ 9 ].strip() if len( fields ) > 9 else "", )
+                scores = {}
+
+                for i in range( 9, len( fields ) - 1, 2 ):
+                    name = fields[ i ].strip()
+
+                    # Class pairs end where the attribute columns begin
+                    if not name or name.startswith( '(' ):
+                        break
+
+                    try:
+                        scores[ name ] = float( fields[ i + 1 ] )
+                    except ValueError:
+                        break
+
+                row += ( scores, )
 
             detections.setdefault( frame, [] ).append( row )
 

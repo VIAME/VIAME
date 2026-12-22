@@ -119,7 +119,8 @@ def _maxn( truth, hypothesis, labels=None, confidence_threshold=0.0,
     recall, frame distance ), each summed over the classes.
 
     MaxN is the most objects of a class on any one frame. A computed track
-    takes the class its states vote for by confidence and counts on every
+    takes the class with the highest confidence-weighted mean score over its
+    states, as the average_tot track refiner labels it, and counts on every
     frame from its first to its last, as an annotator interpolating its gaps
     would show it. Without labels everything is one class.
 
@@ -135,7 +136,8 @@ def _maxn( truth, hypothesis, labels=None, confidence_threshold=0.0,
     MaxN frame is a fraction of distance_cap, at most 1.
 
     classes limits the count to those class names and ignore leaves names
-    out, on both sides.
+    out, on both sides; an ignored name also has no say in a track's class
+    while any other does.
     """
     def per_frame( frames_of ):
         counts = {}
@@ -159,15 +161,19 @@ def _maxn( truth, hypothesis, labels=None, confidence_threshold=0.0,
             if h[ 4 ] >= confidence_threshold:
                 tracks.setdefault( h[ 5 ], [] ).append(
                     ( frame_id, h[ 4 ], h[ 6 ] if labels and len( h ) > 6
-                      else "" ) )
+                      else { "": 1.0 } ) )
 
     spans = []
 
     for states in tracks.values():
-        votes = {}
+        votes, ignored = {}, {}
 
-        for _frame_id, confidence, name in states:
-            votes[ name ] = votes.get( name, 0.0 ) + confidence
+        for _frame_id, confidence, scores in states:
+            for name, score in scores.items():
+                side = ignored if name in ignore else votes
+                side[ name ] = side.get( name, 0.0 ) + score * confidence
+
+        votes = votes or ignored or { "": 0.0 }
 
         frames = [ s[ 0 ] for s in states ]
         spans.append( ( max( votes, key=votes.get ),
@@ -334,7 +340,8 @@ def _run_tracker( implementation, params, detections, frame_rate ):
     """Drive the tracker over one clip's detections, without imagery.
 
     Returns frame id -> list of ( x1, y1, x2, y2, confidence, track id,
-    class name ). A detection may carry its class name as a sixth value.
+    class scores ). A detection may carry its { class name: score } as a
+    sixth value.
     """
     from kwiver.vital.algo import TrackObjects
     from kwiver.vital.types import (
@@ -364,20 +371,28 @@ def _run_tracker( implementation, params, detections, frame_rate ):
             return
 
         box = det.bounding_box
-        name = det.type.get_most_likely_class() if det.type else ""
+        scores = ( { n: det.type.score( n ) for n in det.type.class_names() }
+                   if det.type else {} )
         tracks.setdefault( state.frame_id, [] ).append(
             ( box.min_x(), box.min_y(), box.max_x(), box.max_y(),
-              det.confidence, track.id, name ) )
+              det.confidence, track.id, scores ) )
 
     for frame_id in sorted( detections ):
         detected = DetectedObjectSet()
 
         for row in detections[ frame_id ]:
             x1, y1, x2, y2, confidence = row[ :5 ]
-            name = row[ 5 ] if len( row ) > 5 and row[ 5 ] else "object"
+            scores = row[ 5 ] if len( row ) > 5 and row[ 5 ] else None
+            kind = DetectedObjectType( "object", confidence )
+
+            if scores:
+                kind = DetectedObjectType()
+
+                for name, score in scores.items():
+                    kind.set_score( name, score )
+
             detected.add( DetectedObject(
-                BoundingBoxD( x1, y1, x2, y2 ), confidence,
-                DetectedObjectType( name, confidence ) ) )
+                BoundingBoxD( x1, y1, x2, y2 ), confidence, kind ) )
 
         stamp = Timestamp()
         stamp.set_frame( frame_id )

@@ -285,6 +285,14 @@ class TreeLinkTrainer(TrainTracker):
             pass
         return name
 
+    def _class_scores(self, scores):
+        """Class scores by training category, the best of each one's synonyms."""
+        out = {}
+        for name, score in scores.items():
+            name = self._class_name(name)
+            out[name] = max(out.get(name, 0.0), score)
+        return out
+
     def _clips(self):
         """[(detections, truth)] per clip, both keyed by frame id."""
         from viame.core.tracker_param_search import _groundtruth_by_frame
@@ -327,7 +335,7 @@ class TreeLinkTrainer(TrainTracker):
             if count_maxn and self._computed_detections:
                 from viame.core.tracker_param_search import _groundtruth_labels
                 labelled = (
-                    {f: [r[:5] + (self._class_name(r[5]),) for r in rows]
+                    {f: [r[:5] + (self._class_scores(r[5]),) for r in rows]
                      for f, rows in computed.items()},
                     {k: self._class_name(v)
                      for k, v in _groundtruth_labels(track_set).items()})
@@ -340,7 +348,8 @@ class TreeLinkTrainer(TrainTracker):
         if any(self._clip_labels):
             # No shared names means the two sides label in different vocabularies
             want = {n for c in self._clip_labels if c for n in c[1].values()}
-            got = {r[5] for c in self._clip_labels if c for rows in c[0].values() for r in rows}
+            got = {n for c in self._clip_labels if c for rows in c[0].values()
+                   for r in rows for n in r[5]}
             print("  MaxN classes: {} in the groundtruth, {} in the detections, {} in both".format(
                 len(want), len(got), len(want & got)))
         return clips
