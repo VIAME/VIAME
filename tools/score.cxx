@@ -82,6 +82,7 @@ public:
   double opt_maxn_time_margin = 1.0;   // Seconds around a GT peak
   double opt_maxn_frame_rate = 5.0;    // Used when a CSV carries no fps
   double opt_maxn_distance_cap = 10.0; // Seconds, caps the frame distance
+  double opt_maxn_frame_weight = 2.0 / 3.0; // Frame share of weighted error
   std::string opt_maxn_classes;        // Comma list, MaxN for these alone
   std::string opt_maxn_ignore_classes; // Comma list left out of MaxN
   bool opt_print_summary = true;
@@ -287,6 +288,7 @@ void print_summary( const viame::evaluation_results& results )
     std::cout << "  Phantom Classes:        " << static_cast< int >( results.maxn_phantom ) << "\n";
     std::cout << "  MaxN Error (all):       " << static_cast< int >( results.maxn_all_error ) << "\n";
     std::cout << "  MaxN Rel Error:         " << results.maxn_rel_error << "\n";
+    std::cout << "  MaxN Weighted Error:    " << results.maxn_weighted_error << "\n";
     {
       std::ostringstream rate;
       rate << std::fixed << std::setprecision( 1 ) << 100.0 * results.maxn_pass_rate;
@@ -920,6 +922,7 @@ bool write_metrics_json( const viame::evaluation_results& results,
       << ", \"maxn_time_margin\": " << json_value( params.opt_maxn_time_margin )
       << ", \"maxn_frame_rate\": " << json_value( params.opt_maxn_frame_rate )
       << ", \"maxn_distance_cap\": " << json_value( params.opt_maxn_distance_cap )
+      << ", \"maxn_frame_weight\": " << json_value( params.opt_maxn_frame_weight )
       << ", \"maxn_classes\": \"" << params.opt_maxn_classes << "\""
       << ", \"maxn_ignore_classes\": \"" << params.opt_maxn_ignore_classes << "\""
       << ", \"per_class\": " << ( params.opt_per_class ? "true" : "false" )
@@ -1259,6 +1262,9 @@ score_applet
     ( "maxn-distance-cap", "Seconds at which the MaxN frame distance "
       "saturates, also charged when a class has no proposed frame",
       ::cxxopts::value< double >()->default_value( "10.0" ), "seconds" )
+    ( "maxn-frame-weight", "Share of the MaxN weighted error given to a "
+      "proposed frame outside the margin; the rest is the capped count error",
+      ::cxxopts::value< double >()->default_value( "0.6667" ), "fraction" )
     ( "maxn-classes", "Comma-separated classes to count MaxN for, by default "
       "every class",
       ::cxxopts::value< std::string >()->default_value( "" ), "names" )
@@ -1344,6 +1350,7 @@ score_applet
   params.opt_maxn_time_margin = cmd_args[ "maxn-time-margin" ].as< double >();
   params.opt_maxn_frame_rate = cmd_args[ "maxn-frame-rate" ].as< double >();
   params.opt_maxn_distance_cap = cmd_args[ "maxn-distance-cap" ].as< double >();
+  params.opt_maxn_frame_weight = cmd_args[ "maxn-frame-weight" ].as< double >();
   params.opt_maxn_classes = cmd_args[ "maxn-classes" ].as< std::string >();
   params.opt_maxn_ignore_classes =
     cmd_args[ "maxn-ignore-classes" ].as< std::string >();
@@ -1468,6 +1475,7 @@ score_applet
   config.maxn_time_margin = params.opt_maxn_time_margin;
   config.maxn_frame_rate = params.opt_maxn_frame_rate;
   config.maxn_distance_cap = params.opt_maxn_distance_cap;
+  config.maxn_frame_weight = params.opt_maxn_frame_weight;
 
   if( !params.opt_labels.empty() &&
       !load_label_synonyms( params.opt_labels, config.label_synonyms ) )

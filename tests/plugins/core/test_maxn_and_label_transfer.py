@@ -32,6 +32,8 @@ def test_maxn_counts_each_class_at_its_busiest_frame():
     assert _maxn_score(terms, True, 'maxn_frame') == pytest.approx(2 / 3)
     assert _maxn_score(terms, True, 'maxn_frame_recall') == pytest.approx(2.5 / 3)
     assert _maxn_score(terms, True, 'maxn_frame_dist') == pytest.approx(2.5 / 3)
+    assert _maxn_score(terms, True, 'maxn_weighted') == pytest.approx(
+        2 / 3 * 2 / 3 + 1 / 3 * 0.5)
 
 
 def test_maxn_frame_terms_judge_where_a_reviewer_is_sent():

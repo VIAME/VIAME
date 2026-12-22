@@ -1027,6 +1027,8 @@ class TestScoreMaxN:
         near = self.score(viame_env, computed, truth, tmp_path)
         assert near["maxn_passed"] == 0
         assert (near["maxn_frame_hits"], near["maxn_truth_pairs"]) == (1, 1)
+        # The frame is right, the count is over by more than the truth
+        assert near["maxn_weighted_error"] == pytest.approx(1 / 3, abs=1e-3)
         assert near["maxn_frame_hit_rate"] == 1
         assert near["maxn_frame_recall"] == 1
         assert near["maxn_frame_distance"] == pytest.approx(0.8)

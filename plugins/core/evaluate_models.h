@@ -95,6 +95,10 @@ struct VIAME_CORE_EXPORT evaluation_config
   /// (sequence, class) pair with no proposed frame.
   double maxn_distance_cap = 10.0;
 
+  /// Share of maxn_weighted_error given to a missed frame; the rest goes to
+  /// the capped count error.
+  double maxn_frame_weight = 2.0 / 3.0;
+
   /// If non-empty, MaxN is counted for these classes alone (canonical names)
   std::set< std::string > maxn_classes;
 
@@ -303,6 +307,8 @@ struct VIAME_CORE_EXPORT evaluation_results
   double maxn_frame_recall = 0.0;
   /// Mean seconds from the proposed frame to a truth peak, capped
   double maxn_frame_distance = 0.0;
+  /// maxn_frame_weight of the frame miss rate plus the rest of maxn_rel_error
+  double maxn_weighted_error = 0.0;
   /// The same three per sequence with every object treated as one class
   double maxn_all_frame_hit_rate = 0.0;
   double maxn_all_frame_recall = 0.0;

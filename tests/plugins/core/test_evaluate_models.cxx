@@ -595,6 +595,11 @@ TEST_F( evaluate_models_test, maxn_class_lists )
   EXPECT_DOUBLE_EQ( 2.0, ignored.maxn_truth_pairs );
   EXPECT_DOUBLE_EQ( 1.0, ignored.maxn_missed );
   EXPECT_DOUBLE_EQ( 0.0, ignored.maxn_phantom );
+  // The fish is found and counted, the crab neither: half of each part
+  EXPECT_NEAR( 0.5, ignored.maxn_weighted_error, 1e-9 );
+  config.maxn_frame_weight = 1.0;
+  EXPECT_NEAR( 0.5, evaluate( { computed }, { truth }, config ).maxn_weighted_error, 1e-9 );
+  config.maxn_frame_weight = 2.0 / 3.0;
 
   config.maxn_classes = { "fish", "unknown" };
   auto listed = evaluate( { computed }, { truth }, config );

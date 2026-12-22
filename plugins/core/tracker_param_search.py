@@ -243,7 +243,11 @@ MAXN_METRICS = {
     'maxn_frame': ( 5, 6, False ),
     'maxn_frame_recall': ( 7, 6, False ),
     'maxn_frame_dist': ( 8, 6, True ),
+    'maxn_weighted': None,
 }
+
+# Share of maxn_weighted given to the frame hit rate, the rest to maxn_rel
+MAXN_FRAME_WEIGHT = 2.0 / 3.0
 
 
 def _maxn_score( terms, pooled, metric='maxn' ):
@@ -252,7 +256,13 @@ def _maxn_score( terms, pooled, metric='maxn' ):
     (maxn_rel), or the fraction of classes that pass (maxn_pass). The frame
     metrics score the frame a reviewer is sent to: how often it is at the
     groundtruth MaxN (maxn_frame), how much of that MaxN is in view there
-    (maxn_frame_recall), and 1 minus its capped distance (maxn_frame_dist)."""
+    (maxn_frame_recall), and 1 minus its capped distance (maxn_frame_dist).
+    maxn_weighted is two thirds maxn_frame and one third maxn_rel."""
+    if metric == 'maxn_weighted':
+        return ( MAXN_FRAME_WEIGHT * _maxn_score( terms, pooled, 'maxn_frame' )
+                 + ( 1.0 - MAXN_FRAME_WEIGHT )
+                 * _maxn_score( terms, pooled, 'maxn_rel' ) )
+
     top, bottom, is_error = MAXN_METRICS[ metric ]
 
     if pooled:

@@ -3741,6 +3741,16 @@ model_evaluator::priv::compute_maxn_metrics( evaluation_results& results )
     results.maxn_frame_recall /= results.maxn_truth_pairs;
     results.maxn_frame_distance /= results.maxn_truth_pairs;
   }
+  // Mostly whether the reviewer lands on the peak, partly the count there
+  const double frame_weight = m_config.maxn_frame_weight;
+  auto weighted = [&]( double truth_pairs, double hit_rate, double rel_error )
+  {
+    return ( truth_pairs > 0 ? frame_weight * ( 1.0 - hit_rate ) : 0.0 ) +
+           ( 1.0 - frame_weight ) * rel_error;
+  };
+  results.maxn_weighted_error = weighted( results.maxn_truth_pairs,
+    results.maxn_frame_hit_rate, results.maxn_rel_error );
+
   if( all_truth_pairs > 0 )
   {
     results.maxn_all_frame_hit_rate = all_frame_hits / all_truth_pairs;
@@ -3778,6 +3788,8 @@ model_evaluator::priv::compute_maxn_metrics( evaluation_results& results )
       entry.second[key] = ( truth_pairs > 0 && it != counts.end() )
         ? it->second / truth_pairs : 0.0;
     }
+    entry.second["maxn_weighted_error"] = weighted( truth_pairs,
+      entry.second["maxn_frame_hit_rate"], entry.second["maxn_rel_error"] );
   }
 }
 
@@ -3877,6 +3889,7 @@ evaluation_results::populate_all_metrics()
   all_metrics["maxn_truth_pairs"] = maxn_truth_pairs;
   all_metrics["maxn_frame_hits"] = maxn_frame_hits;
   all_metrics["maxn_frame_hit_rate"] = maxn_frame_hit_rate;
+  all_metrics["maxn_weighted_error"] = maxn_weighted_error;
   all_metrics["maxn_frame_recall"] = maxn_frame_recall;
   all_metrics["maxn_frame_distance"] = maxn_frame_distance;
   all_metrics["maxn_all_frame_hit_rate"] = maxn_all_frame_hit_rate;
