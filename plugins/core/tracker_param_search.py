@@ -112,9 +112,11 @@ def _groundtruth_labels( track_set ):
 
 
 def _maxn( truth, hypothesis, labels=None, confidence_threshold=0.0,
-           tolerance=0.2, margin=5 ):
+           tolerance=0.2, margin=5, distance_cap=50, classes=None,
+           ignore=() ):
     """MaxN terms of one clip: ( count error, groundtruth count, relative
-    error, class pairs, pairs passed ), each summed over the classes.
+    error, class pairs, pairs passed, frame hits, groundtruth classes, frame
+    recall, frame distance ), each summed over the classes.
 
     MaxN is the most objects of a class on any one frame. A computed track
     takes the class its states vote for by confidence and counts on every
@@ -125,6 +127,15 @@ def _maxn( truth, hypothesis, labels=None, confidence_threshold=0.0,
     at most 1. It passes when the computed MaxN is within tolerance (a
     fraction of the groundtruth count, rounded down) and that count is also
     reached within margin frames of a frame holding the groundtruth MaxN.
+
+    The frame terms judge where a reviewer would be sent: the centre of the
+    longest run of frames at the computed MaxN. It hits within margin frames
+    of a groundtruth MaxN frame; its recall is the share of the groundtruth
+    MaxN in view within the margin; its distance to the nearest groundtruth
+    MaxN frame is a fraction of distance_cap, at most 1.
+
+    classes limits the count to those class names and ignore leaves names
+    out, on both sides.
     """
     def per_frame( frames_of ):
         counts = {}
@@ -163,8 +174,14 @@ def _maxn( truth, hypothesis, labels=None, confidence_threshold=0.0,
                         range( min( frames ), max( frames ) + 1 ) ) )
 
     got = per_frame( spans )
-    error = total = pairs = passed = 0
-    relative = 0.0
+
+    for counts in ( want, got ):
+        for name in list( counts ):
+            if name in ignore or ( classes and name not in classes ):
+                del counts[ name ]
+
+    error = total = pairs = passed = hits = classes = 0
+    relative = recall = distance = 0.0
 
     for name in set( want ) | set( got ):
         truth_counts = want.get( name, {} )
@@ -185,7 +202,36 @@ def _maxn( truth, hypothesis, labels=None, confidence_threshold=0.0,
                 any( abs( f - g ) <= margin for g in at_peak )
                 for f, n in computed_counts.items() )
 
-    return error, total, relative, pairs, passed
+        if not peak:
+            continue
+
+        classes += 1
+
+        if not computed:
+            distance += 1.0
+            continue
+
+        # Longest run of frames at the computed MaxN, earliest on a tie
+        best = run = None
+
+        for f in sorted( f for f, n in computed_counts.items()
+                         if n == computed ):
+            run = [ run[ 0 ], f ] if run and f == run[ 1 ] + 1 else [ f, f ]
+
+            if best is None or run[ 1 ] - run[ 0 ] > best[ 1 ] - best[ 0 ]:
+                best = list( run )
+
+        proposed = ( best[ 0 ] + best[ 1 ] ) // 2
+        gap = min( abs( proposed - f )
+                   for f, n in truth_counts.items() if n == peak )
+        hits += gap <= margin
+        distance += min( gap, distance_cap ) / float( distance_cap )
+        recall += max( ( n for f, n in truth_counts.items()
+                         if abs( f - proposed ) <= margin ),
+                       default=0 ) / float( peak )
+
+    return ( error, total, relative, pairs, passed, hits, classes, recall,
+             distance )
 
 
 # Search metric name -> ( numerator, denominator ) columns of the _maxn terms
@@ -194,17 +240,23 @@ MAXN_METRICS = {
     'maxn': ( 0, 1, True ),
     'maxn_rel': ( 2, 3, True ),
     'maxn_pass': ( 4, 3, False ),
+    'maxn_frame': ( 5, 6, False ),
+    'maxn_frame_recall': ( 7, 6, False ),
+    'maxn_frame_dist': ( 8, 6, True ),
 }
 
 
 def _maxn_score( terms, pooled, metric='maxn' ):
     """A MaxN metric over the clips: 1 minus the count error as a fraction of
     the groundtruth count (maxn), 1 minus the mean relative error per class
-    (maxn_rel), or the fraction of classes that pass (maxn_pass)."""
+    (maxn_rel), or the fraction of classes that pass (maxn_pass). The frame
+    metrics score the frame a reviewer is sent to: how often it is at the
+    groundtruth MaxN (maxn_frame), how much of that MaxN is in view there
+    (maxn_frame_recall), and 1 minus its capped distance (maxn_frame_dist)."""
     top, bottom, is_error = MAXN_METRICS[ metric ]
 
     if pooled:
-        terms = [ [ sum( t[ i ] for t in terms ) for i in range( 5 ) ] ]
+        terms = [ [ sum( column ) for column in zip( *terms ) ] ]
 
     values = [ t[ top ] / float( t[ bottom ] ) for t in terms if t[ bottom ] ]
     values = [ 1.0 - v if is_error else v for v in values ]
@@ -429,7 +481,7 @@ def search_parameters( implementation, seed_params, sequences,
                        confidence_threshold=0.0, frame_rate=5,
                        grid=DEFAULT_GRID, log=print,
                        metrics=( 'idf1', ), pooled=False, min_gain=0.0,
-                       workers=1 ):
+                       workers=1, maxn_classes=None, maxn_ignore=() ):
     """Coordinate descent from the estimated parameters.
 
     seed_params is replaced key by key, keeping a change only when it scores
@@ -439,13 +491,14 @@ def search_parameters( implementation, seed_params, sequences,
     The objective is the mean of metrics (motmetrics names), by default IDF1
     averaged over the clips. pooled scores all clips as one, so a clip weighs
     by its size; min_gain is how much better a candidate must be to be kept.
-    The names maxn, maxn_rel and maxn_pass add the MaxN count scores (see
+    The names in MAXN_METRICS add the MaxN count and frame scores (see
     _maxn_score), for trackers whose tracks are counted rather than followed.
 
     A sequence may carry a third element, parameters that hold for that clip
     alone, such as a model fitted without it, and a fourth, the class of each
-    groundtruth track id, which makes maxn count per class. workers above 1
-    tracks clips in forked processes.
+    groundtruth track id, which makes maxn count per class; maxn_classes
+    and maxn_ignore then pick the classes counted. workers above 1 tracks
+    clips in forked processes.
     """
     metrics = [ m.lower() for m in metrics ]
     maxn_metrics = [ m for m in metrics if m in MAXN_METRICS ]
@@ -485,7 +538,8 @@ def search_parameters( implementation, seed_params, sequences,
             _accumulate( sequence[ 1 ], tracks, confidence_threshold )
             if mot_metrics else None,
             _maxn( sequence[ 1 ], tracks, labels, confidence_threshold,
-                   margin=maxn_margin )
+                   margin=maxn_margin, distance_cap=10 * maxn_margin,
+                   classes=maxn_classes, ignore=maxn_ignore )
             if maxn_metrics else None )
 
     def evaluate( params ):

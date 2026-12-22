@@ -17,15 +17,44 @@ def test_maxn_counts_each_class_at_its_busiest_frame():
     tracks = {0: [box + (0.9, 7, "snapper")], 1: [box + (0.9, 7, "snapper")]}
 
     # One snapper and the grouper are missed: half and all of each class
-    assert _maxn(truth, tracks, labels) == (2, 3, 1.5, 2, 0)
+    assert _maxn(truth, tracks, labels)[:5] == (2, 3, 1.5, 2, 0)
+    # Only the grouper, then everything but it
+    assert _maxn(truth, tracks, labels, classes={"grouper"})[:5] == (1, 1, 1.0, 1, 0)
+    assert _maxn(truth, tracks, labels, ignore={"grouper"})[:5] == (1, 2, 0.5, 1, 0)
     # As one class the groundtruth peaks at two and the tracks at one
     assert _maxn(truth, tracks)[:2] == (1, 2)
 
-    terms = [(2, 3, 1.5, 2, 0), (0, 1, 0.0, 1, 1)]
+    terms = [(2, 3, 1.5, 2, 0, 1, 2, 1.5, 0.5), (0, 1, 0.0, 1, 1, 1, 1, 1.0, 0.0)]
     assert _maxn_score(terms, True) == pytest.approx(0.5)
     assert _maxn_score(terms, False) == pytest.approx(2 / 3)
     assert _maxn_score(terms, True, 'maxn_rel') == pytest.approx(0.5)
     assert _maxn_score(terms, True, 'maxn_pass') == pytest.approx(1 / 3)
+    assert _maxn_score(terms, True, 'maxn_frame') == pytest.approx(2 / 3)
+    assert _maxn_score(terms, True, 'maxn_frame_recall') == pytest.approx(2.5 / 3)
+    assert _maxn_score(terms, True, 'maxn_frame_dist') == pytest.approx(2.5 / 3)
+
+
+def test_maxn_frame_terms_judge_where_a_reviewer_is_sent():
+    from viame.core.tracker_param_search import _maxn
+
+    box = (0, 0, 10, 10)
+    # Four fish on frames 10 to 12, three of them still there at frame 30
+    truth = {f: [box + (i,) for i in range(4)] for f in (10, 11, 12)}
+    truth[30] = [box + (i,) for i in range(3)]
+
+    def sent_to(*frames):
+        return {f: [box + (0.9, 7, "object")] for f in frames}
+
+    # hits, groundtruth classes, recall, distance as a fraction of the cap
+    assert _maxn(truth, sent_to(14), margin=5, distance_cap=50)[5:] == (1, 1, 1.0, 0.04)
+    assert _maxn(truth, sent_to(30), margin=5, distance_cap=50)[5:] == (0, 1, 0.75, 0.36)
+    assert _maxn(truth, sent_to(200), margin=5, distance_cap=50)[5:] == (0, 1, 0.0, 1.0)
+    # The centre of the longest run at the computed peak is where it sends them
+    runs = sent_to(8, 9, 10, 11, 12)
+    runs[100] = [box + (0.9, 8, "object")]
+    assert _maxn(truth, runs, margin=1)[5] == 1
+    # Nothing computed is a miss at the full distance
+    assert _maxn(truth, {}, margin=5)[5:] == (0, 1, 0.0, 1.0)
 
 
 def test_maxn_passes_only_near_the_busiest_frame():

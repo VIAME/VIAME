@@ -15,8 +15,8 @@ are then searched by running the tracker. To keep that honest every clip is trac
 with a scorer that never saw it: the clips are split in two by a hash of their
 names and each half is tracked with the scorer fitted on the other. The
 objective is by default the mean of MOTA and IDF1 pooled over all clips; naming
-maxn, maxn_rel or maxn_pass in search_metrics selects them by the per-class
-MaxN count instead. The
+a maxn metric in search_metrics selects them by the per-class MaxN count, or by
+the frame a reviewer would be sent to for it, instead. The
 shipped scorer is refitted on every clip. Fitting needs scikit-learn; running
 does not.
 """
@@ -203,10 +203,14 @@ class TreeLinkTrainer(TrainTracker):
         # 0 tracks every held-out clip
         self._search_max_sequences = 0
         self._search_confidence = 0.0
-        # Objective: mean of these motmetrics names, or maxn, maxn_rel and
-        # maxn_pass for the per-class count, pooled over clips or per clip
+        # Objective: mean of these motmetrics names or of the maxn metrics of
+        # tracker_param_search, pooled over clips or per clip
         self._search_metrics = "mota,idf1"
         self._search_pooled = True
+        # Comma lists of the classes the maxn metrics count, all by default,
+        # and of those they leave out
+        self._search_classes = ""
+        self._search_ignore_classes = ""
         # A gate moves only for a gain above this, so ties keep the seed
         self._search_min_gain = 0.0005
         # Processes tracking clips during the search, 0 picks from the CPU count
@@ -220,7 +224,8 @@ class TreeLinkTrainer(TrainTracker):
 
     _STR = ("identifier", "train_directory", "output_directory", "output_prefix",
             "pipeline_template", "threshold", "computed_detections",
-            "sequence_manifest", "validation_manifest", "search_metrics")
+            "sequence_manifest", "validation_manifest", "search_metrics",
+            "search_classes", "search_ignore_classes")
     _FLOAT = ("frame_rate", "min_score", "learning_rate", "l2_regularization", "search_confidence",
               "search_min_gain")
     _INT = ("max_gap", "max_iter", "max_leaf_nodes", "search_max_sequences",
@@ -393,7 +398,10 @@ class TreeLinkTrainer(TrainTracker):
             sequences.append(sequence + (labelled[1],) if labelled else sequence)
 
         workers = self._search_workers or max(1, min(8, (os.cpu_count() or 2) // 2))
+        names = lambda text: {self._class_name(n.strip()) for n in text.split(",") if n.strip()}
         options = dict(
+            maxn_classes=names(self._search_classes),
+            maxn_ignore=names(self._search_ignore_classes),
             confidence_threshold=self._search_confidence,
             metrics=[m.strip() for m in self._search_metrics.split(",") if m.strip()],
             pooled=self._search_pooled, min_gain=self._search_min_gain, workers=workers)
