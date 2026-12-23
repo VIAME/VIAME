@@ -1,0 +1,208 @@
+# =============================================================================
+# Title: GFIT v4 Fused Detector
+#
+# Description: SEFSC groups DEIMv2 fused with a SEFSC groups motion RF-DETR.
+# Boxes are fused by weighted box fusion without regard to class and take
+# their label from the DEIMv2 detector.
+# =============================================================================
+
+# ------------------------ detector 1: SEFSC groups DEIMv2 --------------------
+
+process detector_rgb_input
+  :: image_filter
+  :filter:type                                 vxl_convert_image
+
+  block filter:vxl_convert_image
+    :format                                    byte
+    :force_three_channel                       true
+  endblock
+
+process detector1_raw
+  :: image_object_detector
+  :detector:type                               ocv_windowed
+
+  block detector:ocv_windowed
+    :black_pad                                 false
+    :chip_adaptive_thresh                      1600000
+    :chip_height                               1024
+    :chip_step_height                          500
+    :chip_step_width                           500
+    :chip_width                                1024
+    :mode                                      disabled
+    :original_to_chip_size                     false
+    :scale                                     1.000000
+  endblock
+
+  :detector:ocv_windowed:detector:type         onnx
+
+  block detector:ocv_windowed:detector:onnx
+    :device                                    cuda
+    relativepath model =                       models/gfit_groups_deimv2_x_1024.zip
+    :score_thresh                              0.10
+    :nms_thresh                                0.50
+  endblock
+
+connect from detector_rgb_input.image
+        to   detector1_raw.image
+
+process detector1
+  :: refine_detections
+  :refiner:type                                nms
+
+  block refiner:nms
+    :max_overlap                               0.50
+    :nms_scale_factor                          1.0
+    :output_scale_factor                       1.0
+  endblock
+
+connect from detector1_raw.detected_object_set
+        to   detector1.detected_object_set
+
+# -------------------- detector 2: SEFSC groups motion RF-DETR ----------------
+# Three channels: variance over 1 second, grey, variance over 6 seconds
+
+process detector_grey
+  :: image_filter
+  :filter:type                                 vxl_convert_image
+
+  block filter:vxl_convert_image
+    :format                                    byte
+    :single_channel                            true
+  endblock
+
+process motion_filter1
+  :: timed_image_filter
+  :filter:type                                 vxl_average
+  :window_seconds                              1.0
+
+  block filter:vxl_average
+    :type                                      window
+    :round                                     false
+    :output_variance                           true
+  endblock
+
+connect from detector_grey.image
+        to   motion_filter1.image
+
+process float_to_byte1
+  :: image_filter
+  :filter:type                                 vxl_convert_image
+
+  block filter:vxl_convert_image
+    :format                                    byte
+    :scale_factor                              0.50
+  endblock
+
+connect from motion_filter1.image
+        to   float_to_byte1.image
+
+process motion_filter2
+  :: timed_image_filter
+  :filter:type                                 vxl_average
+  :window_seconds                              6.0
+
+  block filter:vxl_average
+    :type                                      window
+    :round                                     false
+    :output_variance                           true
+  endblock
+
+connect from detector_grey.image
+        to   motion_filter2.image
+
+process float_to_byte2
+  :: image_filter
+  :filter:type                                 vxl_convert_image
+
+  block filter:vxl_convert_image
+    :format                                    byte
+    :scale_factor                              0.50
+  endblock
+
+connect from motion_filter2.image
+        to   float_to_byte2.image
+
+process image_merger1
+  :: merge_images
+  :merge_images:type                           ocv
+
+connect from float_to_byte1.image
+        to   image_merger1.image1
+connect from detector_grey.image
+        to   image_merger1.image2
+
+process image_merger2
+  :: merge_images
+  :merge_images:type                           ocv
+
+connect from image_merger1.image
+        to   image_merger2.image1
+connect from float_to_byte2.image
+        to   image_merger2.image2
+
+process detector2_raw
+  :: image_object_detector
+  :detector:type                               ocv_windowed
+
+  block detector:ocv_windowed
+    :black_pad                                 false
+    :chip_adaptive_thresh                      1600000
+    :chip_height                               960
+    :chip_step_height                          500
+    :chip_step_width                           500
+    :chip_width                                1728
+    :mode                                      disabled
+    :original_to_chip_size                     false
+    :scale                                     1.000000
+  endblock
+
+  :detector:ocv_windowed:detector:type         rf_detr
+
+  block detector:ocv_windowed:detector:rf_detr
+    relativepath weight =                      models/gfit_groups_motion_rf_detr_1728.pth
+    :model_size                                large
+    :num_channels                              3
+    :resolution                                960x1728
+    :segmentation                              False
+    :threshold                                 0.10
+  endblock
+
+connect from image_merger2.image
+        to   detector2_raw.image
+
+process detector2
+  :: refine_detections
+  :refiner:type                                nms
+
+  block refiner:nms
+    :max_overlap                               0.50
+    :nms_scale_factor                          1.0
+    :output_scale_factor                       1.0
+  endblock
+
+connect from detector2_raw.detected_object_set
+        to   detector2.detected_object_set
+
+# ---------------------------------- fusion -----------------------------------
+
+process detector_fused
+  :: merge_detection_sets
+  :merger:type                                 nms_fusion
+
+  block merger:nms_fusion
+    :fusion_type                               wbf
+    :fusion_weights                            [ 1, 1 ]
+    :iou_thr                                   0.5
+    :skip_box_thr                              0.0001
+    # Fused boxes take the label of detector 1's overlapping box
+    :label_model                               1
+    :match_iou                                 0.5
+    :label_fallback                            UNKNOWNFISH
+  endblock
+
+connect from detector1.detected_object_set
+        to   detector_fused.detected_object_set1
+connect from detector2.detected_object_set
+        to   detector_fused.detected_object_set2
+
+# -- end of file --

@@ -1,0 +1,28 @@
+# =============================================================================
+# Title: GFIT v4 tracker
+#
+# Description: TreeLink, with its link scorer and gates fitted on SEFSC
+# validation clips for the frame of each common group's peak count (MaxN).
+# =============================================================================
+
+process tracker
+  :: track_objects
+  :track_objects:type                          tree_link
+
+block track_objects:tree_link
+  relativepath model_file =                    models/gfit_tree_link_tracker.npz
+  # Detections scoring below this are ignored
+  :low_thresh                                  0.27
+  # Minimum confidence to initialize a new track
+  :new_track_thresh                            0.3
+  # A track is output only once one of its detections reaches this confidence
+  :confirm_thresh                              0.5
+  # Minimum P(same animal) for a track-detection link
+  :p_match                                     0.05
+  # Seconds to keep lost tracks before removal
+  :track_buffer_seconds                        2.0
+  # Scale frame gaps and speeds to the model's 5 Hz, for other processing rates
+  :scale_to_frame_rate                         true
+endblock
+
+# -- end of file --
