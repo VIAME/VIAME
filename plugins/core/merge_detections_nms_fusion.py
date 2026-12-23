@@ -46,6 +46,16 @@ def ensemble_box(boxes_list, scores_list, labels_list, weights, iou_thr,
     assert len( boxes_list ) == len( scores_list )
     assert len( boxes_list ) == len( labels_list )
 
+    if fusion_type in ( 'nms', 'soft_nms' ):
+        # These two cannot stack a detector that found nothing on the frame
+        keep = [ i for i, b in enumerate( boxes_list ) if len( b ) > 0 ]
+        if not keep:
+            return np.zeros( ( 0, 4 ) ), np.zeros( 0 ), np.zeros( 0 )
+        boxes_list = [ boxes_list[i] for i in keep ]
+        scores_list = [ scores_list[i] for i in keep ]
+        labels_list = [ labels_list[i] for i in keep ]
+        weights = [ weights[i] for i in keep ]
+
     if fusion_type == 'nmw':
         boxes, scores, labels = non_maximum_weighted( boxes_list, scores_list, \
           labels_list, weights=weights, iou_thr=iou_thr, skip_box_thr=skip_box_thr )
