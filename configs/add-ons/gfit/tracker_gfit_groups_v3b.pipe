@@ -1,5 +1,5 @@
 # =============================================================================
-# Title: GFIT v4 groups Tracker Pipe
+# Title: GFIT v3b groups Tracker Pipe
 #
 # Description: Fused detector, groups reclassification, TreeLink tracking, then
 # one label per track averaged over its detections.
@@ -8,10 +8,10 @@
 config _scheduler
   :type                                        pythread_per_process
 
-include detector_gfit_groups_v4.pipe
+include detector_gfit_groups_v3b.pipe
 
 # ================================= TRACKER ===================================
-include common_gfit_tracker_v4.pipe
+include common_gfit_tracker_v3b.pipe
 
 connect from downsampler.output_1
         to   tracker.image
