@@ -1,8 +1,8 @@
 # =============================================================================
 # Title: GFIT v3 groups Detector Pipe
 #
-# Description: Fused SEFSC group + FishTrack motion detectors, reclassified to
-# groups. Outputs computed_detections.csv.
+# Description: Fused SEFSC groups DEIMv2 + groups motion RF-DETR detectors,
+# reclassified to groups. Outputs computed_detections.csv.
 # =============================================================================
 
 config _pipeline:_edge
@@ -15,15 +15,21 @@ config _scheduler
 include common_default_input_with_downsampler.pipe
 
 # ================================= DETECTOR ==================================
-include common_gfit_detector_v3.pipe
+include common_gfit_groups_detector_v3.pipe
 
 connect from downsampler.output_1
         to   detector_rgb_input.image
 connect from downsampler.output_1
         to   detector_grey.image
 
+# Frame rate for the motion windows, which are given in seconds
+connect from downsampler.frame_rate
+        to   motion_filter1.frame_rate
+connect from downsampler.frame_rate
+        to   motion_filter2.frame_rate
+
 # ================================= CLASSIFIER ================================
-include common_gfit_classifier_groups_v3.pipe
+include common_gfit_groups_classifier_v3.pipe
 
 connect from downsampler.output_1
         to   classifier_groups_all.image

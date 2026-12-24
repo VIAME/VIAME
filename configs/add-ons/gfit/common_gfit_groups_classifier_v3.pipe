@@ -1,5 +1,5 @@
 # =============================================================================
-# Title: GFIT v3b groups classifier
+# Title: GFIT v3 groups classifier, two stage
 #
 # Description: The all-sizes classifier is blended with the detector's class
 # scores, then the large-chip classifier votes on boxes of 7000 px^2 and up.

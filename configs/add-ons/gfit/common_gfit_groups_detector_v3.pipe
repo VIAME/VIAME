@@ -1,5 +1,5 @@
 # =============================================================================
-# Title: GFIT v3b Fused Detector
+# Title: GFIT v3 groups fused detector
 #
 # Description: SEFSC groups DEIMv2 fused with a SEFSC groups motion RF-DETR.
 # Boxes are fused by weighted box fusion without regard to class and take
