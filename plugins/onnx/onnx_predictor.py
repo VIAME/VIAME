@@ -39,7 +39,11 @@ Requires: onnxruntime, numpy, opencv (cv2).
 """
 from __future__ import annotations
 
+import getpass
+import hashlib
 import json
+import os
+import shutil
 import zipfile
 import tempfile
 from contextlib import contextmanager
@@ -83,6 +87,32 @@ def _safe_extract_zip(zf: zipfile.ZipFile, dst) -> None:
     zf.extractall(dst)
 
 
+def _unpack_archive(package: Path) -> Path:
+    """Unpack a zip once into a per-user cache keyed by its path, size and
+    mtime. A fresh temp dir per run was never removed when the pipeline
+    process exited without running Python finalizers."""
+    stat = package.stat()
+    key = hashlib.sha1("|".join((
+        str(package.resolve()), str(stat.st_size),
+        str(stat.st_mtime_ns))).encode()).hexdigest()[:16]
+    root = Path(tempfile.gettempdir()) / f"viame_onnx_{getpass.getuser()}"
+    dst = root / key
+    if dst.is_dir():
+        return dst
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(dir=root, prefix=key + "."))
+    try:
+        with zipfile.ZipFile(package) as zf:
+            _safe_extract_zip(zf, tmp)
+        os.replace(tmp, dst)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        # Another process may have unpacked the same archive first
+        if not dst.is_dir():
+            raise
+    return dst
+
+
 @contextmanager
 def _open_onnx_package(package) -> Iterator[tuple]:
     """Yield (onnx_path, modelspec_dict, keepalive) for a dir, .onnx, or .zip.
@@ -91,12 +121,10 @@ def _open_onnx_package(package) -> Iterator[tuple]:
     ``*.modelspec.json`` sidecar), a bare ``*.onnx`` file (sidecar looked up
     next to it), or a ``.zip`` archive of a package dir.
 
-    keepalive is None, or the TemporaryDirectory an archive was unpacked into,
-    which the caller must hold for as long as it uses onnx_path. onnxruntime
-    reopens the model file whenever it rebuilds a session -- notably when it
-    falls back off CUDA -- so an extraction released at the end of this block
-    leaves it loading a path that no longer exists, reported as a missing
-    model rather than as whatever made it fall back.
+    keepalive is always None now and is kept for callers that hold it. An
+    archive is unpacked once into a per-user cache (see _unpack_archive), so
+    the model file outlives this block; onnxruntime reopens it whenever it
+    rebuilds a session, notably when it falls back off CUDA.
     """
     package = Path(package).expanduser()
 
@@ -109,17 +137,10 @@ def _open_onnx_package(package) -> Iterator[tuple]:
         return
 
     if package.suffix == ".zip":
-        tmp = tempfile.TemporaryDirectory()
-        try:
-            with zipfile.ZipFile(package) as zf:
-                _safe_extract_zip(zf, tmp.name)
-            onnx_files = sorted(Path(tmp.name).rglob("*.onnx"))
-            if not onnx_files:
-                raise FileNotFoundError(f"no .onnx file inside {package}")
-        except BaseException:
-            tmp.cleanup()
-            raise
-        yield onnx_files[0], _load_spec(onnx_files[0]), tmp
+        onnx_files = sorted(_unpack_archive(package).rglob("*.onnx"))
+        if not onnx_files:
+            raise FileNotFoundError(f"no .onnx file inside {package}")
+        yield onnx_files[0], _load_spec(onnx_files[0]), None
         return
 
     # a bare .onnx path

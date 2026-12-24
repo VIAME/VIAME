@@ -65,7 +65,7 @@ class OnnxClassifierPredictor:
     def __init__(self, package, device="cpu", batch_size=4, providers=None):
         import onnxruntime as ort
 
-        with _open_onnx_package(package) as (onnx_fpath, spec):
+        with _open_onnx_package(package) as (onnx_fpath, spec, _):
             inp = spec.get("input", {})
             shape_hw = inp.get("shape_hw", [224, 224])
             self._eval_h = int(shape_hw[0])
