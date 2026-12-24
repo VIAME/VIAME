@@ -29,7 +29,7 @@ connect from downsampler.frame_rate
         to   motion_filter2.frame_rate
 
 # ================================= CLASSIFIER ================================
-include common_gfit_classifier_groups_v3.pipe
+include common_gfit_classifier_groups_v4.pipe
 
 connect from downsampler.output_1
         to   classifier_groups_all.image

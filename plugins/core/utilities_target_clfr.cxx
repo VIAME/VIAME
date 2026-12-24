@@ -26,7 +26,8 @@ compute_average_classification(
   const std::vector< kv::detected_object_sptr >& detections,
   bool weighted,
   bool scale_by_conf,
-  const std::string& ignore_class )
+  const std::string& ignore_class,
+  double score_power )
 {
   std::map< std::string, double > class_sum;
   double ignore_sum = 0.0;
@@ -70,7 +71,10 @@ compute_average_classification(
         {
           continue;
         }
-        class_sum[name] += dot->score( name ) * weight;
+        // A power above 1 lets confident boxes outvote many unsure ones
+        const double score = dot->score( name );
+        class_sum[name] += weight *
+          ( score_power == 1.0 ? score : std::pow( score, score_power ) );
       }
       weighted_non_ignore_mass += weight;
     }

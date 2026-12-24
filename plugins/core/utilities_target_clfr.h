@@ -49,6 +49,7 @@ namespace kv = kwiver::vital;
  * \param weighted    If true, weight by detection confidence.
  * \param scale_by_conf  If true, apply the confidence scaling factor.
  * \param ignore_class   Class name to handle separately (empty to disable).
+ * \param score_power    Class scores are raised to this before summing.
  * \return Averaged detected_object_type, or nullptr if no valid input.
  */
 VIAME_CORE_EXPORT kv::detected_object_type_sptr
@@ -56,7 +57,8 @@ compute_average_classification(
   const std::vector< kv::detected_object_sptr >& detections,
   bool weighted = false,
   bool scale_by_conf = false,
-  const std::string& ignore_class = "" );
+  const std::string& ignore_class = "",
+  double score_power = 1.0 );
 
 /**
  * Class names of a classification, highest score first.

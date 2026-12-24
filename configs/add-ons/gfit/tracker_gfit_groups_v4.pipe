@@ -25,6 +25,8 @@ process track_classifier
   :refiner:type                                average_tot
   :refiner:average_tot:tot_option              weighted_scaled_by_conf
   :refiner:average_tot:tot_ignore_class        UNKNOWNFISH
+  # Squared class scores, so boxes the classifiers are sure of decide the label
+  :refiner:average_tot:tot_score_power         2.0
 
 process track_writer
   :: write_object_track

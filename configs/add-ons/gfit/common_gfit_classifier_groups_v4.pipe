@@ -1,0 +1,62 @@
+# =============================================================================
+# Title: GFIT v4 groups classifier
+#
+# Description: The all-sizes classifier is blended with the detector's class
+# scores, then the large-chip classifier votes on boxes of 7000 px^2 and up.
+# Blend weights minimise the weighted MaxN error on the SEFSC sequences.
+# =============================================================================
+
+process classifier_groups_all
+  :: refine_detections
+  :refiner:type                                netharn
+
+  block refiner:netharn
+    :preprocess_backend                        auto
+    relativepath deployed =                    models/gfit_groups_enetv2m_all.zip
+    :batch_size                                auto
+    :area_pivot                                0
+    :chip_method                               native_square
+    :chip_width                                224
+    :chip_expansion                            1.3
+    :average_prior                             true
+    :prior_weight                              0.65
+    :prior_ignore_class                        UNKNOWNFISH
+  endblock
+
+process classifier_groups_es_lg
+  :: refine_detections
+  :refiner:type                                netharn
+
+  block refiner:netharn
+    :preprocess_backend                        auto
+    relativepath deployed =                    models/gfit_groups_enetv2s_large.zip
+    :batch_size                                auto
+    :area_pivot                                7000
+    :chip_method                               native_square
+    :chip_width                                224
+    :chip_expansion                            1.3
+    :average_prior                             true
+    :prior_weight                              0.40
+    :prior_ignore_class                        UNKNOWNFISH
+  endblock
+
+connect from downsampler.output_1
+        to   classifier_groups_es_lg.image
+connect from classifier_groups_all.detected_object_set
+        to   classifier_groups_es_lg.detected_object_set
+
+process classifier_groups_output
+  :: refine_detections
+  :refiner:type                                nms
+
+  block refiner:nms
+    :max_overlap                               0.80
+    :max_scale_difference                      10.0
+    :nms_scale_factor                          1.0
+    :output_scale_factor                       1.0
+  endblock
+
+connect from classifier_groups_es_lg.detected_object_set
+        to   classifier_groups_output.detected_object_set
+
+# -- end of file --

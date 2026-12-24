@@ -32,7 +32,8 @@ kv::detected_object_type_sptr
 average_track_type( const kv::track_sptr& trk,
                     bool weighted,
                     bool scale_by_conf,
-                    const std::string& ignore_class )
+                    const std::string& ignore_class,
+                    double score_power )
 {
   std::vector< kv::detected_object_sptr > detections;
 
@@ -47,7 +48,7 @@ average_track_type( const kv::track_sptr& trk,
   }
 
   return core::compute_average_classification(
-    detections, weighted, scale_by_conf, ignore_class );
+    detections, weighted, scale_by_conf, ignore_class, score_power );
 }
 
 } // end anonymous namespace
@@ -116,7 +117,8 @@ refine_tracks_average_tot
   for( auto trk_pair : m_tracks )
   {
     auto averaged = average_track_type(
-      trk_pair.second, weighted, scale_by_conf, c_tot_ignore_class );
+      trk_pair.second, weighted, scale_by_conf, c_tot_ignore_class,
+      c_tot_score_power );
 
     if( !averaged )
     {
