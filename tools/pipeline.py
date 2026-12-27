@@ -534,6 +534,17 @@ MULTICAM_HEADER_TAIL = """\
 """
 
 
+# multicam_homog_tracker matches each camera's boxes only against the next
+# camera's, so the inputs must be in the cameras' side-by-side order.
+CAMERA_ORDER = {
+    2: ('Give two side-by-side cameras, CENTER with PORT or STAR: the '
+        'tracker links ids only between neighbouring inputs.'),
+    3: ('Give the cameras in side-by-side order, PORT, CENTER, STAR: the '
+        'tracker links ids only between neighbouring inputs, so the outer '
+        'cameras are tied together through the center one.'),
+}
+
+
 def wrap_comment(text, width=77):
     import textwrap
     out = []
@@ -580,6 +591,9 @@ def generate_multicam(args):
     out = []
     out.append('# ' + '=' * 77 + '\n')
     out.append(f'# Title: {title}\n#\n')
+    if tracker and n > 1:
+        # The tracker matches each input only against the next one.
+        description += '\n' + CAMERA_ORDER.get(n, CAMERA_ORDER[3])
     out.append(wrap_comment('Description: ' + description))
     if tracker:
         out.append('# Input: IMAGE\n# Output: TRACK\n')
