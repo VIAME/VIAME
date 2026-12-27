@@ -572,11 +572,19 @@ function( DownloadAndInstallAddonModels _name _addons_src_dir )
 
   # Determine content root (handle nested wrapper directories vs flat layout)
   # Some zips have multiple levels of single-dir wrapping (e.g. configs/pipelines/models/)
+  # A lone models/ or transforms/ is a folder of configs/pipelines, not a
+  # wrapper: the base model archives are a bare models/ (tools/add_ons.py
+  # content_prefix stops there too).
   set( _content_root "${_extract_dir}" )
   while( TRUE )
     file( GLOB _extract_entries "${_content_root}/*" )
     list( LENGTH _extract_entries _num_entries )
-    if( _num_entries EQUAL 1 AND IS_DIRECTORY "${_extract_entries}" )
+    set( _entry_name "" )
+    if( _num_entries EQUAL 1 )
+      get_filename_component( _entry_name "${_extract_entries}" NAME )
+    endif()
+    if( _num_entries EQUAL 1 AND IS_DIRECTORY "${_extract_entries}"
+        AND NOT _entry_name STREQUAL "models" AND NOT _entry_name STREQUAL "transforms" )
       set( _content_root "${_extract_entries}" )
     else()
       break()
