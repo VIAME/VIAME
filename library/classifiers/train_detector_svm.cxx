@@ -8,6 +8,7 @@
  */
 
 #include "train_detector_svm.h"
+#include "svm_model_ownership.h"
 
 #include <viame/algorithm_framework/viame_compiler_config.h>
 #include <viame/algorithm_framework/logger/logger.h>
@@ -1341,8 +1342,9 @@ train_detector_svm::priv
     prob.y[idx] = 1.0;
     prob.x[idx] = new svm_node[dim + 1];
 
-    // Optionally normalize the descriptor
-    std::vector< double > vec = normalize_descriptors ? normalize_vector( p.second ) : p.second;
+    // Raw, as refine_detections_svm scores it: a model trained on
+    // normalized descriptors could never be applied correctly.
+    const std::vector< double >& vec = p.second;
 
     for( size_t i = 0; i < dim; ++i )
     {
@@ -1360,8 +1362,9 @@ train_detector_svm::priv
     prob.y[idx] = -1.0;
     prob.x[idx] = new svm_node[dim + 1];
 
-    // Optionally normalize the descriptor
-    std::vector< double > vec = normalize_descriptors ? normalize_vector( n.second ) : n.second;
+    // Raw, as refine_detections_svm scores it: a model trained on
+    // normalized descriptors could never be applied correctly.
+    const std::vector< double >& vec = n.second;
 
     for( size_t i = 0; i < vec.size() && i < dim; ++i )
     {
@@ -1387,8 +1390,11 @@ train_detector_svm::priv
   param.nu = 0.5;
   param.p = 0.1;
   param.shrinking = 1;
-  // Only enable probability estimates if using "probability" score normalization
-  param.probability = ( score_normalization == "probability" ) ? 1 : 0;
+  // Always fit probability estimates: refine_detections_svm, which applies
+  // the saved model, scores with svm_predict_probability and rejects a model
+  // without them. score_normalization only chooses how candidates are
+  // ranked during training.
+  param.probability = 1;
 
   // Set up class weights if enabled
   int* weight_labels = nullptr;
@@ -1430,6 +1436,8 @@ train_detector_svm::priv
   {
     svm_set_print_string_function( []( const char* ) {} );
     model = svm_train( &prob, &param );
+    // The training data is freed below; the model must not point into it.
+    own_support_vectors( model );
   }
   else
   {
@@ -1485,8 +1493,9 @@ train_detector_svm::priv
       continue;
     }
 
-    // Optionally normalize the descriptor
-    std::vector< double > vec = normalize_descriptors ? normalize_vector( it->second ) : it->second;
+    // Raw, as refine_detections_svm scores it: a model trained on
+    // normalized descriptors could never be applied correctly.
+    const std::vector< double >& vec = it->second;
     size_t dim = vec.size();
 
     svm_node* nodes = new svm_node[dim + 1];

@@ -8,6 +8,7 @@
  */
 
 #include "train_svm_models_process.h"
+#include "svm_model_ownership.h"
 
 #include <viame/core_types/viame_core_types.h>
 #include <viame/algorithm_framework/logger/logger.h>
@@ -104,12 +105,14 @@ create_config_trait( svm_c, double, "1.0",
 create_config_trait( svm_gamma, double, "0.001",
   "SVM gamma parameter for rbf/poly/sigmoid kernels" );
 create_config_trait( normalize_descriptors, bool, "true",
-  "If true (default), L2-normalize descriptor vectors before training and scoring. "
-  "This is recommended for most descriptor types." );
+  "If true (default), L2-normalize descriptors before LSH hashing, as the ITQ "
+  "model is fit on unit vectors. SVMs always train on raw descriptors, which is "
+      "what refine_detections_svm scores." );
 create_config_trait( score_normalization, std::string, "sigmoid",
-  "How to convert SVM output to [0,1] scores: "
-  "'sigmoid' (default) uses 1/(1+exp(-decision_value)), "
-  "'probability' uses libsvm's probability estimates (requires more training time)." );
+  "How candidates are scored to rank them while training (hard-negative "
+  "mining): 'sigmoid' (default) uses 1/(1+exp(-decision_value)), "
+  "'probability' uses libsvm's probability estimates. Saved models always carry "
+      "probability estimates, which refine_detections_svm requires." );
 create_config_trait( use_class_weights, bool, "false",
   "If true, weight SVM classes inversely proportional to their frequency "
   "to handle class imbalance" );
@@ -1336,8 +1339,9 @@ train_svm_models_process::priv
     prob.y[idx] = 1.0;
     prob.x[idx] = new svm_node[dim + 1];
 
-    // Optionally normalize the descriptor
-    std::vector< double > vec = m_normalize_descriptors ? normalize_vector( p.second ) : p.second;
+    // Raw, as refine_detections_svm scores it: a model trained on
+    // normalized descriptors could never be applied correctly.
+    const std::vector< double >& vec = p.second;
 
     for( size_t i = 0; i < dim; ++i )
     {
@@ -1354,8 +1358,9 @@ train_svm_models_process::priv
     prob.y[idx] = -1.0;
     prob.x[idx] = new svm_node[dim + 1];
 
-    // Optionally normalize the descriptor
-    std::vector< double > vec = m_normalize_descriptors ? normalize_vector( n.second ) : n.second;
+    // Raw, as refine_detections_svm scores it: a model trained on
+    // normalized descriptors could never be applied correctly.
+    const std::vector< double >& vec = n.second;
 
     for( size_t i = 0; i < vec.size() && i < dim; ++i )
     {
@@ -1380,8 +1385,11 @@ train_svm_models_process::priv
   param.nu = 0.5;
   param.p = 0.1;
   param.shrinking = 1;
-  // Only enable probability estimates if using "probability" score normalization
-  param.probability = ( m_score_normalization == "probability" ) ? 1 : 0;
+  // Always fit probability estimates: refine_detections_svm, which applies
+  // the saved model, scores with svm_predict_probability and rejects a model
+  // without them. score_normalization only chooses how candidates are
+  // ranked during training.
+  param.probability = 1;
 
   // Set up class weights if enabled
   int* weight_labels = nullptr;
@@ -1423,6 +1431,8 @@ train_svm_models_process::priv
   {
     svm_set_print_string_function( []( const char* ) {} );
     model = svm_train( &prob, &param );
+    // The training data is freed below; the model must not point into it.
+    own_support_vectors( model );
   }
   else
   {
@@ -1478,8 +1488,9 @@ train_svm_models_process::priv
       continue;
     }
 
-    // Optionally normalize the descriptor
-    std::vector< double > vec = m_normalize_descriptors ? normalize_vector( it->second ) : it->second;
+    // Raw, as refine_detections_svm scores it: a model trained on
+    // normalized descriptors could never be applied correctly.
+    const std::vector< double >& vec = it->second;
     size_t dim = vec.size();
 
     svm_node* nodes = new svm_node[dim + 1];
