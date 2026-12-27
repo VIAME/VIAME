@@ -80,6 +80,17 @@ def variant_normalization(variant_cfg):
     return None, None
 
 
+def num_top_queries(variant_cfg, n_classes):
+    """The variant's postprocessor top-k, capped at the queries x classes
+    scores it chooses from; None when the variant does not say."""
+    try:
+        top = int(variant_cfg["PostProcessor"]["num_top_queries"])
+        queries = int(variant_cfg["DEIMTransformer"]["num_queries"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return max(1, min(top, queries * max(int(n_classes), 1)))
+
+
 def build_config(params):
     """Write the training YAML for this run; returns its path."""
     import yaml
@@ -176,6 +187,14 @@ def build_config(params):
             "ignore_before": start_epoch,
         },
     }
+
+    # The postprocessor keeps the top-k of queries x classes, and upstream's
+    # k of 300 was set for COCO's 80 classes: with atto, femto or pico (100,
+    # 150, 200 queries) and few classes it asks for more scores than exist,
+    # and the first validation pass fails in torch.topk.
+    top = num_top_queries(variant_cfg, len(params["class_names"]))
+    if top is not None:
+        cfg["PostProcessor"] = {"num_top_queries": top}
 
     # Learning rates: the variant's parameter groups, with its own values
     # unless the trainer set them.

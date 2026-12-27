@@ -29,11 +29,16 @@ regex
 einops
 transformers>=5.16.0,<5.18.0
 
-# DEIMv2 training, which logs through torch's TensorBoard writer. The
-# package also imports `calflops`, for one summary line; the launcher stubs
-# it, so a missing calflops costs that line and nothing else.
+# DEIMv2 training, which logs through torch's TensorBoard writer and ends by
+# exporting the model to ONNX for the onnx detector: torch's exporter needs
+# `onnx`, and without it every run trains and then fails. Not the desktop's
+# onnx<=1.18, which is for TensorRT < 10 and has no Python 3.14 wheel; the
+# launcher's TorchScript exporter needs no onnxscript. The package also
+# imports `calflops`, for one summary line; the launcher stubs it, so a
+# missing calflops costs that line and nothing else.
 [deimv2]
 tensorboard
+onnx
 
 # DINOv3, the epipolar matcher `epipolar_descriptor_type dino` runs.
 [dino3]
