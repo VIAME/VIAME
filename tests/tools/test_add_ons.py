@@ -101,6 +101,27 @@ def test_root_level_files_beside_configs_extract_at_install_root(tmp_path):
     assert (tmp_path / 'LICENSE').read_text() == 'license'
 
 
+def test_bare_models_folder_installs_under_pipelines(tmp_path):
+    # The base model archives (DESCRIPTORS) hold only models/: that is a
+    # folder of configs/pipelines, not a wrapper to strip.
+    archive = tmp_path / 'pack.zip'
+    with zipfile.ZipFile(archive, 'w') as z:
+        z.writestr('models/', '')
+        z.writestr('models/a.pth', 'a')
+        z.writestr('models/b.pt', 'b')
+    m.install_archive(tmp_path, archive)
+    assert (tmp_path / 'configs/pipelines/models/a.pth').read_text() == 'a'
+    assert (tmp_path / 'configs/pipelines/models/b.pt').read_text() == 'b'
+
+
+def test_wrapper_above_models_folder_is_still_stripped(tmp_path):
+    archive = tmp_path / 'pack.zip'
+    with zipfile.ZipFile(archive, 'w') as z:
+        z.writestr('pack-v1/models/a.pth', 'a')
+    m.install_archive(tmp_path, archive)
+    assert (tmp_path / 'configs/pipelines/models/a.pth').read_text() == 'a'
+
+
 @pytest.mark.parametrize('name', ['../escape', r'C:\escape', r'folder\..\escape'])
 def test_unsafe_member_rejected(tmp_path, name):
     archive = tmp_path / 'pack.zip'

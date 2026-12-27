@@ -248,6 +248,12 @@ def download_google_drive(url, dest):
     report_progress('download', size, size)
 
 
+# Folders of configs/pipelines itself. An archive holding only one of them
+# (the base model archives are a bare models/) is laid out from
+# configs/pipelines, so the folder is content, not a wrapper to strip.
+PIPELINE_FOLDERS = ('models/', 'transforms/')
+
+
 def content_prefix(names):
     """Strip single-directory wrappers, the way the build does when it
     extracts an archive, and return the prefix they form."""
@@ -264,7 +270,8 @@ def content_prefix(names):
                 continue
             head, sep, _ = rest.partition('/')
             entries.add(head + sep)
-        if len(entries) == 1 and next(iter(entries)).endswith('/'):
+        if (len(entries) == 1 and next(iter(entries)).endswith('/')
+                and next(iter(entries)) not in PIPELINE_FOLDERS):
             prefix += next(iter(entries))
         else:
             return prefix
