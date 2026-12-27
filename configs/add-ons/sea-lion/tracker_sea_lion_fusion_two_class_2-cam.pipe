@@ -5,6 +5,8 @@
 # linking detections of the same sea lion from frame to frame so repeat
 # sightings are tied to one individual. Configured for sea lion survey
 # imagery. Output categories: non-pup (NP), pup (P).
+# Give two side-by-side cameras, CENTER with PORT or STAR: the tracker links
+# ids only between neighbouring inputs.
 # Input: IMAGE
 # Output: TRACK
 #

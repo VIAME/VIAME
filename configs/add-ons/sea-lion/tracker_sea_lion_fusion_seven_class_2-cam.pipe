@@ -6,6 +6,8 @@
 # sightings are tied to one individual. Configured for sea lion survey
 # imagery. Output categories: bull (B), sub-adult male (S), female (F),
 # juvenile (J), pup (P), northern fur seal (NFS), dead pup (DP).
+# Give two side-by-side cameras, CENTER with PORT or STAR: the tracker links
+# ids only between neighbouring inputs.
 # Input: IMAGE
 # Output: TRACK
 #
