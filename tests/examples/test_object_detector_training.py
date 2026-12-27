@@ -25,6 +25,29 @@ SHORT_RF_DETR_TRAINING = ["-s", "detector_trainer:ocv_windowed:trainer:rf_detr:m
 TRAINING_TIMEOUT = 120  # seconds
 
 
+def assert_svm_models_usable(models):
+    """Every .svm is one refine_detections_svm can apply: it carries the
+    probability estimates the refiner scores with (it rejects a model without
+    them), and each support vector is a clean 1..n run of feature indices --
+    the trainer once freed its training data while the model still pointed
+    into it, and saved allocator bookkeeping as the first features."""
+    found = sorted(models.glob("*.svm"))
+    assert found, f"no .svm models written to {models}"
+    for model in found:
+        header, vectors = {}, []
+        lines = model.read_text().splitlines()
+        sv = lines.index("SV")
+        for line in lines[:sv]:
+            key, *values = line.split()
+            header[key] = values
+        assert "probA" in header and "probB" in header, \
+            f"{model.name} has no probability estimates"
+        for line in lines[sv + 1:]:
+            indices = [int(n.split(":")[0]) for n in line.split() if ":" in n]
+            assert indices == list(range(1, len(indices) + 1)), \
+                f"{model.name}: support vector feature indices {indices[:4]}... are not 1..n"
+
+
 class TestContinueTrainingCfrnn:
     """Tests for continue_training_cfrnn script."""
 
@@ -102,8 +125,7 @@ class TestTrainSvmOverGenericDetsFromViameCsv:
         # The SVMs are kept for generate_detections_using_svm_model
         # (svm_generic_model fixture)
         assert_script_runs_successfully(script, keep_outputs=["trained_model"])
-        models = get_examples_dir(CATEGORY) / "trained_model"
-        assert any(models.glob("*.svm")), f"no .svm models written to {models}"
+        assert_svm_models_usable(get_examples_dir(CATEGORY) / "trained_model")
 
 
 class TestTrainYoloFromHabcamCsv:

@@ -133,15 +133,27 @@ refine_detections_svm::priv
       continue;
     }
 
+    // A model this refiner cannot score is an error, not a log line: it used
+    // to be loaded anyway and every detection then came out unscored.
     svm_model *model = svm_load_model(file_name_with_path.c_str());
-    int num_classes = svm_get_nr_class(model);
-    LOG_ASSERT(m_logger, svm_check_probability_model(model), "Invalid Model");
-
-    // We're expecting a two class problem
-    LOG_ASSERT(m_logger, num_classes == 2, "Invalid Model");
+    if( !model )
+    {
+      VITAL_THROW( kv::invalid_data, "Unable to read SVM model: " + file_name_with_path );
+    }
+    if( !svm_check_probability_model(model) )
+    {
+      svm_free_and_destroy_model( &model );
+      VITAL_THROW( kv::invalid_data, "SVM model has no probability estimates, "
+        "which this refiner scores with; retrain it: " + file_name_with_path );
+    }
     svm_get_labels(model, labels);
-    LOG_ASSERT(m_logger, (labels[0] == 1 && labels[1] == -1) ||
-        (labels[0] == -1 && labels[1] == 1), "Invalid Model");
+    if( svm_get_nr_class(model) != 2 ||
+        !( (labels[0] == 1 && labels[1] == -1) || (labels[0] == -1 && labels[1] == 1) ) )
+    {
+      svm_free_and_destroy_model( &model );
+      VITAL_THROW( kv::invalid_data, "SVM model is not a two-class +1/-1 model: "
+        + file_name_with_path );
+    }
 
     models.push_back( model );
     models_first_is_pos.push_back( labels[0] == 1 );

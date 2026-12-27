@@ -123,14 +123,16 @@ public:
       0.001 ), \
     PARAM_DEFAULT( \
       normalize_descriptors, bool, \
-      "If true (default), L2-normalize descriptor vectors before training and scoring. " \
-      "This is recommended for most descriptor types.", \
+      "If true (default), L2-normalize descriptors before LSH hashing, as the ITQ " \
+      "model is fit on unit vectors. SVMs always train on raw descriptors, which is " \
+      "what refine_detections_svm scores.", \
       true ), \
     PARAM_DEFAULT( \
       score_normalization, std::string, \
-      "How to convert SVM output to [0,1] scores: " \
-      "'sigmoid' (default) uses 1/(1+exp(-decision_value)), " \
-      "'probability' uses libsvm's probability estimates (requires more training time).", \
+      "How candidates are scored to rank them while training (hard-negative " \
+      "mining): 'sigmoid' (default) uses 1/(1+exp(-decision_value)), " \
+      "'probability' uses libsvm's probability estimates. Saved models always carry " \
+      "probability estimates, which refine_detections_svm requires.", \
       "sigmoid" ), \
     PARAM_DEFAULT( \
       use_class_weights, bool, \
