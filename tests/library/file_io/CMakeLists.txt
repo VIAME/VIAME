@@ -74,3 +74,9 @@ if( VIAME_ENABLE_PYTHON )
     WORKING_DIRECTORY "${VIAME_BUILD_INSTALL_PREFIX}"
   )
 endif()
+
+viame_discover_gtests( viame padding_and_csv_ids
+  LIBRARIES viame_file_io
+            viame_image_kernels
+            kwiver::vital
+            GTest::gtest_main )

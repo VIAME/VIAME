@@ -240,6 +240,10 @@ an artefact of the port:
   asks for 100 and false, what `main` really runs with, and so do the
   `utility_register_frames*` and `common_sea_lion_stabilizer_*` pipes, which
   asked for 400. No shipped config sets a SIFT key.
+  `main`'s wrappers apply their settings too since kwiver 22e45d1aa, and its
+  pipes ask for the same values, so the files are identical again. Fixed on
+  `main` at the same time, already right here: `black_pad`, the shared CSV id
+  counter, the alpha warp, the AdaBoost ranking and the PyTorch track pairing.
 * `filter_features_nonmax` crashed on any image with more features than its
   target. `const double& w = bbox.sizes()[ 0 ]` is safe with Eigen, which
   returns a value, and dangles with `aligned_box`, whose `sizes()` is a
