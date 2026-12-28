@@ -14,7 +14,7 @@ process stabilizer
     detector:type = ocv_SURF
     block detector:ocv_SURF
       extended           = false
-      hessian_threshold  = 400
+      hessian_threshold  = 100
       n_octave_layers    = 3
       n_octaves          = 4
       upright            = false
@@ -30,7 +30,7 @@ process stabilizer
   descriptor_extractor:type = ocv_SURF
   block descriptor_extractor:ocv_SURF
     extended           = false
-    hessian_threshold  = 400 # 5000
+    hessian_threshold  = 100
     n_octave_layers    = 3
     n_octaves          = 4
     upright            = false
