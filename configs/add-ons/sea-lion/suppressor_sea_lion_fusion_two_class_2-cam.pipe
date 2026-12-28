@@ -60,6 +60,17 @@ process suppressor :: multicam_homog_det_suppressor
   # their best other view. Excluding them as well as applying the region rule
   # counted about 3% of animals zero times (2024 rig sites vs analyst truth).
   boundary_exclude = false
+  # Map detections into the other frames through the terrain height the
+  # registration exported (registration_height.npz, refined placements only).
+  height_file = registration_height.npz
+  # Count an animal in a later view when the first view saw it only weakly.
+  # It gets a best_view attribute and counts although a region covers it.
+  # Four 2024 rig sites vs analyst truth: animals lost 2.7% -> 1.6%,
+  # duplicates unchanged. Skipped when the placement was not refined.
+  fuse_view_scores = true
+  # Give the detections of one animal in different frames and cameras a
+  # shared sighting_id attribute, so they can be reviewed together. Pixels.
+  link_sightings_radius = 50  # DIVE_PARAM["Link views of one animal within this many pixels (0 = off)", double]
 
 connect from stabilizer.homog1
         to suppressor.homog1

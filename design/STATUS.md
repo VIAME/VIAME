@@ -3256,3 +3256,25 @@ compiles CUDA ops against the torch it runs with), Detectron2, and the
 `learn` pipelines that need both. Each would need a wheel of its own per
 torch and CUDA version. LightGlue stays an option off: it is not a
 submodule, and registration falls back to SIFT without it.
+
+## Main merged: MaxN scoring, terrain height, GFIT groups v3 (2026-12-28)
+
+`main` at `3fcc77342` is merged: 29 commits since `7926357ec`, of which the
+SVM, DESCRIPTORS and camera-order ones were already here as ports and
+merged to nothing. `fletch` stays deleted, so `main`'s bump of it has
+no counterpart. What git could not place:
+
+* `evaluate_models.cxx` reads the frame rate from a CSV's metadata line, so
+  `viame_evaluation` names `viame_utilities` in its link line.
+* `test_maxn_and_label_transfer.py` is `tests/library/object_trackers`',
+  registered as `unit:object_trackers:maxn_and_label_transfer`.
+* `tree_link_trainer.py` gained an import of `viame.core` inside a function,
+  which nothing at import time would have caught.
+
+**Baselines moved**, each for a change `main` made on purpose:
+
+* `pipes.json`: the two GFIT groups v3 pipes are a new detector and
+  tracker under the old names; the pipes and templates new in this merge.
+* `install.txt`: `train_detector_rf_detr_l_1728_mot_all.conf` moved to the
+  default-fish add-on; `train_aug_motion_flow_diff.pipe` and its two
+  templates are new.

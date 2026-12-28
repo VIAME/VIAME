@@ -42,7 +42,12 @@ public:
     PARAM_DEFAULT(
       tot_ignore_class, std::string,
       "Class name to ignore when computing the track object type average",
-      "" )
+      "" ),
+    PARAM_DEFAULT(
+      tot_score_power, double,
+      "Class scores are raised to this power before they are summed over the "
+      "track. Above 1 favours boxes the classifier is sure of.",
+      1.0 )
   )
 
   virtual ~refine_tracks_average_tot() = default;

@@ -1,7 +1,8 @@
 # =============================================================================
 # Title: GFIT v3 groups Tracker Pipe
 #
-# Description: Fused detector, groups reclassification, then SRNN tracking.
+# Description: Fused detector, groups reclassification, TreeLink tracking, then
+# one label per track averaged over its detections.
 # =============================================================================
 
 config _scheduler
@@ -10,7 +11,7 @@ config _scheduler
 include detector_gfit_groups_v3.pipe
 
 # ================================= TRACKER ===================================
-include common_gfit_tracker_v3.pipe
+include common_gfit_groups_tracker_v3.pipe
 
 connect from downsampler.output_1
         to   tracker.image
@@ -19,18 +20,13 @@ connect from downsampler.timestamp
 connect from classifier_groups_output.detected_object_set
         to   tracker.detected_object_set
 
-process track_filter
-  :: filter_object_tracks
-  :required_states                             3
-
-connect from tracker.object_track_set
-        to   track_filter.object_track_set
-
 process track_classifier
   :: refine_tracks
   :refiner:type                                average_tot
   :refiner:average_tot:tot_option              weighted_scaled_by_conf
   :refiner:average_tot:tot_ignore_class        UNKNOWNFISH
+  # Squared class scores, so boxes the classifiers are sure of decide the label
+  :refiner:average_tot:tot_score_power         2.0
 
 process track_writer
   :: write_object_track
@@ -40,7 +36,7 @@ process track_writer
   :writer:coco:top_n_classes                   5
   :writer:viame_csv:write_time_as_uid          true
 
-connect from track_filter.object_track_set
+connect from tracker.object_track_set
         to   track_classifier.object_track_set
 connect from track_classifier.object_track_set
         to   track_writer.object_track_set

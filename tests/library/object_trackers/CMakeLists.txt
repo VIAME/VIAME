@@ -58,6 +58,19 @@ if( VIAME_ENABLE_PYTHON )
   )
 endif()
 
+# The MaxN objective of the tracker gate search, and the label transfer of the
+# detection fusion whose tracks it counts.
+if( VIAME_ENABLE_PYTHON )
+  viame_add_test(
+    NAME    "unit:object_trackers:maxn_and_label_transfer"
+    TARGET  "${CMAKE_CURRENT_SOURCE_DIR}/test_maxn_and_label_transfer.py"
+    LABELS  UNIT CORE
+    TIMEOUT 120
+    SOURCE_SETUP
+    WORKING_DIRECTORY "${VIAME_BUILD_INSTALL_PREFIX}"
+  )
+endif()
+
 # SRNN and the torchvision descriptor processes, from `tests/plugins/pytorch`:
 # one module, since it imports the SRNN models at module level.
 if( VIAME_ENABLE_PYTHON AND VIAME_ENABLE_PYTORCH )

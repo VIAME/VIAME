@@ -361,6 +361,15 @@ run_staged_pipeline(
     ~cleanup() { std::error_code ignored; fs::remove_all(path, ignored); }
   } guard{temporary_dir};
 
+  // A stage hands files to a later one through $ENV{VIAME_STAGE_DIR}, which
+  // is private to this run and removed with it.
+  const std::string stage_dir = temporary_dir.generic_string();
+#if defined( _WIN32 )
+  _putenv_s( "VIAME_STAGE_DIR", stage_dir.c_str() );
+#else
+  setenv( "VIAME_STAGE_DIR", stage_dir.c_str(), 1 );
+#endif
+
   std::cout << "Running staged pipeline with "
             << stages.size() << " stage(s)" << std::endl;
 

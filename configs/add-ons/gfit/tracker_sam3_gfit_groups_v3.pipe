@@ -1,0 +1,207 @@
+# =============================================================================
+# Title: SAM3 Tracker with GFIT v3 groups classification
+#
+# Description: Stage 1 detects and tracks fish with the fish-tuned SAM3 video
+#              predictor. Stage 2 runs the GFIT v3 groups classifiers over
+#              every tracked box and gives each track its averaged label.
+#              Needs the SAM3 add-on for the SAM3 support files.
+# GPU Memory: 15.9 GB if <=1920x1080 else 23.9 GB
+# =============================================================================
+
+# SAM3 revises its tracks until the last frame, so the classifiers run as a
+# second pass over the finished tracks, read back from $ENV{VIAME_STAGE_DIR}.
+
+pipeline stage 1:
+
+config _pipeline:_edge
+  :capacity                                    5
+
+config _scheduler
+  :type                                        pythread_per_process
+
+# ============================= INPUT FRAME LIST ==============================
+include common_default_input_with_downsampler.pipe
+
+process ensure_rgb
+  :: image_filter
+  :filter:type                                 vxl_convert_image
+
+  block filter:vxl_convert_image
+    :format                                    byte
+    :force_three_channel                       true
+  endblock
+
+connect from downsampler.output_1
+        to   ensure_rgb.image
+
+# ========================= EMPTY DETECTION SOURCE ============================
+include common_empty_tracker.pipe
+
+# ================================= TRACKER ===================================
+
+process tracker
+  :: refine_tracks
+  :refiner:type                                sam3
+
+  block refiner:sam3
+    :grounding_model_id                        none
+    :device                                    cuda
+    :text_query                                fish
+    :min_mask_area                             10
+    :resegment_existing                        true
+    :add_new_objects                           true
+    :filter_by_quality                         true
+    :adjust_boxes                              true
+    :max_new_objects                           50
+    :output_type                               polygon
+    :polygon_simplification                    0.005
+    :num_points                                5
+    :propagate_tracked                         true
+    :reinit_interval                           10
+    # F1-optimal score of the fish-tuned detector plus 0.07
+    :video_detection_threshold                 0.72
+    relativepath sam_model_id =                models/gfit_sam3.1_fish_tracker.pt
+    relativepath model_config =                models/sam3.1_config.json
+  endblock
+
+connect from ensure_rgb.image
+        to   tracker.image
+connect from downsampler.timestamp
+        to   tracker.timestamp
+connect from empty_tracker.object_track_set
+        to   tracker.object_track_set
+
+# ============================ STAGE HAND-OFF WRITER ==========================
+# Not named track_writer, so the output file a caller sets is left to stage 2
+
+process stage_track_writer
+  :: write_object_track
+  :file_name                                   $ENV{VIAME_STAGE_DIR}/sam3_tracks.csv
+  :writer:type                                 viame_csv
+  :writer:viame_csv:mask_to_poly_points        30
+
+connect from downsampler.output_2
+        to   stage_track_writer.image_file_name
+connect from downsampler.timestamp
+        to   stage_track_writer.timestamp
+connect from tracker.object_track_set
+        to   stage_track_writer.object_track_set
+
+pipeline stage 2:
+
+config _pipeline:_edge
+  :capacity                                    5
+
+config _scheduler
+  :type                                        pythread_per_process
+
+# ============================= INPUT FRAME LIST ==============================
+include common_default_input_with_downsampler.pipe
+
+# ============================ STAGE HAND-OFF READER ==========================
+
+process stage_track_reader
+  :: read_object_track
+  :file_name                                   $ENV{VIAME_STAGE_DIR}/sam3_tracks.csv
+  :reader:type                                 viame_csv
+  :reader:viame_csv:poly_to_mask               true
+
+connect from downsampler.output_2
+        to   stage_track_reader.image_file_name
+
+# ============================= GFIT CLASSIFIERS ==============================
+# As common_gfit_classifier_groups_v3.pipe, over track states. The first
+# classifier takes no prior because SAM3 only says "fish"; there is no NMS
+# because the boxes of a track have to stay.
+
+process classifier_groups_all
+  :: refine_detections
+  :refiner:type                                netharn
+
+  block refiner:netharn
+    :preprocess_backend                        auto
+    relativepath deployed =                    models/gfit_groups_enetv2m_all.zip
+    :batch_size                                auto
+    :area_pivot                                0
+    :chip_method                               native_square
+    :chip_width                                224
+    :chip_expansion                            1.3
+    :average_prior                             false
+  endblock
+
+connect from downsampler.output_1
+        to   classifier_groups_all.image
+connect from stage_track_reader.object_track_set
+        to   classifier_groups_all.object_track_set
+
+process classifier_groups_es_lg
+  :: refine_detections
+  :refiner:type                                netharn
+
+  block refiner:netharn
+    :preprocess_backend                        auto
+    relativepath deployed =                    models/gfit_groups_enetv2s_large.zip
+    :batch_size                                auto
+    :area_pivot                                7000
+    :chip_method                               native_square
+    :chip_width                                224
+    :chip_expansion                            1.3
+    :average_prior                             true
+    :prior_weight                              0.69
+    :prior_ignore_class                        UNKNOWNFISH
+  endblock
+
+connect from downsampler.output_1
+        to   classifier_groups_es_lg.image
+connect from classifier_groups_all.object_track_set
+        to   classifier_groups_es_lg.object_track_set
+
+process classifier_groups_es_sm
+  :: refine_detections
+  :refiner:type                                netharn
+
+  block refiner:netharn
+    :preprocess_backend                        auto
+    relativepath deployed =                    models/gfit_groups_enetv2s_small.zip
+    :batch_size                                auto
+    :area_pivot                                -7000
+    :area_lower_bound                          100
+    :chip_method                               native_square
+    :chip_width                                224
+    :chip_expansion                            1.3
+    :average_prior                             true
+    :prior_weight                              0.69
+    :prior_ignore_class                        UNKNOWNFISH
+  endblock
+
+connect from downsampler.output_1
+        to   classifier_groups_es_sm.image
+connect from classifier_groups_es_lg.object_track_set
+        to   classifier_groups_es_sm.object_track_set
+
+# =============================== OUTPUT WRITER ===============================
+
+process track_classifier
+  :: refine_tracks
+  :refiner:type                                average_tot
+  :refiner:average_tot:tot_option              weighted_scaled_by_conf
+  :refiner:average_tot:tot_ignore_class        UNKNOWNFISH
+
+process track_writer
+  :: write_object_track
+  :file_name                                   computed_tracks.csv
+  :writer:type                                 viame_csv
+  :writer:viame_csv:top_n_classes              5
+  :writer:coco:top_n_classes                   5
+  :writer:viame_csv:mask_to_poly_points        30
+
+connect from classifier_groups_es_sm.object_track_set
+        to   track_classifier.object_track_set
+connect from track_classifier.object_track_set
+        to   track_writer.object_track_set
+connect from downsampler.timestamp
+        to   track_writer.timestamp
+connect from downsampler.output_2
+        to   track_writer.image_file_name
+
+# -- end of file --

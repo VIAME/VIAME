@@ -40,6 +40,8 @@ target_link_libraries( viame_evaluation
                        kwiver::vital_util
                        # the groundtruth and detection CSV reader
                        viame_file_io
+                       # the frame rate a CSV's metadata line carries
+                       viame_utilities
   )
 
 # Evaluation scores sequences in parallel.

@@ -470,6 +470,168 @@
     },
     "algos": {}
   },
+  "configs/pipelines/common_gfit_groups_classifier_v3.pipe": {
+    "status": "error",
+    "message": "A process named 'downsampler' was requested for a connection but it does not exist in the pipeline",
+    "processes": {},
+    "algos": {}
+  },
+  "configs/pipelines/common_gfit_groups_detector_v3.pipe": {
+    "status": "ok",
+    "message": "",
+    "processes": {
+      "detector1": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
+            "resolved": true
+          }
+        }
+      },
+      "detector1_raw": {
+        "type": "image_object_detector",
+        "algos": {
+          "detector:ocv_windowed:detector:type": {
+            "impl": "onnx",
+            "resolved": true
+          },
+          "detector:type": {
+            "impl": "ocv_windowed",
+            "resolved": true
+          }
+        }
+      },
+      "detector2": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
+            "resolved": true
+          }
+        }
+      },
+      "detector2_raw": {
+        "type": "image_object_detector",
+        "algos": {
+          "detector:ocv_windowed:detector:type": {
+            "impl": "rf_detr",
+            "resolved": true
+          },
+          "detector:type": {
+            "impl": "ocv_windowed",
+            "resolved": true
+          }
+        }
+      },
+      "detector_fused": {
+        "type": "merge_detection_sets",
+        "algos": {
+          "merger:type": {
+            "impl": "nms_fusion",
+            "resolved": true
+          }
+        }
+      },
+      "detector_grey": {
+        "type": "image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "vxl_convert_image",
+            "resolved": true
+          }
+        }
+      },
+      "detector_rgb_input": {
+        "type": "image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "vxl_convert_image",
+            "resolved": true
+          }
+        }
+      },
+      "float_to_byte1": {
+        "type": "image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "vxl_convert_image",
+            "resolved": true
+          }
+        }
+      },
+      "float_to_byte2": {
+        "type": "image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "vxl_convert_image",
+            "resolved": true
+          }
+        }
+      },
+      "image_merger1": {
+        "type": "merge_images",
+        "algos": {
+          "merge_images:type": {
+            "impl": "ocv",
+            "resolved": true
+          }
+        }
+      },
+      "image_merger2": {
+        "type": "merge_images",
+        "algos": {
+          "merge_images:type": {
+            "impl": "ocv",
+            "resolved": true
+          }
+        }
+      },
+      "motion_filter1": {
+        "type": "timed_image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "vxl_average",
+            "resolved": true
+          },
+          "filter:vxl_average:type": {
+            "impl": "window",
+            "resolved": false
+          }
+        }
+      },
+      "motion_filter2": {
+        "type": "timed_image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "vxl_average",
+            "resolved": true
+          },
+          "filter:vxl_average:type": {
+            "impl": "window",
+            "resolved": false
+          }
+        }
+      }
+    },
+    "algos": {}
+  },
+  "configs/pipelines/common_gfit_groups_tracker_v3.pipe": {
+    "status": "ok",
+    "message": "",
+    "processes": {
+      "tracker": {
+        "type": "track_objects",
+        "algos": {
+          "track_objects:type": {
+            "impl": "tree_link",
+            "resolved": true
+          }
+        }
+      }
+    },
+    "algos": {}
+  },
   "configs/pipelines/common_gfit_tracker_v3.pipe": {
     "status": "ok",
     "message": "",
@@ -2340,15 +2502,6 @@
           }
         }
       },
-      "classifier_groups_es_sm": {
-        "type": "refine_detections",
-        "algos": {
-          "refiner:type": {
-            "impl": "netharn",
-            "resolved": true
-          }
-        }
-      },
       "classifier_groups_output": {
         "type": "refine_detections",
         "algos": {
@@ -2359,10 +2512,19 @@
         }
       },
       "detector1": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
+            "resolved": true
+          }
+        }
+      },
+      "detector1_raw": {
         "type": "image_object_detector",
         "algos": {
           "detector:ocv_windowed:detector:type": {
-            "impl": "rf_detr",
+            "impl": "onnx",
             "resolved": true
           },
           "detector:type": {
@@ -2372,6 +2534,15 @@
         }
       },
       "detector2": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
+            "resolved": true
+          }
+        }
+      },
+      "detector2_raw": {
         "type": "image_object_detector",
         "algos": {
           "detector:ocv_windowed:detector:type": {
@@ -2385,10 +2556,10 @@
         }
       },
       "detector_fused": {
-        "type": "refine_detections",
+        "type": "merge_detection_sets",
         "algos": {
-          "refiner:type": {
-            "impl": "nms",
+          "merger:type": {
+            "impl": "nms_fusion",
             "resolved": true
           }
         }
@@ -2397,16 +2568,7 @@
         "type": "image_filter",
         "algos": {
           "filter:type": {
-            "impl": "gfit_motion",
-            "resolved": true
-          }
-        }
-      },
-      "detector_merger": {
-        "type": "merge_detection_sets",
-        "algos": {
-          "merger:type": {
-            "impl": "simple",
+            "impl": "vxl_convert_image",
             "resolved": true
           }
         }
@@ -2433,11 +2595,38 @@
         "type": "downsample",
         "algos": {}
       },
-      "image_merger2": {
+      "float_to_byte1": {
         "type": "image_filter",
         "algos": {
           "filter:type": {
             "impl": "vxl_convert_image",
+            "resolved": true
+          }
+        }
+      },
+      "float_to_byte2": {
+        "type": "image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "vxl_convert_image",
+            "resolved": true
+          }
+        }
+      },
+      "image_merger1": {
+        "type": "merge_images",
+        "algos": {
+          "merge_images:type": {
+            "impl": "ocv",
+            "resolved": true
+          }
+        }
+      },
+      "image_merger2": {
+        "type": "merge_images",
+        "algos": {
+          "merge_images:type": {
+            "impl": "ocv",
             "resolved": true
           }
         }
@@ -2456,6 +2645,32 @@
           "video_reader:type": {
             "impl": "image_list",
             "resolved": true
+          }
+        }
+      },
+      "motion_filter1": {
+        "type": "timed_image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "vxl_average",
+            "resolved": true
+          },
+          "filter:vxl_average:type": {
+            "impl": "window",
+            "resolved": false
+          }
+        }
+      },
+      "motion_filter2": {
+        "type": "timed_image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "vxl_average",
+            "resolved": true
+          },
+          "filter:vxl_average:type": {
+            "impl": "window",
+            "resolved": false
           }
         }
       }
@@ -10787,6 +11002,12 @@
     "processes": {},
     "algos": {}
   },
+  "configs/pipelines/templates/detector_rf_detr_motion_flow_diff.pipe": {
+    "status": "error",
+    "message": "Found unexpected token \"[\" at /home/local/KHQ/matt.dawkins/Dev/viame-lite/build/install/configs/pipelines/templates/detector_rf_detr_motion_flow_diff.pipe:141",
+    "processes": {},
+    "algos": {}
+  },
   "configs/pipelines/templates/detector_rf_detr_optical_flow.pipe": {
     "status": "error",
     "message": "Found unexpected token \"[\" at /home/local/KHQ/matt.dawkins/Dev/viame-lite/build/install/configs/pipelines/templates/detector_rf_detr_optical_flow.pipe:54",
@@ -11260,6 +11481,12 @@
   "configs/pipelines/templates/embedded_rf_detr_motion_flow.pipe": {
     "status": "error",
     "message": "Found unexpected token \"[\" at /home/local/KHQ/matt.dawkins/Dev/viame-lite/build/install/configs/pipelines/templates/embedded_rf_detr_motion_flow.pipe:117",
+    "processes": {},
+    "algos": {}
+  },
+  "configs/pipelines/templates/embedded_rf_detr_motion_flow_diff.pipe": {
+    "status": "error",
+    "message": "Found unexpected token \"[\" at /home/local/KHQ/matt.dawkins/Dev/viame-lite/build/install/configs/pipelines/templates/embedded_rf_detr_motion_flow_diff.pipe:132",
     "processes": {},
     "algos": {}
   },
@@ -12173,15 +12400,6 @@
           }
         }
       },
-      "classifier_groups_es_sm": {
-        "type": "refine_detections",
-        "algos": {
-          "refiner:type": {
-            "impl": "netharn",
-            "resolved": true
-          }
-        }
-      },
       "classifier_groups_output": {
         "type": "refine_detections",
         "algos": {
@@ -12192,10 +12410,19 @@
         }
       },
       "detector1": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
+            "resolved": true
+          }
+        }
+      },
+      "detector1_raw": {
         "type": "image_object_detector",
         "algos": {
           "detector:ocv_windowed:detector:type": {
-            "impl": "rf_detr",
+            "impl": "onnx",
             "resolved": true
           },
           "detector:type": {
@@ -12205,6 +12432,15 @@
         }
       },
       "detector2": {
+        "type": "refine_detections",
+        "algos": {
+          "refiner:type": {
+            "impl": "nms",
+            "resolved": true
+          }
+        }
+      },
+      "detector2_raw": {
         "type": "image_object_detector",
         "algos": {
           "detector:ocv_windowed:detector:type": {
@@ -12218,10 +12454,10 @@
         }
       },
       "detector_fused": {
-        "type": "refine_detections",
+        "type": "merge_detection_sets",
         "algos": {
-          "refiner:type": {
-            "impl": "nms",
+          "merger:type": {
+            "impl": "nms_fusion",
             "resolved": true
           }
         }
@@ -12230,16 +12466,7 @@
         "type": "image_filter",
         "algos": {
           "filter:type": {
-            "impl": "gfit_motion",
-            "resolved": true
-          }
-        }
-      },
-      "detector_merger": {
-        "type": "merge_detection_sets",
-        "algos": {
-          "merger:type": {
-            "impl": "simple",
+            "impl": "vxl_convert_image",
             "resolved": true
           }
         }
@@ -12266,11 +12493,38 @@
         "type": "downsample",
         "algos": {}
       },
-      "image_merger2": {
+      "float_to_byte1": {
         "type": "image_filter",
         "algos": {
           "filter:type": {
             "impl": "vxl_convert_image",
+            "resolved": true
+          }
+        }
+      },
+      "float_to_byte2": {
+        "type": "image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "vxl_convert_image",
+            "resolved": true
+          }
+        }
+      },
+      "image_merger1": {
+        "type": "merge_images",
+        "algos": {
+          "merge_images:type": {
+            "impl": "ocv",
+            "resolved": true
+          }
+        }
+      },
+      "image_merger2": {
+        "type": "merge_images",
+        "algos": {
+          "merge_images:type": {
+            "impl": "ocv",
             "resolved": true
           }
         }
@@ -12292,6 +12546,32 @@
           }
         }
       },
+      "motion_filter1": {
+        "type": "timed_image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "vxl_average",
+            "resolved": true
+          },
+          "filter:vxl_average:type": {
+            "impl": "window",
+            "resolved": false
+          }
+        }
+      },
+      "motion_filter2": {
+        "type": "timed_image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "vxl_average",
+            "resolved": true
+          },
+          "filter:vxl_average:type": {
+            "impl": "window",
+            "resolved": false
+          }
+        }
+      },
       "track_classifier": {
         "type": "refine_tracks",
         "algos": {
@@ -12300,10 +12580,6 @@
             "resolved": true
           }
         }
-      },
-      "track_filter": {
-        "type": "filter_object_tracks",
-        "algos": {}
       },
       "track_writer": {
         "type": "write_object_track",
@@ -12318,7 +12594,7 @@
         "type": "track_objects",
         "algos": {
           "track_objects:type": {
-            "impl": "bytetrack",
+            "impl": "tree_link",
             "resolved": true
           }
         }
@@ -12689,6 +12965,12 @@
         }
       }
     },
+    "algos": {}
+  },
+  "configs/pipelines/tracker_sam3_gfit_groups_v3.pipe": {
+    "status": "error",
+    "message": "Found unexpected token \"pipeline\" at /home/local/KHQ/matt.dawkins/Dev/viame-lite/build/install/configs/pipelines/tracker_sam3_gfit_groups_v3.pipe:14",
+    "processes": {},
     "algos": {}
   },
   "configs/pipelines/tracker_sea_lion_fusion_seven_class_2-cam.pipe": {
@@ -15681,6 +15963,128 @@
         "algos": {
           "split_image:type": {
             "impl": "ocv_channels",
+            "resolved": true
+          }
+        }
+      }
+    },
+    "algos": {}
+  },
+  "configs/pipelines/train_aug_motion_flow_diff.pipe": {
+    "status": "ok",
+    "message": "",
+    "processes": {
+      "downsampler": {
+        "type": "downsample",
+        "algos": {}
+      },
+      "ensure_color": {
+        "type": "image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "vxl_convert_image",
+            "resolved": true
+          }
+        }
+      },
+      "float_to_byte1": {
+        "type": "image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "vxl_convert_image",
+            "resolved": true
+          }
+        }
+      },
+      "float_to_byte2": {
+        "type": "image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "vxl_convert_image",
+            "resolved": true
+          }
+        }
+      },
+      "flow_filter": {
+        "type": "image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "ocv_optical_flow",
+            "resolved": true
+          }
+        }
+      },
+      "frame_diff": {
+        "type": "detect_motion",
+        "algos": {
+          "algo:type": {
+            "impl": "ocv_3frame_differencing",
+            "resolved": true
+          }
+        }
+      },
+      "image_merger1": {
+        "type": "merge_images",
+        "algos": {
+          "merge_images:type": {
+            "impl": "ocv",
+            "resolved": true
+          }
+        }
+      },
+      "image_merger2": {
+        "type": "merge_images",
+        "algos": {
+          "merge_images:type": {
+            "impl": "ocv",
+            "resolved": true
+          }
+        }
+      },
+      "image_writer": {
+        "type": "image_writer",
+        "algos": {
+          "image_writer:type": {
+            "impl": "vxl",
+            "resolved": true
+          }
+        }
+      },
+      "input": {
+        "type": "video_input",
+        "algos": {
+          "video_reader:image_list:image_reader:add_timestamp_from_filename:image_reader:type": {
+            "impl": "vxl",
+            "resolved": true
+          },
+          "video_reader:image_list:image_reader:type": {
+            "impl": "vxl",
+            "resolved": true
+          },
+          "video_reader:type": {
+            "impl": "image_list",
+            "resolved": true
+          }
+        }
+      },
+      "motion_filter1": {
+        "type": "timed_image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "vxl_average",
+            "resolved": true
+          },
+          "filter:vxl_average:type": {
+            "impl": "window",
+            "resolved": false
+          }
+        }
+      },
+      "rgb_to_grey": {
+        "type": "image_filter",
+        "algos": {
+          "filter:type": {
+            "impl": "vxl_convert_image",
             "resolved": true
           }
         }

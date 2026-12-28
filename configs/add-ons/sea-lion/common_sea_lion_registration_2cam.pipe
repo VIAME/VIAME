@@ -19,7 +19,9 @@
 # process defaults so it can be set per run WITHOUT editing this file, via
 #   viame ... -s stabilizer:<key>=<value>
 # (a value set here would otherwise shadow the command line). Overridable keys:
-#   method       hybrid (default) | metadata
+#   method       hybrid (default) | metadata | sfm -- sfm (structure from
+#                motion) is for sites with land and relief; it falls back
+#                to hybrid when it places under half the images
 #   flight_log   FMCLOG CSV or directory of daily logs; empty = image-only
 #                registration (metadata-optional: hybrid works either way)
 #   require_metadata        true (set below) | false. Fail the run if no
@@ -42,6 +44,9 @@
 #                GPS footprints and skip the registration chains (several
 #                times faster, same counts on the 2024 rig sites); ignored
 #                without GPS fixes for at least 90% of the images
+#   export_height registration_height.npz (set below) -- terrain height
+#                under each frame, read by the suppressor (height_file).
+#                Only written for a refined placement
 #   site_folder  survey folder; empty = derived from image_list1
 #   image_list<i> one line-separated image-list file per camera (image_list1,
 #                image_list2, ...); each defaults to the pipeline input list, and
@@ -60,5 +65,6 @@ process stabilizer
   n_input = 2
   :require_metadata                            true
   :export_homogs                               registration_full_homogs.npz
+  :export_height                               registration_height.npz
   :global_refine                               true
   :gps_start                                   true

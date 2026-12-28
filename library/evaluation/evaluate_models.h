@@ -74,6 +74,36 @@ struct VIAME_EVALUATION_EXPORT evaluation_config
   /// fraction of the groundtruth reference length (its head-to-tail distance,
   /// else its length column, else its box diagonal) of the true point.
   double keypoint_threshold = 0.1;
+
+  /// MaxN counts a computed track on every frame from its first to its last
+  /// state, including frames where it has none (annotators interpolate these).
+  bool maxn_fill_gaps = true;
+
+  /// A MaxN pair passes when the computed count is within
+  /// floor( maxn_count_tolerance * groundtruth MaxN ) of the groundtruth MaxN.
+  double maxn_count_tolerance = 0.2;
+
+  /// Seconds either side of a groundtruth peak frame within which the
+  /// computed count must also reach the tolerance for the pair to pass.
+  double maxn_time_margin = 1.0;
+
+  /// Frame rate for the time margin when a sequence's files carry no
+  /// "# metadata, fps: N" line (groundtruth file first, then computed).
+  double maxn_frame_rate = 5.0;
+
+  /// Seconds at which maxn_frame_distance saturates; also charged to a
+  /// (sequence, class) pair with no proposed frame.
+  double maxn_distance_cap = 10.0;
+
+  /// Share of maxn_weighted_error given to a missed frame; the rest goes to
+  /// the capped count error.
+  double maxn_frame_weight = 2.0 / 3.0;
+
+  /// If non-empty, MaxN is counted for these classes alone (canonical names)
+  std::set< std::string > maxn_classes;
+
+  /// Classes left out of MaxN on both sides, such as an "unknown" label
+  std::set< std::string > maxn_ignore_classes;
 };
 
 // ----------------------------------------------------------------------------
@@ -241,6 +271,48 @@ struct VIAME_EVALUATION_EXPORT evaluation_results
   double track_completeness = 0.0;
   /// Average length of gaps within fragmented tracks
   double avg_gap_length = 0.0;
+
+  // -- MaxN count metrics (per sequence and class, summed over sequences) --
+
+  /// Sum over sequences and classes of |groundtruth MaxN - computed MaxN|
+  double maxn_error = 0.0;
+  /// Summed groundtruth MaxN (most objects of a class on any one frame)
+  double maxn_truth = 0.0;
+  /// Summed computed MaxN, counted from tracks labelled by weighted vote
+  double maxn_computed = 0.0;
+  /// (sequence, class) pairs with groundtruth present and nothing computed
+  double maxn_missed = 0.0;
+  /// (sequence, class) pairs with something computed and no groundtruth
+  double maxn_phantom = 0.0;
+  /// MaxN error with every object treated as one class
+  double maxn_all_error = 0.0;
+  /// Mean over (sequence, class) pairs of min( 1, error / max( truth, 1 ) )
+  double maxn_rel_error = 0.0;
+  /// (sequence, class) pairs with a non-zero MaxN on either side
+  double maxn_pairs = 0.0;
+  /// Pairs within the count tolerance, overall and near a groundtruth peak
+  double maxn_passed = 0.0;
+  /// maxn_passed / maxn_pairs
+  double maxn_pass_rate = 0.0;
+
+  // -- MaxN frame metrics: is the frame of the computed peak worth reviewing --
+
+  /// (sequence, class) pairs with a non-zero groundtruth MaxN
+  double maxn_truth_pairs = 0.0;
+  /// Truth pairs whose proposed frame is within the margin of a truth peak
+  double maxn_frame_hits = 0.0;
+  /// maxn_frame_hits / maxn_truth_pairs
+  double maxn_frame_hit_rate = 0.0;
+  /// Mean share of the groundtruth MaxN in view near the proposed frame
+  double maxn_frame_recall = 0.0;
+  /// Mean seconds from the proposed frame to a truth peak, capped
+  double maxn_frame_distance = 0.0;
+  /// maxn_frame_weight of the frame miss rate plus the rest of maxn_rel_error
+  double maxn_weighted_error = 0.0;
+  /// The same three per sequence with every object treated as one class
+  double maxn_all_frame_hit_rate = 0.0;
+  double maxn_all_frame_recall = 0.0;
+  double maxn_all_frame_distance = 0.0;
 
   // -- Normalized rates --
 

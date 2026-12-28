@@ -298,6 +298,7 @@ class ColmapRegistration(ViameProcess):
         except ValueError:
             self._min_metadata_coverage = 1.0
         self._by_name = None                 # basename -> 3x3 or None
+        self._cached_height = {}
         self._frame = 0
         self._last = [None] * self._n_input  # last good homog matrix per cam
         self._warned_missing = 0
@@ -455,6 +456,10 @@ class ColmapRegistration(ViameProcess):
             f'|{self._method}|{fl}|{fl_stamp}|{_REG_ALGO_VERSION}'
             f'|reconcile={self._gps_chain_reconcile}'
             f'|anchored={self._chain_anchored}')
+        if self._method == 'sfm':
+            # Frames SfM leaves out are attached through hybrid since this
+            # was added; a cache from before holds them unplaced.
+            blob += '|attach=1'
         if self._global_refine:
             # Appended only when on, so caches written without the joint
             # refinement keep their key.
@@ -497,18 +502,46 @@ class ColmapRegistration(ViameProcess):
             return None
         if str(z['key']) != key:       # algorithm signature changed -> stale
             return None
+        if self._export_height and 'height_cell' not in z.files:
+            # Written before the cache carried the terrain height: serving
+            # it would leave export_height without a file.
+            return None
         mats = z['mats']
+        self._cached_height = {
+            k[len('height_'):]: z[k] for k in z.files
+            if k.startswith('height_')}
         return {str(n): (None if bool(m) else mats[i])
                 for i, (n, m) in enumerate(zip(z['names'], z['is_none']))}
 
-    def _save_cache(self, path, key, by_name):
+    def _height_arrays(self, height):
+        """The export_height file's arrays; only 'cell' without a model."""
+        out = {'cell': np.array(int(height.get('cell_px') or 0))}
+        for rel, g in (height.get('grids') or {}).items():
+            out['grid__' + os.path.basename(rel)] = g
+        for rel, v in (height.get('camera_xy') or {}).items():
+            out['camera__' + os.path.basename(rel)] = v
+        return out
+
+    def _write_height(self, arrays):
+        if not self._export_height or len(arrays) < 2:
+            return
+        try:
+            np.savez(self._export_height, **arrays)
+            _log('exported terrain height for %d frames to %s'
+                 % (sum(k.startswith('grid__') for k in arrays),
+                    self._export_height))
+        except OSError as e:
+            _log('could not export terrain height: %s' % e)
+
+    def _save_cache(self, path, key, by_name, height=None):
         names = list(by_name)
         is_none = [by_name[n] is None for n in names]
         mats = np.stack([by_name[n] if by_name[n] is not None else _IDENTITY
                          for n in names]) if names else np.empty((0, 3, 3))
         try:
             np.savez(path, key=key, names=np.array(names),
-                     is_none=np.array(is_none), mats=mats)
+                     is_none=np.array(is_none), mats=mats,
+                     **{'height_' + k: v for k, v in (height or {}).items()})
             _log('cached full-folder registration to %s' % path)
         except OSError as e:
             _log('could not write cache %s: %s' % (path, e))
@@ -524,6 +557,7 @@ class ColmapRegistration(ViameProcess):
             if cached is not None:
                 _log('reusing full-folder registration from %s (%d frames)'
                      % (self._folder_cache_path(site_folder), len(cached)))
+                self._write_height(self._cached_height)
                 return cached
         scope = ('%d listed frames' % len(images) if images is not None
                  else 'whole folder')
@@ -532,6 +566,7 @@ class ColmapRegistration(ViameProcess):
              % (site_folder, scope, self._method, self._flight_log or 'none'))
         height = {}
         homogs = None
+        sfm_part = None
         if self._method == 'sfm':
             from viame.measurement.colmap import sfm_surface
             why = sfm_surface.unavailable()
@@ -540,6 +575,23 @@ class ColmapRegistration(ViameProcess):
             else:
                 homogs, height = sfm_surface.sfm_placements(
                     site_folder, flight_logs=self._flight_log, images=images)
+                placed = sum(1 for v in homogs.values()
+                             if v.get('H') is not None)
+                if 2 * placed < len(homogs):
+                    # Mostly water or too little relief: structure from
+                    # motion did not hold the site together.  Mixing a
+                    # minority of SfM frames into hybrid was tried and
+                    # breaks repeat passes (detections pairing 38% -> 3% at
+                    # Castle Rock, 54% -> 32% at Marmot) and counts (8%
+                    # duplicates at South Rocks).
+                    _log('method=sfm placed only %d of %d images; using '
+                         'hybrid' % (placed, len(homogs)))
+                    homogs, height = None, {}
+                elif placed < len(homogs):
+                    # The few frames it left out (mostly water) are placed
+                    # with hybrid and hung on the SfM frames.
+                    sfm_part = (homogs, height)
+                    homogs, height = None, {}
         if homogs is None:
             homogs = pcc.compute_frame_homographies(
                 site_folder, flight_logs=self._flight_log,
@@ -554,6 +606,13 @@ class ColmapRegistration(ViameProcess):
                     'refine_options': {
                         'matcher': self._refine_matcher,
                         'solve_distortion': self._refine_distortion}})
+        if sfm_part is not None:
+            homogs, height, attached = sfm_surface.mix_placements(
+                sfm_part[0], sfm_part[1], homogs, height)
+            _log('method=sfm placed %d of %d images; %d more attached to '
+                 'them through hybrid'
+                 % (sum(1 for v in sfm_part[0].values()
+                        if v.get('H') is not None), len(homogs), attached))
         by_name = {}
         n_geo = 0
         for rel, info in homogs.items():
@@ -562,24 +621,14 @@ class ColmapRegistration(ViameProcess):
                 np.asarray(H, dtype=np.float64)
             n_geo += H is not None
         _log('%d images, %d geo-referenced' % (len(by_name), n_geo))
-        if self._export_height and height.get('grids'):
-            out = {'cell': np.array(int(height['cell_px']))}
-            for rel, g in height['grids'].items():
-                out['grid__' + os.path.basename(rel)] = g
-            for rel, v in height['camera_xy'].items():
-                out['camera__' + os.path.basename(rel)] = v
-            try:
-                np.savez(self._export_height, **out)
-                _log('exported terrain height for %d frames to %s'
-                     % (len(height['grids']), self._export_height))
-            except OSError as e:
-                _log('could not export terrain height: %s' % e)
+        arrays = self._height_arrays(height)
+        self._write_height(arrays)
         # Persist only whole-folder results (the reusable, higher-quality
         # geometry), and only where the data folder is writable.
         if self._use_cache and images is None:
             wpath = self._folder_cache_path(site_folder, for_write=True)
             if wpath:
-                self._save_cache(wpath, folder_key, by_name)
+                self._save_cache(wpath, folder_key, by_name, arrays)
         return by_name
 
     # ---- streaming --------------------------------------------------------

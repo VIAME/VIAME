@@ -76,6 +76,14 @@ public:
   std::string opt_output_matches;    // Per-object tp/fp/fn assignments as JSON
   std::string opt_match_mode = "box";  // Geometry used for matching
   double opt_keypoint_threshold = 0.1; // PCK tolerance, fraction of GT length
+  bool opt_maxn_fill_gaps = true;      // Count tracks across their gaps
+  double opt_maxn_tolerance = 0.2;     // MaxN pass tolerance, fraction of GT
+  double opt_maxn_time_margin = 1.0;   // Seconds around a GT peak
+  double opt_maxn_frame_rate = 5.0;    // Used when a CSV carries no fps
+  double opt_maxn_distance_cap = 10.0; // Seconds, caps the frame distance
+  double opt_maxn_frame_weight = 2.0 / 3.0; // Frame share of weighted error
+  std::string opt_maxn_classes;        // Comma list, MaxN for these alone
+  std::string opt_maxn_ignore_classes; // Comma list left out of MaxN
   bool opt_print_summary = true;
 
   score_params() = default;
@@ -268,6 +276,44 @@ void print_summary( const viame::evaluation_results& results )
     std::cout << "  Track Completeness:     " << results.track_completeness << "\n";
     std::cout << "  Avg Gap Length:         " << results.avg_gap_length << " frames\n";
     std::cout << "\n";
+
+    std::cout << "--- MaxN ---\n";
+    std::cout << "  MaxN Error:             " << static_cast< int >( results.maxn_error ) << "\n";
+    std::cout << "  MaxN Truth:             " << static_cast< int >( results.maxn_truth ) << "\n";
+    std::cout << "  MaxN Computed:          " << static_cast< int >( results.maxn_computed ) << "\n";
+    std::cout << "  Missed Classes:         " << static_cast< int >( results.maxn_missed ) << "\n";
+    std::cout << "  Phantom Classes:        " << static_cast< int >( results.maxn_phantom ) << "\n";
+    std::cout << "  MaxN Error (all):       " << static_cast< int >( results.maxn_all_error ) << "\n";
+    std::cout << "  MaxN Rel Error:         " << results.maxn_rel_error << "\n";
+    std::cout << "  MaxN Weighted Error:    " << results.maxn_weighted_error << "\n";
+    {
+      std::ostringstream rate;
+      rate << std::fixed << std::setprecision( 1 ) << 100.0 * results.maxn_pass_rate;
+      std::cout << "  MaxN Pass Rate:         "
+                << static_cast< int >( results.maxn_passed ) << "/"
+                << static_cast< int >( results.maxn_pairs )
+                << " (" << rate.str() << "%)\n";
+    }
+    {
+      // Whether the frame of the computed peak is the right one to review
+      auto percent = []( double value )
+      {
+        std::ostringstream oss;
+        oss << std::fixed << std::setprecision( 1 ) << 100.0 * value << "%";
+        return oss.str();
+      };
+      std::cout << "  MaxN frame:\n";
+      std::cout << "    Hit Rate:             "
+                << static_cast< int >( results.maxn_frame_hits ) << "/"
+                << static_cast< int >( results.maxn_truth_pairs )
+                << " (" << percent( results.maxn_frame_hit_rate ) << ")\n";
+      std::cout << "    Recall:               " << results.maxn_frame_recall << "\n";
+      std::cout << "    Mean Distance:        " << results.maxn_frame_distance << " s\n";
+      std::cout << "    Hit Rate (all):       " << percent( results.maxn_all_frame_hit_rate ) << "\n";
+      std::cout << "    Recall (all):         " << results.maxn_all_frame_recall << "\n";
+      std::cout << "    Mean Distance (all):  " << results.maxn_all_frame_distance << " s\n";
+    }
+    std::cout << "\n";
   }
 
   if( results.polygon_pairs > 0 )
@@ -331,8 +377,17 @@ void print_per_class_metrics( const viame::evaluation_results& results )
             << std::setw( 12 ) << "AP50"
             << std::setw( 12 ) << "AP75"
             << std::setw( 12 ) << "AP[.5:.95]"
+            << std::setw( 10 ) << "MaxN GT"
+            << std::setw( 10 ) << "MaxN"
+            << std::setw( 10 ) << "MaxN Err"
+            << std::setw( 10 ) << "MaxN Rel"
+            << std::setw( 12 ) << "MaxN Pass"
+            << std::setw( 12 ) << "Frame Hits"
+            << std::setw( 12 ) << "Frame Hit"
+            << std::setw( 12 ) << "Frame Rec"
+            << std::setw( 12 ) << "Frame Dist"
             << "\n";
-  std::cout << std::string( 139, '-' ) << "\n";
+  std::cout << std::string( 239, '-' ) << "\n";
 
   for( const auto& kv : results.per_class_metrics )
   {
@@ -360,6 +415,14 @@ void print_per_class_metrics( const viame::evaluation_results& results )
       return oss.str();
     };
 
+    // MaxN counts are whole numbers, absent when tracking metrics are off
+    auto format_count = [&]( const std::string& name ) -> std::string
+    {
+      auto it = metrics.find( name );
+      return ( it == metrics.end() )
+        ? "n/a" : std::to_string( static_cast< int >( it->second ) );
+    };
+
     std::cout << std::left << std::setw( 25 ) << class_name
               << std::right << std::setw( 10 ) << static_cast< int >( get_metric( "true_positives" ) )
               << std::setw( 10 ) << static_cast< int >( get_metric( "false_positives" ) )
@@ -371,6 +434,17 @@ void print_per_class_metrics( const viame::evaluation_results& results )
               << std::setw( 12 ) << format_metric( "ap50" )
               << std::setw( 12 ) << format_metric( "ap75" )
               << std::setw( 12 ) << format_metric( "ap50_95" )
+              << std::setw( 10 ) << format_count( "maxn_truth" )
+              << std::setw( 10 ) << format_count( "maxn_computed" )
+              << std::setw( 10 ) << format_count( "maxn_error" )
+              << std::setw( 10 ) << format_metric( "maxn_rel_error" )
+              << std::setw( 12 ) << format_metric( "maxn_pass_rate" )
+              << std::setw( 12 ) << ( metrics.count( "maxn_truth_pairs" )
+                   ? format_count( "maxn_frame_hits" ) + "/" +
+                     format_count( "maxn_truth_pairs" ) : "n/a" )
+              << std::setw( 12 ) << format_metric( "maxn_frame_hit_rate" )
+              << std::setw( 12 ) << format_metric( "maxn_frame_recall" )
+              << std::setw( 12 ) << format_metric( "maxn_frame_distance" )
               << "\n";
   }
   std::cout << "\n";
@@ -840,6 +914,14 @@ bool write_metrics_json( const viame::evaluation_results& results,
       << ", \"confidence_threshold\": " << json_value( params.opt_confidence_threshold )
       << ", \"match_mode\": \"" << escape_json( params.opt_match_mode ) << "\""
       << ", \"keypoint_threshold\": " << json_value( params.opt_keypoint_threshold )
+      << ", \"maxn_fill_gaps\": " << ( params.opt_maxn_fill_gaps ? "true" : "false" )
+      << ", \"maxn_count_tolerance\": " << json_value( params.opt_maxn_tolerance )
+      << ", \"maxn_time_margin\": " << json_value( params.opt_maxn_time_margin )
+      << ", \"maxn_frame_rate\": " << json_value( params.opt_maxn_frame_rate )
+      << ", \"maxn_distance_cap\": " << json_value( params.opt_maxn_distance_cap )
+      << ", \"maxn_frame_weight\": " << json_value( params.opt_maxn_frame_weight )
+      << ", \"maxn_classes\": \"" << params.opt_maxn_classes << "\""
+      << ", \"maxn_ignore_classes\": \"" << params.opt_maxn_ignore_classes << "\""
       << ", \"per_class\": " << ( params.opt_per_class ? "true" : "false" )
       << ", \"tracking\": " << ( params.opt_compute_tracking ? "true" : "false" )
       << ", \"top_class\": " << ( params.opt_top_class ? "true" : "false" )
@@ -1161,6 +1243,31 @@ score_applet
       "this fraction of the groundtruth length (head-to-tail distance, else "
       "the length column, else the box diagonal)",
       ::cxxopts::value< double >()->default_value( "0.1" ), "value" )
+    ( "maxn-no-fill-gaps", "Count a computed track for MaxN only on the "
+      "frames where it has a state, not across the gaps between them",
+      ::cxxopts::value< bool >()->default_value( "false" ) )
+    ( "maxn-tolerance", "A (sequence, class) MaxN passes when the computed "
+      "count is within floor(this fraction x groundtruth MaxN) of it, both "
+      "overall and near a groundtruth peak frame",
+      ::cxxopts::value< double >()->default_value( "0.2" ), "value" )
+    ( "maxn-time-margin", "Seconds either side of a groundtruth peak frame "
+      "within which the computed count must reach the MaxN tolerance",
+      ::cxxopts::value< double >()->default_value( "1.0" ), "seconds" )
+    ( "maxn-frame-rate", "Frame rate for --maxn-time-margin when a sequence's "
+      "CSVs carry no 'fps:' metadata line",
+      ::cxxopts::value< double >()->default_value( "5.0" ), "fps" )
+    ( "maxn-distance-cap", "Seconds at which the MaxN frame distance "
+      "saturates, also charged when a class has no proposed frame",
+      ::cxxopts::value< double >()->default_value( "10.0" ), "seconds" )
+    ( "maxn-frame-weight", "Share of the MaxN weighted error given to a "
+      "proposed frame outside the margin; the rest is the capped count error",
+      ::cxxopts::value< double >()->default_value( "0.6667" ), "fraction" )
+    ( "maxn-classes", "Comma-separated classes to count MaxN for, by default "
+      "every class",
+      ::cxxopts::value< std::string >()->default_value( "" ), "names" )
+    ( "maxn-ignore-classes", "Comma-separated classes left out of MaxN on "
+      "both sides, such as an unknown label",
+      ::cxxopts::value< std::string >()->default_value( "" ), "names" )
     ( "output-matches", "Write every object's tp/fp/fn assignment at the "
       "configured threshold to a JSON file, keyed by input ids and frames",
       ::cxxopts::value< std::string >()->default_value( "" ), "file" )
@@ -1235,6 +1342,15 @@ score_applet
   params.opt_json_curves = cmd_args[ "json-curves" ].as< bool >();
   params.opt_match_mode = cmd_args[ "match-mode" ].as< std::string >();
   params.opt_keypoint_threshold = cmd_args[ "keypoint-threshold" ].as< double >();
+  params.opt_maxn_fill_gaps = !cmd_args[ "maxn-no-fill-gaps" ].as< bool >();
+  params.opt_maxn_tolerance = cmd_args[ "maxn-tolerance" ].as< double >();
+  params.opt_maxn_time_margin = cmd_args[ "maxn-time-margin" ].as< double >();
+  params.opt_maxn_frame_rate = cmd_args[ "maxn-frame-rate" ].as< double >();
+  params.opt_maxn_distance_cap = cmd_args[ "maxn-distance-cap" ].as< double >();
+  params.opt_maxn_frame_weight = cmd_args[ "maxn-frame-weight" ].as< double >();
+  params.opt_maxn_classes = cmd_args[ "maxn-classes" ].as< std::string >();
+  params.opt_maxn_ignore_classes =
+    cmd_args[ "maxn-ignore-classes" ].as< std::string >();
   params.opt_output_matches = cmd_args[ "output-matches" ].as< std::string >();
   params.opt_print_summary = !cmd_args[ "no-print" ].as< bool >();
 
@@ -1351,12 +1467,40 @@ score_applet
   config.input_format = params.opt_input_format;
   config.match_mode = params.opt_match_mode;
   config.keypoint_threshold = params.opt_keypoint_threshold;
+  config.maxn_fill_gaps = params.opt_maxn_fill_gaps;
+  config.maxn_count_tolerance = params.opt_maxn_tolerance;
+  config.maxn_time_margin = params.opt_maxn_time_margin;
+  config.maxn_frame_rate = params.opt_maxn_frame_rate;
+  config.maxn_distance_cap = params.opt_maxn_distance_cap;
+  config.maxn_frame_weight = params.opt_maxn_frame_weight;
 
   if( !params.opt_labels.empty() &&
       !load_label_synonyms( params.opt_labels, config.label_synonyms ) )
   {
     return EXIT_FAILURE;
   }
+
+  // Class lists are given by any synonym and held by canonical name
+  auto class_set = [&]( const std::string& list )
+  {
+    std::set< std::string > names;
+    std::stringstream stream( list );
+    std::string name;
+    while( std::getline( stream, name, ',' ) )
+    {
+      name.erase( 0, name.find_first_not_of( " \t" ) );
+      name.erase( name.find_last_not_of( " \t" ) + 1 );
+      auto synonym = config.label_synonyms.find( name );
+      if( !name.empty() )
+      {
+        names.insert( synonym == config.label_synonyms.end()
+                      ? name : synonym->second );
+      }
+    }
+    return names;
+  };
+  config.maxn_classes = class_set( params.opt_maxn_classes );
+  config.maxn_ignore_classes = class_set( params.opt_maxn_ignore_classes );
 
   if( !params.opt_frame_list.empty() &&
       !load_frame_list( params.opt_frame_list, config.frame_whitelist ) )
