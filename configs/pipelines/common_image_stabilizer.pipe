@@ -29,12 +29,16 @@ process stabilizer
     descriptor_extractor:type = ocv_SURF
 
     # The OpenCV cv::Algorithm type to use for 'extractor'.
+    #
+    # 100 and false are what these pipelines have always run with: this file
+    # used to ask for 5000 and true, which the old C++ wrapper ignored. At 5000
+    # underwater frames give too few features to align on.
     block descriptor_extractor:ocv_SURF
       extended           = false
-      hessian_threshold  = 5000
+      hessian_threshold  = 100
       n_octave_layers    = 3
       n_octaves          = 4
-      upright            = true
+      upright            = false
     endblock
 
     # Algorithm to use for 'feature_detector'.
@@ -56,10 +60,10 @@ process stabilizer
     # The OpenCV cv::Algorithm type to use for 'detector'.
     block feature_detector:ocv_SURF
       extended           = false
-      hessian_threshold  = 5000
+      hessian_threshold  = 100
       n_octave_layers    = 3
       n_octaves          = 4
-      upright            = true
+      upright            = false
     endblock
 
     # Algorithm to use for 'feature_matcher'.
