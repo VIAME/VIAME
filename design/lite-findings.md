@@ -233,7 +233,14 @@ an artefact of the port:
   getting 100 and false -- which on a 4K frame is tens of thousands of
   features where the author wanted hundreds. The python port applies the
   configuration; `tests/golden/feature_cases.py` records the four cases that
-  diverge from the recording, and why.
+  diverge from the recording, and why. Honouring the 5000 broke
+  `tracker_fish_via_registration_only`: underwater frames gave too few
+  features to align, so nothing linked. `common_image_stabilizer.pipe` now
+  asks for 100 and false, what `main` really runs with. Still different from
+  `main`: the `utility_register_frames*` and `common_sea_lion_stabilizer_*`
+  pipes ask for 400 (`main` runs 100), and the
+  `stereo_measure_current_annots_*` pipes that use SIFT ask for 2000 features
+  (`main` runs with no limit).
 * `common_image_stabilizer.pipe` configures SURF with `n_octave_layers`,
   which is not a registered key: the wrappers registered `n_octaves_layers`,
   with the extra s. Latent while the config was being ignored; now that it is

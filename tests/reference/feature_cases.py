@@ -239,9 +239,10 @@ def unstable(kind, impl, variant=None):
 #
 # The port honours the configuration. Reproducing the defect would mean
 # implementing five documented keys per algorithm that do nothing, and
-# nothing can be depending on them doing nothing: `common_image_stabilizer`
-# and `utility_register_frames_3-cam` both ask for `hessian_threshold =
-# 5000` and `upright = true` and have been getting 100 and false. The `few`
+# a config that depended on them doing nothing can say so instead:
+# `common_image_stabilizer` asked for `hessian_threshold = 5000` and
+# `upright = true` while getting 100 and false, and failed on underwater
+# frames once it got what it asked for. It now asks for 100 and false. The `few`
 # and `coarse` variants are what the recorded code should have produced and
 # the port does.
 #

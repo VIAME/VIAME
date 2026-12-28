@@ -9,9 +9,8 @@
 /// built with `OPENCV_ENABLE_NONFREE` off, so cv2 registers the name and then
 /// raises when a pipeline runs it. Seven shipped configs select it -- the
 /// three `utility_register_frames*`, `common_image_stabilizer` and the three
-/// `common_sea_lion_stabilizer_*` -- and those configs are identical to the
-/// ones `main` ships, so this branch implements the algorithm rather than
-/// editing them.
+/// `common_sea_lion_stabilizer_*` -- and `main` ships the same configs, so
+/// this branch implements the algorithm rather than picking another.
 ///
 /// This is a port of OpenCV's implementation, not a reimplementation from the
 /// paper: the constants, the filter sizes, the sampling steps and the
