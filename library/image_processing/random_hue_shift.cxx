@@ -21,9 +21,7 @@
  *   difference to the distribution and every difference to a seeded
  *   sequence.
  *
- * `ocv_random_hue_shift` throws on a single channel image about half the
- * time -- whenever its trigger fires -- which is finding 1.10 and is why the
- * recording pins the refusal without asserting it.
+ * A single channel image comes back untouched: it has no hue.
  */
 
 #include "random_hue_shift.h"
@@ -84,6 +82,11 @@ random_hue_shift
   if( draw() >= c_trigger_percent )
   {
     return image_data;
+  }
+
+  if( image_data->depth() != 3 )
+  {
+    return image_data; // A greyscale image has no hue
   }
 
   // Eight bit only, as before: the C++ read every pixel through

@@ -385,3 +385,18 @@ def test_orb_fast_score_is_a_different_ranking():
     assert harris.check_configuration(None)
     assert fast.check_configuration(None)
     assert ranked(harris) != ranked(fast)
+
+
+# ----------------------------------------------------------------------------
+# Hue shift
+# ----------------------------------------------------------------------------
+
+def test_hue_shift_leaves_a_greyscale_image_alone():
+    """It threw whenever its random trigger fired."""
+    from viame.types import Image, ImageContainer
+
+    grey = np.arange(48, dtype=np.uint8).reshape(6, 8)
+    shifter = configured("ImageFilter", "ocv_random_hue_shift",
+                         trigger_percent=1.0)
+    out = shifter.filter(ImageContainer(Image(grey)))
+    assert np.array_equal(np.squeeze(out.image().asarray()), grey)

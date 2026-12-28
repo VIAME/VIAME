@@ -13,7 +13,7 @@ matrices the C++ wrote **and** to the rig the fixture views were rendered
 through, so a port that reproduces the recording and a port that is right are
 the same thing here.
 
-Two behaviours are reproduced rather than corrected, and both are in
+One behaviour is reproduced rather than corrected, and is in
 `design/lite-findings.md`:
 
 * the fit is **progressive** -- the full model, then fixing the aspect ratio,
@@ -22,13 +22,6 @@ Two behaviours are reproduced rather than corrected, and both are in
   data every constraint holds and the principal point ends up pinned at the
   image centre whatever it really was. Fitting the full model instead would
   disagree with every calibration file VIAME has written.
-* `optimize` refuses when half the track count is odd, which means it refuses
-  **any board with an odd number of corners** -- including the default 7 by 5
-  target, which has thirty-five. The check it meant to make is that the
-  tracks divide evenly between the two cameras. Kept because a pipeline that
-  has been failing for a known reason should keep failing the same way until
-  someone decides to fix it, rather than start producing calibrations that
-  have never been looked at.
 """
 
 import logging
@@ -437,11 +430,9 @@ class OptimizeStereoCameras(OptimizeCameras):
         all_landmarks = landmarks.landmarks()
 
         half_tracks = len(all_tracks) // 2
-        half_landmarks = len(all_landmarks) // 2
 
-        # See the module docstring: this rejects an odd corner count, which
-        # is the default target's.
-        if half_tracks % 2 or half_landmarks % 2:
+        # Half belong to each camera.
+        if len(all_tracks) % 2 or len(all_landmarks) % 2:
             logger.warning("Inconsistant features or landmarks number.")
             return cameras
 

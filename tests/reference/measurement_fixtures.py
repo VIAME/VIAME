@@ -182,15 +182,9 @@ CALIBRATION_IMAGE_HEIGHT = 480
 # Squares, so the inner corner grid is one less each way: 8 by 5, which is
 # forty corners.
 #
-# Forty rather than the detector's default 7 by 5, and the reason is a defect
-# rather than a preference. `optimize_stereo_cameras` checks
-# `( tracks.size() / 2 ) % 2` and refuses the calibration when it is
-# non-zero, which means it refuses **any board with an odd number of
-# corners** -- the default 7 by 5 board has thirty-five, so the shipped
-# stereo calibration pipeline cannot calibrate its own default target. The
-# check it meant to make is that the tracks divide evenly between the two
-# cameras. `design/lite-findings.md` records it; the fixture uses a board
-# that works so that the rest of the chain can be recorded at all.
+# Forty rather than the detector's default 7 by 5, because the C++ this was
+# recorded from refused any board with an odd number of corners. That is
+# fixed; `test_optimize_stereo_cameras.py` covers the default board.
 CALIBRATION_COLUMNS = 9
 CALIBRATION_ROWS = 6
 CALIBRATION_SQUARE_MM = 30.0

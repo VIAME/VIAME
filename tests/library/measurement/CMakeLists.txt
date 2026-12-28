@@ -49,6 +49,14 @@ if( VIAME_ENABLE_PYTHON )
     SOURCE_SETUP
   )
 
+  viame_add_test(
+    NAME    "unit:measurement:optimize_stereo_cameras"
+    TARGET  "${CMAKE_CURRENT_SOURCE_DIR}/test_optimize_stereo_cameras.py"
+    LABELS  UNIT
+    TIMEOUT 300
+    SOURCE_SETUP
+  )
+
   # The camera geometry bindings, which are what python calls instead of
   # cv2.projectPoints and the four around it.
   viame_add_test(

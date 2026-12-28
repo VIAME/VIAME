@@ -213,6 +213,7 @@ an artefact of the port:
   both on colour, so it has never fired in practice -- but a pipeline is one
   `split_image_channels` away from it. `tests/golden/opencv` records the
   refusal without asserting it, since nothing can assert a coin flip.
+  **Fixed on both branches**: a greyscale image comes back untouched.
 * **The C++ `ocv_SIFT` and `ocv_SURF` wrappers ignored their configuration
   entirely.** All five keys of each, silently. The cause is one line,
   repeated in all four wrappers (detector and extractor, SIFT and SURF):
@@ -311,7 +312,8 @@ an artefact of the port:
   calibrating -- no error, no output files, and the pipeline exits zero. The
   check it meant to make is `trks.size() % 2`, that the tracks divide evenly
   between the two cameras. `tests/golden/measurement`'s fixture uses an 8 by
-  5 board so the rest of the chain can be recorded at all.
+  5 board so the rest of the chain can be recorded at all. **Fixed on both
+  branches**; `test_optimize_stereo_cameras.py` calibrates a 7 by 5 board.
 * **`-s global:key=value` does not reach `$CONFIG{global:key}`.** The
   override is appended as a second `config global` block after the
   substitutions have been resolved against the first, so
