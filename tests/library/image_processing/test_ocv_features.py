@@ -130,6 +130,26 @@ def test_surf_hessian_threshold_is_applied():
     assert strict.detect(frame()).size() < default.detect(frame()).size()
 
 
+def test_nonmax_filter_reduces_to_its_target():
+    """More features than the target is the only case that searches for a
+    suppression radius, and the frame registration pipelines reach it on any
+    large image."""
+    from viame.types import FeatureD, SimpleFeatureSet
+
+    rng = np.random.default_rng(0)
+    features = [
+        FeatureD(loc=[float(x), float(y)], mag=float(m), scale=float(s))
+        for x, y, m, s in zip(rng.uniform(0, 6000, 4000),
+                              rng.uniform(0, 4000, 4000),
+                              rng.uniform(0, 1, 4000),
+                              rng.uniform(1, 20, 4000))]
+
+    suppressor = configured("FilterFeatures", "nonmax",
+                            num_features_target=500, num_features_range=100)
+    kept = suppressor.filter(SimpleFeatureSet(features))
+    assert 500 <= kept.size() <= 600
+
+
 def test_surf_extended_widens_the_descriptor():
     image = frame()
 

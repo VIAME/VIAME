@@ -238,8 +238,8 @@ public:
       } );
 
     // compute an upper bound on the radius
-    const double& w = bbox.sizes()[ 0 ];
-    const double& h = bbox.sizes()[ 1 ];
+    const double w = bbox.sizes()[ 0 ];
+    const double h = bbox.sizes()[ 1 ];
     const double wph = w + h;
     const double m = parent.c_num_features_target - 1;
     double high_radius = ( wph + std::sqrt( wph * wph + 4 * m * w * h ) ) /
