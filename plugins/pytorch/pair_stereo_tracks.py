@@ -184,7 +184,7 @@ class PairStereoTracks(KwiverProcess):
         """Extract descriptor from a track's detection at the given frame."""
         for state in track:
             if state.frame_id == frame_id:
-                det = state.detection
+                det = state.detection()
                 if det is not None and det.descriptor is not None:
                     desc = det.descriptor
                     arr = np.array(desc.todoublearray())

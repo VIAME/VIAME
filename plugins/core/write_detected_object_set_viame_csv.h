@@ -83,6 +83,10 @@ private:
   // Runtime state (not config)
   bool m_first;
   int m_frame_number;
+
+  // The detection id column, counted per writer. Sharing one counter between
+  // writers gave a stereo pipeline ids that changed from run to run.
+  unsigned m_detection_id;
 };
 
 } // end namespace

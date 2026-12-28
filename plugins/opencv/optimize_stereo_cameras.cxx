@@ -511,7 +511,7 @@ optimize_stereo_cameras
 
   auto features_half_size = trks.size() / 2;
   auto landmarks_half_size = lms.size() / 2;
-  if( features_half_size % 2 || landmarks_half_size % 2 )
+  if( trks.size() % 2 || lms.size() % 2 )
   {
     LOG_WARN( logger(), "Inconsistant features or landmarks number." );
     return;

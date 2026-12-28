@@ -25,6 +25,9 @@ kwiver_discover_gtests( viame_core pair_stereo_detections
 kwiver_discover_gtests( viame_core windowed_refiner_utils
   LIBRARIES ${test_libraries} )
 
+kwiver_discover_gtests( viame_core padding_and_csv_ids
+  LIBRARIES ${test_libraries} )
+
 kwiver_discover_gtests( viame_core evaluate_models
   LIBRARIES ${test_libraries} )
 

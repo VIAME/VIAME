@@ -38,6 +38,11 @@ random_hue_shift
     arrows::ocv::image_container::vital_to_ocv( image_data->get_image(),
       kwiver::arrows::ocv::image_container::BGR_COLOR );
 
+  if( input_ocv.channels() != 3 )
+  {
+    return image_data; // A greyscale image has no hue
+  }
+
   // Shift Hue
   cv::Mat hsv_image, output_ocv;
 

@@ -91,7 +91,8 @@ warp_image_ocv
     dest.convertTo( dest_float, CV_32F );
 
     cv::Mat blended =
-      warped_float.mul( weights ) + dest_float.mul( 1.0 - weights );
+      warped_float.mul( weights ) +
+      dest_float.mul( cv::Scalar::all( 1.0 ) - weights );
 
     blended.convertTo( dest, dest.type() );
   }

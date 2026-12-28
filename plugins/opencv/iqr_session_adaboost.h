@@ -78,7 +78,7 @@ public:
 
     // Predict with RAW_OUTPUT to get the weighted sum from weak classifiers
     float raw = m_boost_model->predict( sample, cv::noArray(),
-      cv::ml::StatModel::RAW_OUTPUT );
+      cv::ml::StatModel::RAW_OUTPUT | cv::ml::DTrees::PREDICT_SUM );
 
     // Apply sigmoid to map raw output to [0, 1] probability
     // Positive class (label 1) gets high score when raw > 0
@@ -104,7 +104,7 @@ public:
 
     // Raw output: magnitude = confidence, sign = class
     float raw = m_boost_model->predict( sample, cv::noArray(),
-      cv::ml::StatModel::RAW_OUTPUT );
+      cv::ml::StatModel::RAW_OUTPUT | cv::ml::DTrees::PREDICT_SUM );
 
     return static_cast< double >( raw );
   }

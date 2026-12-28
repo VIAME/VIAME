@@ -391,9 +391,9 @@ scale_image_maintaining_ar(
         {
           std::memcpy(
             reinterpret_cast< char* >( padded.first_pixel() ) +
-              ( y * padded.w_step() + x * padded.d_step() + c * padded.h_step() ) * traits.num_bytes,
+              ( y * padded.h_step() + x * padded.w_step() + c * padded.d_step() ) * traits.num_bytes,
             reinterpret_cast< const char* >( resized.first_pixel() ) +
-              ( y * resized.w_step() + x * resized.d_step() + c * resized.h_step() ) * traits.num_bytes,
+              ( y * resized.h_step() + x * resized.w_step() + c * resized.d_step() ) * traits.num_bytes,
             traits.num_bytes );
         }
       }
