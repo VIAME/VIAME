@@ -1,5 +1,5 @@
 # =============================================================================
-# Title: SAM3 Tracker with GFIT v3 groups classification
+# Title: GFIT v3 groups tracker using SAM3
 #
 # Description: Stage 1 detects and tracks fish with the fish-tuned SAM3 video
 #              predictor. Stage 2 runs the GFIT v3 groups classifiers over
