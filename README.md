@@ -80,8 +80,8 @@ CentOS
 
 <!-- install-links:start -->
 **Windows Full Desktop Binaries:** <br>
-* [VIAME v0.23.7 Windows, GPU Enabled, Mirror1 (.zip)](https://drive.google.com/file/d/1Nzefoid-WGHvZ5Qhl0bBncU8gL6cPA-Y/view?usp=sharing) <br>
-* [VIAME v0.23.7 Windows, GPU Enabled, Mirror2 (.zip)](https://data.kitware.com/api/v1/item/6b1a787111f18c7c091b847f/download) <br>
+* [VIAME v0.23.8 Windows, GPU Enabled, Mirror1 (.zip)](https://drive.google.com/file/d/1BxEmhe4-fRWlNhaSsqU1p1e4LqizmJ6y/view?usp=sharing) <br>
+* [VIAME v0.23.8 Windows, GPU Enabled, Mirror2 (.zip)](https://data.kitware.com/api/v1/item/6b33b95a10e42a76165bc714/download) <br>
 * [VIAME v0.23.7 Windows, CPU Only, Mirror1 (.zip)](https://drive.google.com/file/d/1SKm79HC5hk6Z_ixzEVmGAejlI02CYGtQ/view?usp=sharing) <br>
 * [VIAME v0.23.7 Windows, CPU Only, Mirror2 (.zip)](https://data.kitware.com/api/v1/item/6b1a79ae11f18c7c091b8482/download)
 
