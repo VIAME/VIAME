@@ -11,5 +11,5 @@ export KWIVER_DEFAULT_LOG_LEVEL=info
 # Run pipeline
 viame train \
   -i training_data_mouss \
-  -c ${VIAME_INSTALL}/configs/pipelines/train_detector_litdet_frcnn.conf \
+  -c ${VIAME_INSTALL}/configs/pipelines/train_detector_litdet_faster_rcnn.conf \
   --threshold 0.0

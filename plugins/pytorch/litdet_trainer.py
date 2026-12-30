@@ -4,23 +4,27 @@
 
 from kwiver.vital.algo import (
     DetectedObjectSetOutput,
-    ImageObjectDetector,
     TrainDetector
 )
 
 import os
+import json
+import shutil
+import sys
+import subprocess
 
 from .kwcoco_train_detector import KWCocoTrainDetector
 from .kwcoco_train_detector import KWCocoTrainDetectorConfig
+from .kwcoco_train_detector import _align_kwcoco_categories
 
 import scriptconfig as scfg
 import ubelt as ub
 
 from viame.pytorch.utilities import (
+    find_python_interpreter,
     report_cuda_errors,
-    vital_config_update,
     resolve_device_str,
-    parse_bool,
+    vital_config_update,
     register_vital_algorithm,
     TrainingInterruptHandler,
     training_stop_file,
@@ -28,60 +32,28 @@ from viame.pytorch.utilities import (
 
 
 class LitDetTrainerConfig(KWCocoTrainDetectorConfig):
-    """
-    The configuration for :class:`LitDetTrainer`.
-    """
     identifier = "viame-litdet-detector"
     train_directory = "deep_training"
-    seed_model = ""
+    seed_model = scfg.Value('', help=(
+        'Lightning checkpoint from an earlier LitDet run to continue training '
+        'from, e.g. litdet_output/checkpoints/last.ckpt. Training resumes at the '
+        'epoch it stopped, so max_epochs must exceed that'))
 
     tmp_training_file = "training_truth.json"
     tmp_validation_file = "validation_truth.json"
 
-    # LitDet model configuration
-    model_type = scfg.Value('faster_rcnn', help='Model type: faster_rcnn, ssd, or retinanet')
-    backbone = scfg.Value('resnet50_fpn', help='Backbone architecture')
     device = scfg.Value('auto', help='Device to train on: auto, cpu, cuda, or cuda:N')
 
-    # Fine-tuning configuration
-    fine_tune = scfg.Value(True, help='Use pretrained weights for fine-tuning')
-    pretrained_weights = scfg.Value('coco', help='Pretrained weights: coco, imagenet, none, or path to weights file')
-
-    # Training hyperparameters
-    max_epochs = scfg.Value(100, help='Maximum number of epochs to train for')
-    batch_size = scfg.Value(2, help='Number of images per batch')
-    learning_rate = scfg.Value(1e-3, help='Learning rate')
-    weight_decay = scfg.Value(1e-6, help='Weight decay for optimizer')
-    num_workers = scfg.Value(0, help='Number of data loader workers')
-
-    # Model architecture settings
-    trainable_backbone_layers = scfg.Value(3, help='Number of trainable backbone layers')
-    compile_model = scfg.Value(False, help='Whether to compile the model with torch.compile')
-
-    # Checkpointing
-    save_top_k = scfg.Value(1, help='Save top k checkpoints')
-
-    # Logging
-    use_tensorboard = scfg.Value(True, help='Enable TensorBoard logging')
-
-    # Testing
-    run_test = scfg.Value(True, help='Run test evaluation after training')
-
-    # Seed
-    seed = scfg.Value(None, help='Random seed for reproducibility')
-
+    # These override the Hydra config file when set, and leave its value alone
+    # when left empty.
+    model = scfg.Value('', help='Model to train on: ssd, ssdlite or faster_rcnn')
+    max_epochs = scfg.Value('', help='Maximum training epochs')
+    batch_size = scfg.Value('', help='Image train batch size')
+    learning_rate = scfg.Value('', help='Training learning rate')
     categories = []
-
-    def __post_init__(self):
-        super().__post_init__()
 
 
 class LitDetTrainer(KWCocoTrainDetector):
-    """
-    Implementation of TrainDetector for LitDet (Lightning Hydra Detection) models.
-
-    Uses the Hydra Python API to configure and train detection models.
-    """
     def __init__(self):
         TrainDetector.__init__(self)
         self._config = LitDetTrainerConfig()
@@ -100,7 +72,6 @@ class LitDetTrainer(KWCocoTrainDetector):
         vital_config_update(cfg, cfg_in)
         for key in self._config.keys():
             self._config[key] = str(cfg.get_value(key))
-        self._config.__post_init__()
 
         for key, value in self._config.items():
             setattr(self, "_" + key, value)
@@ -115,12 +86,8 @@ class LitDetTrainer(KWCocoTrainDetector):
         if self._train_directory is not None:
             if not os.path.exists(self._train_directory):
                 os.mkdir(self._train_directory)
-            self._training_file = os.path.join(
-                self._train_directory, self._tmp_training_file)
-            self._validation_file = os.path.join(
-                self._train_directory, self._tmp_validation_file)
-            self._chip_directory = os.path.join(
-                self._train_directory, "image_chips")
+            self._training_file = os.path.join(self._train_directory, self._tmp_training_file)
+            self._validation_file = os.path.join(self._train_directory, self._tmp_validation_file)
         else:
             self._training_file = self._tmp_training_file
             self._validation_file = self._tmp_validation_file
@@ -141,42 +108,31 @@ class LitDetTrainer(KWCocoTrainDetector):
             self._training_writer.open(self._training_file)
             self._validation_writer.open(self._validation_file)
 
-        if self._mode == "detection_refiner" and not os.path.exists(self._chip_directory):
-            os.mkdir(self._chip_directory)
-
-        if self._detector_model:
-            self._detector = ImageObjectDetector.create("yolo")
-            detector_config = self._detector.get_configuration()
-            detector_config.set_value("deployed", self._detector_model)
-            if not self._detector.set_configuration(detector_config):
-                print("Unable to configure detector")
-                return False
-
-        if self._chip_extension and self._chip_extension[0] != '.':
-            self._chip_extension = '.' + self._chip_extension
-
-        if int(self._chip_height) <= 0:
-            self._chip_height = self._chip_width
-        if int(self._chip_width) <= 0:
-            self._chip_width = self._chip_height
-
-        self._training_data = []
-        self._validation_data = []
-        self._sample_count = 0
-
     def _ensure_format_writers(self):
         if not self._no_format:
             self._training_writer.complete()
             self._validation_writer.complete()
 
+            class_list = list(self._categories)
+            if not class_list:
+                raise ValueError("LitDet categories must be initialized before writing kwcoco files")
+
             import kwcoco
-            paths_to_fix = [self._training_file, self._validation_file]
-            for fpath in paths_to_fix:
-                fpath = ub.Path(fpath)
-                if fpath.exists():
-                    dset = kwcoco.CocoDataset(fpath)
-                    dset.conform()
-                    dset.dump()
+            train_fpath = ub.Path(self._training_file)
+            if train_fpath.exists():
+                print("[LitDetTrainer] Conforming training dataset")
+                train_dset = kwcoco.CocoDataset(train_fpath)
+                train_dset.conform()
+                _align_kwcoco_categories(train_dset, class_list)
+                train_dset.dump()  # write back to the same place we read
+
+                val_fpath = ub.Path(self._validation_file)
+                if val_fpath.exists():
+                    print("[LitDetTrainer] Conforming validation dataset")
+                    val_dset = kwcoco.CocoDataset(val_fpath)
+                    val_dset.conform()
+                    _align_kwcoco_categories(val_dset, class_list)
+                    val_dset.dump()  # write back to the same place we read
 
     def check_configuration(self, cfg):
         if not cfg.has_value("identifier") or len(cfg.get_value("identifier")) == 0:
@@ -185,34 +141,17 @@ class LitDetTrainer(KWCocoTrainDetector):
         return True
 
     def _prepare_litdet_data_structure(self, train_coco_path, val_coco_path, output_dir):
-        """
-        Prepare the data directory structure expected by LitDet's COCODataModule.
-
-        LitDet expects:
-          output_dir/
-            images/
-              train/
-              valid/
-              test/
-            labels/
-              train/
-                instances_train.json
-              valid/
-                instances_valid.json
-
-        Uses absolute paths in the COCO JSON to avoid copying images.
-        """
-        import json
-        import shutil
-
         output_dir = ub.Path(output_dir)
 
-        # Create directory structure
-        images_train_dir = output_dir / "images" / "train"
-        images_valid_dir = output_dir / "images" / "valid"
-        images_test_dir = output_dir / "images" / "test"
-        labels_train_dir = output_dir / "labels" / "train"
-        labels_valid_dir = output_dir / "labels" / "valid"
+        images_train_dir = output_dir / "COCO" / "images" / "train"
+        images_valid_dir = output_dir / "COCO" / "images" / "valid"
+        images_test_dir = output_dir / "COCO" / "images" / "test"
+        labels_train_dir = output_dir / "COCO" / "labels" / "train"
+        labels_valid_dir = output_dir / "COCO" / "labels" / "valid"
+
+        # Staged names carry an index (see below), so links left by an earlier
+        # run in the same training directory would point at the wrong images.
+        (output_dir / "COCO").delete()
 
         images_train_dir.ensuredir()
         images_valid_dir.ensuredir()
@@ -229,30 +168,28 @@ class LitDetTrainer(KWCocoTrainDetector):
             with open(coco_path, 'r') as f:
                 coco_data = json.load(f)
 
-            # Symlink images and update paths
             new_images = []
-            for img in coco_data.get('images', []):
+            for index, img in enumerate(coco_data.get('images', [])):
                 old_path = ub.Path(img['file_name'])
                 if not old_path.is_absolute():
                     old_path = coco_path.parent / old_path
 
                 if old_path.exists():
-                    # Create symlink in images directory
-                    new_path = images_dir / old_path.name
-                    if not new_path.exists():
-                        try:
-                            new_path.symlink_to(old_path.resolve())
-                        except OSError:
-                            # Fall back to copy if symlink fails
-                            shutil.copy2(old_path, new_path)
+                    # All images of a split share one folder, and separate
+                    # sequences commonly reuse frame names, so the staged name
+                    # is made unique rather than taken from the basename alone.
+                    staged_name = f"{index:07d}_{old_path.name}"
+                    new_path = images_dir / staged_name
+                    try:
+                        new_path.symlink_to(old_path.resolve())
+                    except OSError:
+                        shutil.copy2(old_path, new_path)
 
-                    # Update file_name to just the filename (relative to images dir)
-                    img['file_name'] = old_path.name
+                    img['file_name'] = staged_name
                     new_images.append(img)
 
             coco_data['images'] = new_images
 
-            # Ensure categories have required fields
             categories = []
             for cat in coco_data.get('categories', []):
                 if 'supercategory' not in cat:
@@ -260,7 +197,6 @@ class LitDetTrainer(KWCocoTrainDetector):
                 categories.append(cat)
             coco_data['categories'] = categories
 
-            # Write the annotations file
             annotations_path = labels_dir / f"instances_{split_name}.json"
             with open(annotations_path, 'w') as f:
                 json.dump(coco_data, f)
@@ -268,19 +204,15 @@ class LitDetTrainer(KWCocoTrainDetector):
             print(f"[LitDetTrainer] Prepared {len(new_images)} images for {split_name}")
             return len(new_images), categories
 
-        num_train, categories = process_split(
-            train_coco_path, images_train_dir, labels_train_dir, "train")
-        num_valid, _ = process_split(
-            val_coco_path, images_valid_dir, labels_valid_dir, "valid")
+        num_train, categories = process_split(train_coco_path, images_train_dir, labels_train_dir, "train")
+        num_valid, _ = process_split(val_coco_path, images_valid_dir, labels_valid_dir, "valid")
 
-        # Copy validation to test (LitDet needs test set)
         if num_valid > 0:
             val_ann_path = labels_valid_dir / "instances_valid.json"
             if val_ann_path.exists():
                 with open(val_ann_path, 'r') as f:
                     val_data = json.load(f)
 
-                # Symlink validation images to test
                 for img in val_data.get('images', []):
                     src = images_valid_dir / img['file_name']
                     dst = images_test_dir / img['file_name']
@@ -290,340 +222,108 @@ class LitDetTrainer(KWCocoTrainDetector):
                         except OSError:
                             shutil.copy2(src, dst)
 
+        self._class_names = self._label_names(categories)
+        self._split_sizes = [n for n in (num_train, num_valid) if n > 0]
+
         return output_dir, len(categories)
 
-    def _build_model_config(self, model_type, num_classes, trainable_backbone_layers,
-                            fine_tune, pretrained_weights):
+    @staticmethod
+    def _label_names(categories):
+        """Class names indexed by the label the model predicts.
+
+        Category ids are normalized to 1..N before training and LitDet uses
+        them as labels directly, leaving 0 for the background.
         """
-        Build model configuration based on model type and fine-tuning settings.
+        if not categories:
+            return []
+        names = ["background"] * (max(cat['id'] for cat in categories) + 1)
+        for cat in categories:
+            names[cat['id']] = cat['name']
+        return names
 
-        Args:
-            model_type: Type of model (faster_rcnn, ssd, retinanet)
-            num_classes: Number of classes (excluding background)
-            trainable_backbone_layers: Number of trainable backbone layers
-            fine_tune: Whether to use pretrained weights
-            pretrained_weights: Weight source (coco, imagenet, none, or path)
+    @staticmethod
+    def _hydra_str(value):
+        """Quote a string for a Hydra override, so paths with spaces, '=' or
+        other characters from its override grammar are passed through intact."""
+        return "'" + str(value).replace("'", "\\'") + "'"
 
-        Returns:
-            dict: Model configuration dictionary for Hydra
+    def _batch_size_override(self):
+        """Hydra override for the batch size, capped to the smaller data split.
+
+        LitDet drops incomplete batches in validation as well as training. A
+        validation split smaller than the batch size then yields no batches,
+        no validation metric and so no best model, and the run ends with
+        nothing to export.
         """
-        # Determine weights configuration
-        if not fine_tune or pretrained_weights.lower() == 'none':
-            weights_config = None
-            backbone_weights_config = None
-        elif pretrained_weights.lower() == 'coco':
-            # Use COCO pretrained weights (full model)
-            weights_config = 'DEFAULT'
-            backbone_weights_config = None
-        elif pretrained_weights.lower() == 'imagenet':
-            # Use ImageNet pretrained backbone only
-            weights_config = None
-            backbone_weights_config = 'DEFAULT'
-        elif ub.Path(pretrained_weights).exists():
-            # Custom weights file - will be loaded separately
-            weights_config = None
-            backbone_weights_config = None
-        else:
-            # Default to COCO pretrained
-            weights_config = 'DEFAULT'
-            backbone_weights_config = None
+        value = str(self._batch_size).strip()
+        try:
+            requested = int(value) if value else None
+        except ValueError:
+            raise ValueError(f"Invalid LitDet batch_size: '{value}'") from None
 
-        # Build model config based on type
-        if model_type == 'faster_rcnn' or model_type == 'frcnn':
-            model_config = {
-                '_target_': 'lightning_hydra_detection.tasks.components.faster_rcnn.build_faster_rcnn_resnet50_fpn',
-                'num_classes': num_classes + 1,  # +1 for background
-                'trainable_backbone_layers': trainable_backbone_layers,
-            }
-            if weights_config:
-                model_config['weights'] = {
-                    '_target_': 'hydra.utils.get_object',
-                    'path': 'torchvision.models.detection.FasterRCNN_ResNet50_FPN_V2_Weights.DEFAULT',
-                }
-            else:
-                model_config['weights'] = None
+        batch_size = requested
+        # Not below 2: SSDLite's batch norm layers cannot train on one sample.
+        # A single validation image is then skipped and the last checkpoint
+        # is exported.
+        limit = max(2, min(self._split_sizes, default=batch_size))
+        if batch_size > limit:
+            print(f"[LitDetTrainer] Reducing batch size from {batch_size} to "
+                  f"{limit} to fit the smallest data split")
+            return [f"data.batch_size={limit}"]
+        return [f"data.batch_size={requested}"] if requested else []
 
-            if backbone_weights_config:
-                model_config['weights_backbone'] = {
-                    '_target_': 'hydra.utils.get_object',
-                    'path': 'torchvision.models.ResNet50_Weights.IMAGENET1K_V2',
-                }
+    def _setting_overrides(self):
+        """Hydra overrides for the training settings given in the VIAME config."""
+        overrides = self._batch_size_override()
+        for key, target, cast in (
+                ("max_epochs", "trainer.max_epochs", int),
+                ("learning_rate", "task.optimizer.lr", float)):
+            value = str(getattr(self, "_" + key)).strip()
+            if not value:
+                continue
+            try:
+                overrides.append(f"{target}={cast(value)}")
+            except ValueError:
+                raise ValueError(f"Invalid LitDet {key}: '{value}'") from None
+        return overrides
 
-        elif model_type == 'ssd' or model_type == 'ssd300':
-            # SSD300 with VGG16 backbone
-            model_config = {
-                '_target_': 'torchvision.models.detection.ssd300_vgg16',
-                'num_classes': num_classes + 1,  # +1 for background
-                'trainable_backbone_layers': trainable_backbone_layers,
-            }
-            if weights_config:
-                model_config['weights'] = {
-                    '_target_': 'hydra.utils.get_object',
-                    'path': 'torchvision.models.detection.SSD300_VGG16_Weights.DEFAULT',
-                }
-            else:
-                model_config['weights'] = None
+    def _seed_overrides(self):
+        """Hydra override continuing training from `seed_model`, if one is set."""
+        seed = str(self._seed_model).strip()
+        if not seed:
+            return []
+        if not os.path.isfile(seed):
+            raise ValueError(f"LitDet seed_model not found: '{seed}'")
 
-            if backbone_weights_config:
-                model_config['weights_backbone'] = {
-                    '_target_': 'hydra.utils.get_object',
-                    'path': 'torchvision.models.VGG16_Weights.IMAGENET1K_V1',
-                }
+        import torch
+        checkpoint = torch.load(seed, map_location="cpu", weights_only=False)
+        if not isinstance(checkpoint, dict) or "optimizer_states" not in checkpoint:
+            raise ValueError(
+                f"LitDet seed_model '{seed}' holds model weights only. LitDet can "
+                "only continue from a full Lightning checkpoint, such as "
+                "litdet_output/checkpoints/last.ckpt in the training directory "
+                "of an earlier run.")
+        return [f"ckpt_path={self._hydra_str(os.path.abspath(seed))}"]
 
-        elif model_type == 'ssdlite' or model_type == 'ssdlite320':
-            # SSDLite320 with MobileNetV3 backbone
-            model_config = {
-                '_target_': 'torchvision.models.detection.ssdlite320_mobilenet_v3_large',
-                'num_classes': num_classes + 1,  # +1 for background
-                'trainable_backbone_layers': trainable_backbone_layers,
-            }
-            if weights_config:
-                model_config['weights'] = {
-                    '_target_': 'hydra.utils.get_object',
-                    'path': 'torchvision.models.detection.SSDLite320_MobileNet_V3_Large_Weights.DEFAULT',
-                }
-            else:
-                model_config['weights'] = None
-
-            if backbone_weights_config:
-                model_config['weights_backbone'] = {
-                    '_target_': 'hydra.utils.get_object',
-                    'path': 'torchvision.models.MobileNet_V3_Large_Weights.IMAGENET1K_V1',
-                }
-
-        elif model_type == 'retinanet':
-            # RetinaNet with ResNet50 FPN backbone
-            model_config = {
-                '_target_': 'torchvision.models.detection.retinanet_resnet50_fpn_v2',
-                'num_classes': num_classes + 1,  # +1 for background
-                'trainable_backbone_layers': trainable_backbone_layers,
-            }
-            if weights_config:
-                model_config['weights'] = {
-                    '_target_': 'hydra.utils.get_object',
-                    'path': 'torchvision.models.detection.RetinaNet_ResNet50_FPN_V2_Weights.DEFAULT',
-                }
-            else:
-                model_config['weights'] = None
-
-            if backbone_weights_config:
-                model_config['weights_backbone'] = {
-                    '_target_': 'hydra.utils.get_object',
-                    'path': 'torchvision.models.ResNet50_Weights.IMAGENET1K_V2',
-                }
-
-        elif model_type == 'fcos':
-            # FCOS with ResNet50 FPN backbone
-            model_config = {
-                '_target_': 'torchvision.models.detection.fcos_resnet50_fpn',
-                'num_classes': num_classes + 1,  # +1 for background
-                'trainable_backbone_layers': trainable_backbone_layers,
-            }
-            if weights_config:
-                model_config['weights'] = {
-                    '_target_': 'hydra.utils.get_object',
-                    'path': 'torchvision.models.detection.FCOS_ResNet50_FPN_Weights.DEFAULT',
-                }
-            else:
-                model_config['weights'] = None
-
-            if backbone_weights_config:
-                model_config['weights_backbone'] = {
-                    '_target_': 'hydra.utils.get_object',
-                    'path': 'torchvision.models.ResNet50_Weights.IMAGENET1K_V2',
-                }
-
-        else:
-            raise ValueError(f"Unknown model type: {model_type}. "
-                           f"Supported types: faster_rcnn, ssd, ssdlite, retinanet, fcos")
-
-        return model_config
-
-    def _build_hydra_config(self, data_dir, num_classes, output_dir):
-        """
-        Build a Hydra DictConfig programmatically for LitDet training.
-        """
-        from omegaconf import DictConfig, OmegaConf
-
-        # Parse training parameters
-        max_epochs = int(self._max_epochs)
-        batch_size = int(self._batch_size)
-        lr = float(self._learning_rate)
-        weight_decay = float(self._weight_decay)
-        num_workers = int(self._num_workers)
-        trainable_backbone_layers = int(self._trainable_backbone_layers)
-        compile_model = parse_bool(self._compile_model)
-        save_top_k = int(self._save_top_k)
-        use_tensorboard = parse_bool(self._use_tensorboard)
-        run_test = parse_bool(self._run_test)
-        seed = self._seed if self._seed and self._seed != 'None' else None
-        if seed is not None:
-            seed = int(seed)
-
-        # Parse fine-tuning parameters
-        fine_tune = parse_bool(self._fine_tune)
-        pretrained_weights = self._pretrained_weights
-        model_type = self._model_type.lower()
-
-        # Resolve device
-        device_str = resolve_device_str(self._device)
-        if device_str.startswith('cuda'):
-            accelerator = 'gpu'
-            if ':' in device_str:
-                devices = [int(device_str.split(':')[1])]
-            else:
-                devices = 1
-        else:
-            accelerator = 'cpu'
-            devices = 1
-
-        # Build model configuration based on model_type
-        model_config = self._build_model_config(
-            model_type, num_classes, trainable_backbone_layers,
-            fine_tune, pretrained_weights
-        )
-
-        # Build the config dictionary
-        cfg_dict = {
-            # Stage and tags
-            'stage': 'train',
-            'tags': ['viame-training'],
-
-            # Training flags
-            'train': True,
-            'test': run_test,
-            'ckpt_path': None,
-            'seed': seed,
-
-            # Data configuration
-            'data': {
-                '_target_': 'lightning_hydra_detection.data.coco_datamodule.COCODataModule',
-                '_convert_': 'object',
-                'data_dir': str(data_dir),
-                'data_name': '',  # Empty since data_dir already points to the dataset
-                'batch_size': batch_size,
-                'auto_partition_from_train': False,
-                'train_val_test_split': [0.8, 0.1, 0.1],
-                'num_workers': num_workers,
-                'pin_memory': True,
-            },
-
-            # Task configuration
-            'task': {
-                '_target_': 'lightning_hydra_detection.tasks.detect_module.DetectLitModule',
-                'model': model_config,
-                'optimizer': {
-                    '_target_': 'torch.optim.Adam',
-                    '_partial_': True,
-                    'lr': lr,
-                    'weight_decay': weight_decay,
-                },
-                'lr_decay_config': None,
-                'lr_scheduler_config': None,
-                'compile': compile_model,
-            },
-
-            # Trainer configuration
-            'trainer': {
-                '_target_': 'lightning.Trainer',
-                'default_root_dir': str(output_dir),
-                'min_epochs': 1,
-                'max_epochs': max_epochs,
-                'accelerator': accelerator,
-                'devices': devices,
-                'check_val_every_n_epoch': 1,
-                'deterministic': False,
-            },
-
-            # Callbacks
-            'callbacks': {
-                'model_checkpoint': {
-                    '_target_': 'lightning.pytorch.callbacks.ModelCheckpoint',
-                    'dirpath': str(output_dir / 'checkpoints'),
-                    'filename': 'epoch_{epoch:03d}',
-                    'monitor': 'val/acc',
-                    'verbose': False,
-                    'save_last': True,
-                    'save_top_k': save_top_k,
-                    'mode': 'max',
-                    'auto_insert_metric_name': False,
-                    'save_weights_only': False,
-                    'every_n_train_steps': None,
-                    'train_time_interval': None,
-                    'every_n_epochs': None,
-                    'save_on_train_epoch_end': None,
-                },
-                'early_stopping': {
-                    '_target_': 'lightning.pytorch.callbacks.EarlyStopping',
-                    'monitor': 'val/acc',
-                    'min_delta': 0.0,
-                    'patience': 10,
-                    'verbose': False,
-                    'mode': 'max',
-                    'strict': True,
-                    'check_finite': True,
-                    'stopping_threshold': None,
-                    'divergence_threshold': None,
-                    'check_on_train_epoch_end': None,
-                },
-                'rich_progress_bar': {
-                    '_target_': 'lightning.pytorch.callbacks.RichProgressBar',
-                },
-            },
-
-            # Logger configuration
-            'logger': None,
-
-            # Paths configuration
-            'paths': {
-                'root_dir': str(output_dir),
-                'data_dir': str(data_dir),
-                'log_dir': str(output_dir / 'logs'),
-                'output_dir': str(output_dir),
-                'work_dir': str(output_dir),
-            },
-
-            # Extras
-            'extras': {
-                'ignore_warnings': False,
-                'enforce_tags': False,
-                'print_config': True,
-            },
-        }
-
-        # Add logger if tensorboard is enabled
-        if use_tensorboard:
-            cfg_dict['logger'] = {
-                'tensorboard': {
-                    '_target_': 'lightning.pytorch.loggers.tensorboard.TensorBoardLogger',
-                    'save_dir': str(output_dir / 'logs'),
-                    'name': 'litdet',
-                    'log_graph': False,
-                    'default_hp_metric': True,
-                    'prefix': '',
-                }
-            }
-
-        cfg = OmegaConf.create(cfg_dict)
-        return cfg
+    def _device_overrides(self):
+        """Hydra overrides selecting the Lightning accelerator for `device`."""
+        device = resolve_device_str(str(self._device).strip() or "auto")
+        if device == "cpu":
+            return ["trainer.accelerator=cpu", "trainer.devices=1"]
+        if device == "cuda":
+            return ["trainer.accelerator=gpu", "trainer.devices=1"]
+        if device.startswith("cuda:"):
+            index = int(device.split(":", 1)[1])
+            return ["trainer.accelerator=gpu", f"trainer.devices=[{index}]"]
+        raise ValueError(f"Unsupported LitDet training device: {device}")
 
     @report_cuda_errors("LitDetTrainer training")
     def update_model(self):
-        import torch
-        from hydra import compose, initialize_config_dir
-        from hydra.core.global_hydra import GlobalHydra
-        from hydra.core.hydra_config import HydraConfig
-        from omegaconf import OmegaConf, open_dict
-        from importlib.resources import files
-
         self._ensure_format_writers()
+        print("[LitDetTrainer] Starting LitDet training via CLI")
 
-        print("[LitDetTrainer] Starting LitDet training")
-
-        # Prepare dataset directory in LitDet format
         dataset_dir = ub.Path(self._train_directory) / "litdet_dataset"
         dataset_dir.ensuredir()
-
         output_dir = ub.Path(self._train_directory) / "litdet_output"
         output_dir.ensuredir()
 
@@ -632,162 +332,104 @@ class LitDetTrainer(KWCocoTrainDetector):
             self._validation_file,
             dataset_dir
         )
-
         print(f"[LitDetTrainer] Prepared data with {num_classes} classes")
 
-        # Clear any existing Hydra instance
-        GlobalHydra.instance().clear()
+        # sys.executable names the hosting program (viame or kwiver) when
+        # python is embedded, so look for a real interpreter to run LitDet's CLI.
+        python = find_python_interpreter()
+        if python is None:
+            raise RuntimeError(
+                "LitDet training needs a standalone python interpreter to run "
+                "its command line, and none was found in this install or on PATH.")
 
-        # Get the litdet config directory
-        from lightning_hydra_detection import configs as litdet_configs
-        config_dir = str(files(litdet_configs))
+        cmd = [python, "-m", "litdet.train"]
 
-        # Parse training parameters for overrides
-        max_epochs = int(self._max_epochs)
-        batch_size = int(self._batch_size)
-        lr = float(self._learning_rate)
-        num_workers = int(self._num_workers)
-        trainable_backbone_layers = int(self._trainable_backbone_layers)
-        fine_tune = parse_bool(self._fine_tune)
-        use_tensorboard = parse_bool(self._use_tensorboard)
-        run_test = parse_bool(self._run_test)
-
-        # Resolve device
-        device_str = resolve_device_str(self._device)
-        if device_str.startswith('cuda'):
-            trainer_override = "trainer=gpu"
-        else:
-            trainer_override = "trainer=cpu"
-
-        # Build overrides list
-        overrides = [
-            trainer_override,
-            f"trainer.max_epochs={max_epochs}",
-            f"data.batch_size={batch_size}",
-            f"data.num_workers={num_workers}",
-            f"task.optimizer.lr={lr}",
+        quote = self._hydra_str
+        viame_overrides = [
+            f"task/model={quote(self._model)}"
+            f"paths.data_dir={quote(data_dir)}",
+            f"paths.output_dir={quote(output_dir)}",
+            f"paths.log_dir={quote(output_dir / 'logs')}",
             f"task.model.num_classes={num_classes + 1}",
-            f"task.model.trainable_backbone_layers={trainable_backbone_layers}",
+            f"callbacks.model_checkpoint.dirpath={quote(output_dir / 'checkpoints')}",
+            f"callbacks.model_best.dirpath={quote(output_dir / 'saved_models')}",
+            f"callbacks.model_best.filename=best",
         ]
+        cmd.extend(viame_overrides)
+        cmd.extend(self._device_overrides())
+        cmd.extend(self._setting_overrides())
 
-        # Use Hydra's initialize_config_dir and compose
-        with initialize_config_dir(version_base="1.3", config_dir=config_dir):
-            cfg = compose(
-                config_name="train.yaml",
-                return_hydra_config=True,
-                overrides=overrides
-            )
+        env = None
+        seed_overrides = self._seed_overrides()
+        if seed_overrides:
+            cmd.extend(seed_overrides)
+            # LitDet checkpoints pickle their hyperparameters (functools.partial
+            # among them), which torch's default weights-only loading refuses,
+            # and LitDet does not ask Lightning for a full load when resuming.
+            env = dict(os.environ, TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD="1")
 
-            with open_dict(cfg):
-                # Update paths
-                cfg.paths.data_dir = str(data_dir)
-                cfg.paths.output_dir = str(output_dir)
-                cfg.paths.log_dir = str(output_dir / 'logs')
+        print(f"\n[LitDetTrainer] Executing command:\n{' '.join(cmd)}\n")
 
-                # Update training flags
-                cfg.train = True
-                cfg.test = run_test
+        with TrainingInterruptHandler("LitDetTrainer") as handler:
+            returncode = None
+            try:
+                returncode = subprocess.run(cmd, env=env).returncode
+            except KeyboardInterrupt:
+                print("[LitDetTrainer] Training interrupted by user")
 
-                # Handle pretrained weights based on fine_tune setting
-                if not fine_tune or self._pretrained_weights.lower() == 'none':
-                    cfg.task.model.weights = None
-                elif self._pretrained_weights.lower() == 'imagenet':
-                    cfg.task.model.weights = None
-                    # Keep backbone weights
+            self._interrupted = handler.interrupted
 
-                # Stops after the current batch once the stop file appears
-                if cfg.get('callbacks') is not None:
-                    cfg.callbacks.viame_stop = {
-                        '_target_':
-                            'viame.pytorch.utilities.lightning_stop_callback',
-                        'stop_file': training_stop_file(self._train_directory),
-                        'label': 'LitDetTrainer',
-                        'package': 'lightning.pytorch',
-                    }
-
-                # Disable logger if tensorboard not enabled
-                if not use_tensorboard:
-                    cfg.logger = None
-
-                # Configure callbacks
-                if cfg.get('callbacks') and cfg.callbacks.get('model_checkpoint'):
-                    cfg.callbacks.model_checkpoint.dirpath = str(output_dir / 'checkpoints')
-
-            # Import and call the train function
-            from lightning_hydra_detection.train import train
-
-            # Signal handler for graceful interruption
-            with TrainingInterruptHandler("LitDetTrainer") as handler:
-                try:
-                    # Initialize HydraConfig with our composed config
-                    HydraConfig().set_config(cfg)
-
-                    # Run training
-                    metric_dict, object_dict = train(cfg)
-
-                    print(f"[LitDetTrainer] Training metrics: {metric_dict}")
-
-                except KeyboardInterrupt:
-                    print("[LitDetTrainer] Training interrupted by user")
-
-                self._interrupted = handler.interrupted
-
-        # Clear Hydra after training
-        GlobalHydra.instance().clear()
+        # A run the user stopped still exports the best weights saved so far
+        if returncode and not self._interrupted:
+            raise RuntimeError(
+                f"LitDet training failed with exit code {returncode}. The "
+                "trainer output above carries the reason.")
 
         output = self._get_output_map(output_dir)
-
         print("\n[LitDetTrainer] Model training complete!")
 
         return output
 
     def _get_output_map(self, output_dir):
         output = {}
-        output_model_name = "trained_litdet_checkpoint.ckpt"
+        output_model_name = "model.pth"
 
-        if output_dir is not None:
-            output_dir = ub.Path(output_dir)
-            checkpoint_dir = output_dir / "checkpoints"
+        output_dir = ub.Path(output_dir)
+        best_path = output_dir / "saved_models" / "best.pth"
 
-            if checkpoint_dir.exists():
-                checkpoint_candidates = sorted(checkpoint_dir.glob("*.ckpt"))
+        if not best_path.is_file():
+            # The best model is chosen on a validation metric. A run with no
+            # validation data, or stopped before its first validation pass,
+            # has none, but Lightning still writes the latest weights.
+            last_path = output_dir / "checkpoints" / "last.ckpt"
+            if not last_path.is_file():
+                raise RuntimeError(
+                    "LitDet training produced no model weights. The trainer "
+                    "output above carries the reason.")
+            print("[LitDetTrainer] No best model was selected, exporting the "
+                  "last checkpoint instead")
+            best_path = last_path
 
-                best_candidates = [
-                    checkpoint_dir / "last.ckpt",
-                ]
-
-                epoch_ckpts = sorted(checkpoint_dir.glob("epoch_*.ckpt"))
-                if epoch_ckpts:
-                    best_candidates.append(epoch_ckpts[-1])
-
-                final_ckpt = None
-                for candidate in best_candidates:
-                    if candidate.exists():
-                        final_ckpt = candidate
-                        break
-
-                if final_ckpt is None and checkpoint_candidates:
-                    final_ckpt = checkpoint_candidates[-1]
-
-                if final_ckpt is None:
-                    raise RuntimeError(
-                        "LitDet training produced no checkpoint. The trainer "
-                        "output above carries the reason.")
-            else:
-                print("[LitDetTrainer] No checkpoint directory found")
-                return output
-        else:
-            print("[LitDetTrainer] No output directory specified")
-            return output
+        # LitDet only records the class count, so the names are stored with the
+        # exported weights for the detector to report.
+        import torch
+        checkpoint = torch.load(best_path, map_location="cpu", weights_only=False)
+        checkpoint["class_names"] = list(self._class_names)
+        weights_path = (output_dir / "saved_models").ensuredir() / output_model_name
+        torch.save(checkpoint, weights_path)
+        print(f"[LitDetTrainer] Embedded {len(self._class_names) - 1} class names into model")
 
         algo = "litdet"
-
         output["type"] = algo
 
-        output[algo + ":deployed"] = output_model_name
-        output[output_model_name] = str(final_ckpt)
+        # Config key matching the litdet detector's inference config
+        output[algo + ":checkpoint"] = output_model_name
 
-        print(f"\n[LitDetTrainer] Model found at: {final_ckpt}")
+        # File copy entries (key=destination filename, value=source path)
+        output[output_model_name] = str(weights_path)
+        output['train_config'] = str(output_dir / "saved_models" / "train_config.yaml")
+
+        print(f"\n[LitDetTrainer] Model found at: {weights_path}")
         print(f"\n[LitDetTrainer] The {self._train_directory} directory can now be deleted, "
               "unless you want to review training metrics first.")
 
