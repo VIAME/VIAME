@@ -13,6 +13,7 @@
 
 #include "utilities_target_clfr.h"
 #include "convert_notes_to_attributes.h"
+#include "viame_csv_field.h"
 #include "utilities_segmentation.h"
 
 #include <ctime>
@@ -358,7 +359,9 @@ void write_object_track_set_viame_csv
       kv::frame_id_t frame_id = ts->frame() + c_frame_id_adjustment;
 
       stream() << trk_ptr->id() << c_delimiter            // 1: track id
-               << format_image_id( ts ) << c_delimiter    // 2: video or image id
+               << escape_viame_csv_field(
+                    format_image_id( ts ), c_delimiter )
+               << c_delimiter                             // 2: video or image id
                << frame_id << c_delimiter                 // 3: frame number
                << bbox.min_x() << c_delimiter             // 4: TL-x
                << bbox.min_y() << c_delimiter             // 5: TL-y
@@ -492,7 +495,9 @@ write_object_track_set_viame_csv
       kv::frame_id_t frame_id = state->frame() + c_frame_id_adjustment;
 
       stream() << trk_ptr->id() << c_delimiter               // 1: track id
-               << format_image_id( state ) << c_delimiter    // 2: video or image id
+               << escape_viame_csv_field(
+                    format_image_id( state ), c_delimiter )
+               << c_delimiter                                // 2: video or image id
                << frame_id << c_delimiter                    // 3: frame number
                << bbox.min_x() << c_delimiter                // 4: TL-x
                << bbox.min_y() << c_delimiter                // 5: TL-y

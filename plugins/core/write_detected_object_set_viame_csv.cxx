@@ -7,6 +7,7 @@
 #include "write_detected_object_set_viame_csv.h"
 
 #include "convert_notes_to_attributes.h"
+#include "viame_csv_field.h"
 #include "utilities_target_clfr.h"
 #include "utilities_segmentation.h"
 
@@ -143,7 +144,7 @@ write_detected_object_set_viame_csv
     }
 
     stream() << det_id << ","               // 1: track id
-             << video_id << ",";            // 2: video or image id
+             << escape_viame_csv_field( video_id ) << ","; // 2: video or image id
 
     if( c_write_frame_number )
     {
@@ -151,7 +152,7 @@ write_detected_object_set_viame_csv
     }
     else
     {
-      stream() << image_name << ",";        // 3: frame identfier
+      stream() << escape_viame_csv_field( image_name ) << ","; // 3: frame identifier
     }
 
     stream() << bbox.min_x() << ","         // 4: TL-x

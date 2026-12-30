@@ -6,8 +6,10 @@
 
 #include "read_object_track_set_viame_csv.h"
 #include "read_detected_object_set_viame_csv.h"
+#include "write_detected_object_set_viame_csv.h"
 #include "write_object_track_set_viame_csv.h"
 
+#include <vital/types/detected_object_set.h>
 #include <vital/types/object_track_set.h>
 
 #include <filesystem>
@@ -130,6 +132,27 @@ count_rows_with( const std::vector< std::string >& rows, const std::string& s )
   return n;
 }
 
+void
+check_identifier_row( const fs::path& path, char delimiter,
+                      const std::string& source, const std::string& frame )
+{
+  std::ifstream input( path );
+  std::string row;
+  while( std::getline( input, row ) && !row.empty() && row[0] == '#' )
+  {
+  }
+  std::vector< std::string > cols;
+  viame::tokenize_viame_csv_line( row, cols, delimiter );
+  ASSERT_EQ( 11u, cols.size() ) << row;
+  const std::vector< std::string > expected = {
+    source, frame, "10", "20", "30", "40", "0.5", "0", "skate", "0.7" };
+  EXPECT_EQ( expected, std::vector< std::string >( cols.begin() + 1, cols.end() ) );
+  if( source == "plain.png" )
+  {
+    EXPECT_NE( std::string::npos, row.find( ",plain.png,0," ) );
+  }
+}
+
 } // namespace
 
 class viame_csv_tmpdir : public ::testing::Test
@@ -151,6 +174,58 @@ protected:
 
   fs::path m_dir;
 };
+
+TEST_F( viame_csv_tmpdir, detection_identifiers )
+{
+  auto type = std::make_shared< kv::detected_object_type >();
+  type->set_score( "skate", 0.7 );
+  auto set = std::make_shared< kv::detected_object_set >();
+  set->add( std::make_shared< kv::detected_object >(
+    kv::bounding_box_d( 10, 20, 30, 40 ), 0.5, type ) );
+
+  const auto path = m_dir / "detections.csv";
+  const std::string name = "20171027_,_214855.865,02,9443.png";
+  auto check = [&]( const std::string& image, const std::string& stream_id,
+                    bool numeric, const std::string& source )
+  {
+    viame::write_detected_object_set_viame_csv writer;
+    writer.set_mask_to_poly_points( -1 );
+    writer.set_stream_identifier( stream_id );
+    writer.set_write_frame_number( numeric );
+    writer.open( path.string() );
+    writer.write_set( set, image );
+    writer.close();
+    check_identifier_row( path, ',', source, numeric ? "0" : image );
+  };
+
+  check( "dir/" + name, "", true, name );
+  check( "dir/a,\"b\".png", "feed,\"A\"", false, "feed,\"A\"" );
+  check( "plain.png", "", true, "plain.png" );
+  check( "a\"b.png", "", true, "a\"b.png" );
+}
+
+TEST_F( viame_csv_tmpdir, track_identifiers )
+{
+  const auto path = m_dir / "tracks.csv";
+  auto tracks = make_tracks( 1 );
+  tracks.erase( tracks.begin() ); // Keep the single-class track.
+  auto set = std::make_shared< kv::object_track_set >( tracks );
+  for( bool active : { false, true } )
+  {
+    for( char delimiter : { ',', ';' } )
+    {
+      const std::string name = std::string( "a" ) + delimiter + "b.png";
+      viame::write_object_track_set_viame_csv writer;
+      writer.set_mask_to_poly_points( -1 );
+      writer.set_delimiter( std::string( 1, delimiter ) );
+      writer.set_active_writing( active );
+      writer.open( path.string() );
+      writer.write_set( set, kv::timestamp( 0, 0 ), "dir/" + name );
+      writer.close();
+      check_identifier_row( path, delimiter, name, "0" );
+    }
+  }
+}
 
 class viame_csv_tot_once
   : public viame_csv_tmpdir, public ::testing::WithParamInterface< bool >
