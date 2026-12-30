@@ -42,11 +42,11 @@ class LitDetTrainerConfig(KWCocoTrainDetectorConfig):
     tmp_training_file = "training_truth.json"
     tmp_validation_file = "validation_truth.json"
 
-    config_file = scfg.Value('', help='Path to the user Hydra YAML configuration file')
     device = scfg.Value('auto', help='Device to train on: auto, cpu, cuda, or cuda:N')
 
     # These override the Hydra config file when set, and leave its value alone
     # when left empty.
+    model = scfg.Value('', help='Model to train on: ssd, ssdlite or faster_rcnn')
     max_epochs = scfg.Value('', help='Maximum training epochs')
     batch_size = scfg.Value('', help='Image train batch size')
     learning_rate = scfg.Value('', help='Training learning rate')
@@ -247,15 +247,6 @@ class LitDetTrainer(KWCocoTrainDetector):
         other characters from its override grammar are passed through intact."""
         return "'" + str(value).replace("'", "\\'") + "'"
 
-    def _recipe_batch_size(self):
-        """Batch size the Hydra config file asks for (LitDet's default is 2)."""
-        try:
-            import yaml
-            with open(self._config_file) as f:
-                return int(yaml.safe_load(f)["data"]["batch_size"])
-        except Exception:
-            return 2
-
     def _batch_size_override(self):
         """Hydra override for the batch size, capped to the smaller data split.
 
@@ -270,7 +261,7 @@ class LitDetTrainer(KWCocoTrainDetector):
         except ValueError:
             raise ValueError(f"Invalid LitDet batch_size: '{value}'") from None
 
-        batch_size = requested or self._recipe_batch_size()
+        batch_size = requested
         # Not below 2: SSDLite's batch norm layers cannot train on one sample.
         # A single validation image is then skipped and the last checkpoint
         # is exported.
@@ -353,19 +344,9 @@ class LitDetTrainer(KWCocoTrainDetector):
 
         cmd = [python, "-m", "litdet.train"]
 
-        if self._config_file and os.path.exists(self._config_file):
-            hydra_custom_dir = output_dir / "custom_hydra_config"
-            exp_dir = hydra_custom_dir / "experiment"
-            exp_dir.ensuredir()
-            shutil.copy2(self._config_file, exp_dir / "viame_custom.yaml")
-            cmd.append(f"--config-dir={hydra_custom_dir}")
-            cmd.append("+experiment=viame_custom")
-        else:
-            raise ValueError(
-                f"LitDet config_file not found: '{self._config_file}'")
-
         quote = self._hydra_str
         viame_overrides = [
+            f"task/model={quote(self._model)}"
             f"paths.data_dir={quote(data_dir)}",
             f"paths.output_dir={quote(output_dir)}",
             f"paths.log_dir={quote(output_dir / 'logs')}",
@@ -446,7 +427,7 @@ class LitDetTrainer(KWCocoTrainDetector):
 
         # File copy entries (key=destination filename, value=source path)
         output[output_model_name] = str(weights_path)
-        output['config.yaml'] = str(self._config_file)
+        output['train_config'] = str(output_dir / "saved_models" / "train_config.yaml")
 
         print(f"\n[LitDetTrainer] Model found at: {weights_path}")
         print(f"\n[LitDetTrainer] The {self._train_directory} directory can now be deleted, "
