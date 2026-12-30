@@ -212,6 +212,35 @@ TEST_F( viame_csv_tmpdir, reader_fills_from_first_or_last_row )
 
 INSTANTIATE_TEST_CASE_P( modes, viame_csv_tot_once, ::testing::Bool() );
 
+#ifdef VIAME_ENABLE_VXL
+TEST_F( viame_csv_tmpdir, poly_to_mask_requires_polygon_cells )
+{
+  const auto path = m_dir / "mask_fields.csv";
+  {
+    std::ofstream out( path );
+    out << "1,1,0,0,0,8,8,1,-1,7,1,(trk-atr) userCreated true\n"
+        << "1,2,1,0,0,8,8,1,-1,7,1,\n"
+        << "1,3,2,0,0,8,8,1,-1,7,1,(poly) 1 1 5 1 5 5\n"
+        << "1,4,3,0,0,8,8,1,-1,7,1,(trk-atr) userCreated true,"
+        << "(poly) 1 1 5 1 5 5\n";
+  }
+
+  viame::read_detected_object_set_viame_csv reader;
+  reader.set_poly_to_mask( true );
+  reader.open( path.string() );
+  for( bool expect_mask : { false, false, true, true } )
+  {
+    kv::detected_object_set_sptr set;
+    std::string image_name;
+    ASSERT_TRUE( reader.read_set( set, image_name ) );
+    ASSERT_EQ( set->size(), 1 );
+    EXPECT_EQ( static_cast< bool >( ( *set->begin() )->mask() ), expect_mask )
+      << image_name;
+  }
+  reader.close();
+}
+#endif
+
 TEST_F( viame_csv_tmpdir, polygons_preserve_other_optional_fields )
 {
   const auto path = m_dir / "mixed_fields.csv";

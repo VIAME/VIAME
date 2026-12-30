@@ -692,7 +692,7 @@ read_detected_object_set_viame_csv::priv
     dob->set_flattened_polygons( extract_viame_csv_polygons( poly_strings, 0 ) );
 
 #ifdef VIAME_ENABLE_VXL
-    if( m_parent->c_poly_to_mask && found_optional_field )
+    if( m_parent->c_poly_to_mask && !poly_strings.empty() )
     {
       kwiver::vital::image_of< uint8_t > mask_data;
 
